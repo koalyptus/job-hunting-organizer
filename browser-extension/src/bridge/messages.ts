@@ -16,4 +16,5 @@ export type BridgeResponse =
   | { type: 'bridge/applications'; ok: false; error: string }
   | { type: 'bridge/track'; ok: true; slug: string }
   | { type: 'bridge/track'; ok: false; error: string }
-  | { type: 'bridge/setting'; ok: true };
+  | { type: 'bridge/setting'; ok: true }
+  | { type: 'bridge/error'; ok: false; error: string };

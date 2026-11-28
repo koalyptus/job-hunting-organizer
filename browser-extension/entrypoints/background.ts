@@ -1,11 +1,6 @@
 import { McpBridgeClient } from '@/src/mcp/client';
 import type { BridgeRequest, BridgeResponse } from '@/src/bridge/messages';
-import {
-  getBridgeUrl,
-  getCampaign,
-  setBridgeUrl,
-  setCampaign,
-} from '@/src/bridge/settings';
+import { getBridgeUrl, getCampaign, setBridgeUrl, setCampaign } from '@/src/bridge/settings';
 
 /**
  * Background service worker: owns the MCP bridge session and answers the popup
@@ -112,7 +107,11 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
       try {
         const text = await callToolText(await getClient(), 'list_campaigns', {});
 
-        return { type: 'bridge/campaigns', ok: true, campaigns: asArray(parsePayload(text), 'campaigns') };
+        return {
+          type: 'bridge/campaigns',
+          ok: true,
+          campaigns: asArray(parsePayload(text), 'campaigns'),
+        };
       } catch (err) {
         return { type: 'bridge/campaigns', ok: false, error: errorMessage(err) };
       }
@@ -161,8 +160,11 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
       return { type: 'bridge/setting', ok: true };
     }
 
-    default:
-      return { type: request.type, ok: false, error: `unknown message type: ${request.type}` };
+    default: {
+      const messageType = (request as { type: string }).type;
+
+      return { type: 'bridge/error', ok: false, error: `unknown message type: ${messageType}` };
+    }
   }
 }
 
