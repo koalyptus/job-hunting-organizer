@@ -45,6 +45,35 @@ jobs:
       - name: Build
         run: npm run build
 
+  extension:
+    name: browser extension (compile, test, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: browser-extension/package-lock.json
+
+      - name: Install dependencies
+        working-directory: browser-extension
+        run: npm ci
+
+      - name: Compile
+        working-directory: browser-extension
+        run: npm run compile
+
+      - name: Test
+        working-directory: browser-extension
+        run: npm test
+
+      - name: Build
+        working-directory: browser-extension
+        run: npm run build
+
   mcp-ping:
     name: MCP ping (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

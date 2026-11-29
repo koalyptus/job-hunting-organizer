@@ -1,4 +1,5 @@
 import { McpBridgeClient } from '@/src/mcp/client';
+import { isBridgeRequest } from '@/src/bridge/messages';
 import type { BridgeRequest, BridgeResponse } from '@/src/bridge/messages';
 import { getBridgeUrl, getCampaign, setBridgeUrl, setCampaign } from '@/src/bridge/settings';
 
@@ -160,11 +161,8 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
       return { type: 'bridge/setting', ok: true };
     }
 
-    default: {
-      const messageType = (request as { type: string }).type;
-
-      return { type: 'bridge/error', ok: false, error: `unknown message type: ${messageType}` };
-    }
+    default:
+      return { type: 'bridge/error', ok: false, error: 'unknown bridge request' };
   }
 }
 
@@ -201,7 +199,15 @@ function errorMessage(err: unknown): string {
 }
 
 export default defineBackground(() => {
-  browser.runtime.onMessage.addListener((message) => {
-    return handleMessage(message as BridgeRequest) as Promise<BridgeResponse>;
+  browser.runtime.onMessage.addListener((message: unknown) => {
+    if (!isBridgeRequest(message)) {
+      return Promise.resolve<BridgeResponse>({
+        type: 'bridge/error',
+        ok: false,
+        error: 'invalid bridge message',
+      });
+    }
+
+    return handleMessage(message) as Promise<BridgeResponse>;
   });
 });
