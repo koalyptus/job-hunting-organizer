@@ -9,7 +9,6 @@ export default tseslint.config(
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
-  prettier,
   {
     files: ['**/*.{ts,tsx}'],
     languageOptions: {
@@ -26,8 +25,9 @@ export default tseslint.config(
         'error',
         { prefer: 'type-imports', fixStyle: 'inline-type-imports' },
       ],
-      '@typescript-eslint/no-explicit-any': 'warn',
+      '@typescript-eslint/no-explicit-any': 'error',
       curly: ['error', 'all'],
     },
   },
+  prettier,
 );

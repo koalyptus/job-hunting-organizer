@@ -46,15 +46,20 @@ jobs:
         run: npm run build
 
   extension:
-    name: browser extension (compile, test, build)
-    runs-on: ubuntu-latest
+    name: browser extension (${{ matrix.os }}, node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ["20", "22"]
     steps:
       - uses: actions/checkout@v6
 
-      - name: Setup Node
+      - name: Setup Node ${{ matrix.node }}
         uses: actions/setup-node@v6
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
           cache: npm
           cache-dependency-path: browser-extension/package-lock.json
 
@@ -62,25 +67,9 @@ jobs:
         working-directory: browser-extension
         run: npm ci
 
-      - name: Format check
+      - name: Verify (compile, lint, format, test, build)
         working-directory: browser-extension
-        run: npm run format:check
-
-      - name: Lint
-        working-directory: browser-extension
-        run: npm run lint
-
-      - name: Compile
-        working-directory: browser-extension
-        run: npm run compile
-
-      - name: Test
-        working-directory: browser-extension
-        run: npm test
-
-      - name: Build
-        working-directory: browser-extension
-        run: npm run build
+        run: npm run verify
 
   mcp-ping:
     name: MCP ping (${{ matrix.os }})
