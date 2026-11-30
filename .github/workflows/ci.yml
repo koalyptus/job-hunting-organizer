@@ -67,7 +67,7 @@ jobs:
         working-directory: browser-extension
         run: npm ci
 
-      - name: Verify (compile, lint, format, test, build)
+      - name: Verify
         working-directory: browser-extension
         run: npm run verify
 
