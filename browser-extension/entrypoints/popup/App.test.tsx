@@ -85,4 +85,31 @@ describe('popup bridge state', () => {
 
     expect(html).toContain('No campaigns returned by the bridge.');
   });
+
+  it('shows a loading state and disables Refresh while bridge data is loading', () => {
+    vi.mocked(useBridge).mockReturnValue(bridgeState({ loading: true }));
+
+    const html = renderToStaticMarkup(<App />);
+
+    expect(html).toContain('Loading…');
+    expect(html).toContain('disabled=""');
+  });
+
+  it('never renders stale campaign names when the bridge is unreachable', () => {
+    vi.mocked(useBridge).mockReturnValue(
+      bridgeState({
+        status: {
+          ok: false,
+          url: 'http://127.0.0.1:7331/mcp',
+          campaign: 'default',
+          error: 'bridge not running',
+        },
+      }),
+    );
+
+    const html = renderToStaticMarkup(<App />);
+
+    expect(html).not.toContain('freelance');
+    expect(html).not.toContain('<ul');
+  });
 });
