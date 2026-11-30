@@ -95,10 +95,7 @@ export function parseSsePayloads(body: string): string[] {
  * @param body - Raw response body.
  * @returns The decoded message, or `null` when the body carries none.
  */
-export function decodeJsonRpcMessage(
-  contentType: string,
-  body: string,
-): JsonRpcResponse | null {
+export function decodeJsonRpcMessage(contentType: string, body: string): JsonRpcResponse | null {
   const payloads = contentType.includes('text/event-stream')
     ? parseSsePayloads(body)
     : [body.trim()];

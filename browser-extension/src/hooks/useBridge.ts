@@ -103,20 +103,17 @@ export function useBridge(): BridgeState {
     void refresh();
   }, [refresh]);
 
-  const pickCampaign = useCallback(
-    async (campaign: string) => {
-      setStatus((prev) => ({ ...prev, campaign }));
-      await browser.storage.local.set({ campaign });
+  const pickCampaign = useCallback(async (campaign: string) => {
+    setStatus((prev) => ({ ...prev, campaign }));
+    await browser.storage.local.set({ campaign });
 
-      const response = await send({ type: 'bridge/applications', campaign });
-      setEntries(
-        response?.type === 'bridge/applications' && response.ok
-          ? (response.entries as ApplicationEntry[])
-          : [],
-      );
-    },
-    [],
-  );
+    const response = await send({ type: 'bridge/applications', campaign });
+    setEntries(
+      response?.type === 'bridge/applications' && response.ok
+        ? (response.entries as ApplicationEntry[])
+        : [],
+    );
+  }, []);
 
   const saveBridgeUrl = useCallback(
     async (url: string) => {

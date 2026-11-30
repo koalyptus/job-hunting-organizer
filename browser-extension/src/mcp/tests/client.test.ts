@@ -15,7 +15,14 @@ interface RecordedCall {
  * @param responses - Responses to return, in order.
  * @returns The stub and the call log.
  */
-function stubFetch(responses: Array<{ status: number; contentType: string; body: string; headers?: Record<string, string> }>): {
+function stubFetch(
+  responses: Array<{
+    status: number;
+    contentType: string;
+    body: string;
+    headers?: Record<string, string>;
+  }>,
+): {
   fetch: FetchLike;
   calls: RecordedCall[];
 } {
@@ -103,7 +110,11 @@ describe('McpBridgeClient', () => {
 
   it('requests both JSON and SSE content types', async () => {
     const { fetch, calls } = stubFetch([
-      { status: 200, contentType: 'application/json', body: '{"jsonrpc":"2.0","id":1,"result":{}}' },
+      {
+        status: 200,
+        contentType: 'application/json',
+        body: '{"jsonrpc":"2.0","id":1,"result":{}}',
+      },
       { status: 202, contentType: 'application/json', body: '' },
     ]);
 
@@ -116,7 +127,11 @@ describe('McpBridgeClient', () => {
 
   it('decodes an SSE-framed tools/call response', async () => {
     const { fetch } = stubFetch([
-      { status: 200, contentType: 'application/json', body: '{"jsonrpc":"2.0","id":1,"result":{}}' },
+      {
+        status: 200,
+        contentType: 'application/json',
+        body: '{"jsonrpc":"2.0","id":1,"result":{}}',
+      },
       { status: 202, contentType: 'application/json', body: '' },
       {
         status: 200,
@@ -134,7 +149,11 @@ describe('McpBridgeClient', () => {
 
   it('lists tool names', async () => {
     const { fetch } = stubFetch([
-      { status: 200, contentType: 'application/json', body: '{"jsonrpc":"2.0","id":1,"result":{}}' },
+      {
+        status: 200,
+        contentType: 'application/json',
+        body: '{"jsonrpc":"2.0","id":1,"result":{}}',
+      },
       { status: 202, contentType: 'application/json', body: '' },
       {
         status: 200,
@@ -159,7 +178,11 @@ describe('McpBridgeClient', () => {
 
   it('surfaces a JSON-RPC error as a thrown message', async () => {
     const { fetch } = stubFetch([
-      { status: 200, contentType: 'application/json', body: '{"jsonrpc":"2.0","id":1,"result":{}}' },
+      {
+        status: 200,
+        contentType: 'application/json',
+        body: '{"jsonrpc":"2.0","id":1,"result":{}}',
+      },
       { status: 202, contentType: 'application/json', body: '' },
       {
         status: 200,
@@ -176,7 +199,11 @@ describe('McpBridgeClient', () => {
 
   it('does not send a session id before initialize', async () => {
     const { fetch, calls } = stubFetch([
-      { status: 200, contentType: 'application/json', body: '{"jsonrpc":"2.0","id":1,"result":{}}' },
+      {
+        status: 200,
+        contentType: 'application/json',
+        body: '{"jsonrpc":"2.0","id":1,"result":{}}',
+      },
       { status: 202, contentType: 'application/json', body: '' },
     ]);
 

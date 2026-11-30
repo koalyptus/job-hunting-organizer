@@ -4,17 +4,17 @@ Browser extension for [job-hunting-organizer](../README.md): track applications
 from LinkedIn, Seek and Indeed, and review campaign status from the popup.
 
 This is the scaffold adopted by issue #112, at the location decided in
-[`docs/ROADMAP.md`](../docs/ROADMAP.md) → *Browser extension — code location*
+[`docs/ROADMAP.md`](../docs/ROADMAP.md) → _Browser extension — code location_
 (option A: a project folder in this repo, no workspace, no shared package).
 
 ## Stack
 
-| Surface   | Choice                                                             |
-| --------- | ------------------------------------------------------------------ |
-| Tooling   | [WXT](https://wxt.dev) 0.21.x — Vite-based, file-based entrypoints |
-| Popup     | React 19 + `@wxt-dev/module-react` + shadcn/ui (Radix) + Tailwind v4 |
+| Surface   | Choice                                                                |
+| --------- | --------------------------------------------------------------------- |
+| Tooling   | [WXT](https://wxt.dev) 0.21.x — Vite-based, file-based entrypoints    |
+| Popup     | React 19 + `@wxt-dev/module-react` + shadcn/ui (Radix) + Tailwind v4  |
 | Content   | **Not React** — WXT `createShadowRootUi` + a few kB of vanilla TS/CSS |
-| Utilities | `cva` + `tailwind-merge` (`cn()`), `clsx`, `lucide-react`           |
+| Utilities | `cva` + `tailwind-merge` (`cn()`), `clsx`, `lucide-react`             |
 
 The content script is framework-free on purpose: a shadow root keeps the job
 board's CSS out, and it avoids shipping React into every job page.
@@ -32,7 +32,7 @@ npm run dev          # HMR dev server + extension pre-rendered
 npm run build        # -> .output/chrome-mv3/
 ```
 
-Then in Chrome/Edge: `chrome://extensions` → enable *Developer mode* →
+Then in Chrome/Edge: `chrome://extensions` → enable _Developer mode_ →
 **Load unpacked** → select `.output/chrome-mv3/`.
 
 Firefox:
@@ -43,15 +43,15 @@ npm run build:firefox   # -> .output/firefox-mv2/
 
 ## Scripts
 
-| Script                  | Purpose                               |
-| ----------------------- | ------------------------------------- |
-| `npm run dev`           | Dev server with HMR                   |
-| `npm run build`         | Production build (chrome-mv3)         |
-| `npm run build:firefox` | Production build (firefox-mv2)        |
-| `npm run zip`           | Zip the built extension               |
-| `npm run zip:firefox`   | Zip the Firefox build                 |
-| `npm run compile`       | `tsc --noEmit`                        |
-| `npm test`              | Vitest unit tests (protocol/client)   |
+| Script                  | Purpose                             |
+| ----------------------- | ----------------------------------- |
+| `npm run dev`           | Dev server with HMR                 |
+| `npm run build`         | Production build (chrome-mv3)       |
+| `npm run build:firefox` | Production build (firefox-mv2)      |
+| `npm run zip`           | Zip the built extension             |
+| `npm run zip:firefox`   | Zip the Firefox build               |
+| `npm run compile`       | `tsc --noEmit`                      |
+| `npm test`              | Vitest unit tests (protocol/client) |
 
 ## Architecture
 
