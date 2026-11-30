@@ -45,6 +45,32 @@ jobs:
       - name: Build
         run: npm run build
 
+  extension:
+    name: browser extension (${{ matrix.os }}, node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ["20", "22"]
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup Node ${{ matrix.node }}
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: browser-extension/package-lock.json
+
+      - name: Install dependencies
+        working-directory: browser-extension
+        run: npm ci
+
+      - name: Verify
+        working-directory: browser-extension
+        run: npm run verify
+
   mcp-ping:
     name: MCP ping (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

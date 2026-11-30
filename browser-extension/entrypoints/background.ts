@@ -1,11 +1,7 @@
 import { McpBridgeClient } from '@/src/mcp/client';
+import { isBridgeRequest } from '@/src/bridge/messages';
 import type { BridgeRequest, BridgeResponse } from '@/src/bridge/messages';
-import {
-  getBridgeUrl,
-  getCampaign,
-  setBridgeUrl,
-  setCampaign,
-} from '@/src/bridge/settings';
+import { getBridgeUrl, getCampaign, setBridgeUrl, setCampaign } from '@/src/bridge/settings';
 
 /**
  * Background service worker: owns the MCP bridge session and answers the popup
@@ -112,7 +108,11 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
       try {
         const text = await callToolText(await getClient(), 'list_campaigns', {});
 
-        return { type: 'bridge/campaigns', ok: true, campaigns: asArray(parsePayload(text), 'campaigns') };
+        return {
+          type: 'bridge/campaigns',
+          ok: true,
+          campaigns: asArray(parsePayload(text), 'campaigns'),
+        };
       } catch (err) {
         return { type: 'bridge/campaigns', ok: false, error: errorMessage(err) };
       }
@@ -162,7 +162,7 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
     }
 
     default:
-      return { type: request.type, ok: false, error: `unknown message type: ${request.type}` };
+      return { type: 'bridge/error', ok: false, error: 'unknown bridge request' };
   }
 }
 
@@ -199,7 +199,15 @@ function errorMessage(err: unknown): string {
 }
 
 export default defineBackground(() => {
-  browser.runtime.onMessage.addListener((message) => {
-    return handleMessage(message as BridgeRequest) as Promise<BridgeResponse>;
+  browser.runtime.onMessage.addListener((message: unknown) => {
+    if (!isBridgeRequest(message)) {
+      return Promise.resolve<BridgeResponse>({
+        type: 'bridge/error',
+        ok: false,
+        error: 'invalid bridge message',
+      });
+    }
+
+    return handleMessage(message) as Promise<BridgeResponse>;
   });
 });

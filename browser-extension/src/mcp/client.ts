@@ -214,5 +214,7 @@ export class McpBridgeClient {
 
 /** Render a JSON-RPC error for a thrown message. */
 function describeError(error: JsonRpcError): string {
-  return error.data === undefined ? error.message : `${error.message} (${JSON.stringify(error.data)})`;
+  return error.data === undefined
+    ? error.message
+    : `${error.message} (${JSON.stringify(error.data)})`;
 }

@@ -95,7 +95,10 @@ describe('decodeToolResult', () => {
   it('flags isError and drops non-text blocks', () => {
     const result = decodeToolResult({
       isError: true,
-      content: [{ type: 'image', data: 'x' }, { type: 'text', text: 'boom' }],
+      content: [
+        { type: 'image', data: 'x' },
+        { type: 'text', text: 'boom' },
+      ],
     });
 
     expect(result).toEqual({ isError: true, text: ['boom'] });
