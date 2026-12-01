@@ -1,5 +1,7 @@
 import type { BridgeStatus } from '@/src/hooks/useBridge';
 import type { CampaignSummary } from '@/src/mcp/types';
+import { Button } from '@/src/components/ui/button';
+import { Badge } from '@/src/components/ui/badge';
 
 /** Props for {@link CampaignsPanel}. */
 export interface CampaignsPanelProps {
@@ -17,7 +19,8 @@ export interface CampaignsPanelProps {
  * Popup view: bridge status, configured URL, error and campaign names.
  *
  * All state arrives through props from `useBridge()`; the panel never calls
- * the bridge or the filesystem itself.
+ * the bridge or the filesystem itself. Styled with the shadcn/ui primitives
+ * (`Button`, `Badge`) from `src/components/ui`.
  *
  * @returns The campaign panel JSX.
  */
@@ -27,11 +30,7 @@ export function CampaignsPanel({ status, campaigns, loading, onRefresh }: Campai
       <h1 className="text-lg font-semibold">Campaigns</h1>
       <p>{status.ok ? 'Bridge connected' : 'Bridge unreachable'}</p>
       <p>Bridge URL: {status.url}</p>
-      {status.error === undefined ? null : (
-        <p role="alert" className="text-red-700">
-          {status.error}
-        </p>
-      )}
+      {status.error === undefined ? null : <Badge variant="outline">{status.error}</Badge>}
       {loading ? <p>Loading…</p> : null}
       {status.ok && campaigns.length > 0 ? (
         <ul className="mt-3 list-disc pl-5">
@@ -43,9 +42,9 @@ export function CampaignsPanel({ status, campaigns, loading, onRefresh }: Campai
       {status.ok && !loading && campaigns.length === 0 ? (
         <p>No campaigns returned by the bridge.</p>
       ) : null}
-      <button type="button" className="mt-3" onClick={() => void onRefresh()} disabled={loading}>
+      <Button variant="outline" size="sm" onClick={() => void onRefresh()} disabled={loading}>
         Refresh
-      </button>
+      </Button>
     </div>
   );
 }
