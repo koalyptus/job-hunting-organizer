@@ -14,6 +14,7 @@ export interface BridgeStatus {
 export interface BridgeState {
   status: BridgeStatus;
   campaigns: CampaignSummary[];
+  campaignsError?: string;
   entries: ApplicationEntry[];
   loading: boolean;
   refresh: () => Promise<void>;
@@ -48,6 +49,7 @@ export function useBridge(): BridgeState {
     campaign: 'default',
   });
   const [campaigns, setCampaigns] = useState<CampaignSummary[]>([]);
+  const [campaignsError, setCampaignsError] = useState<string | undefined>();
   const [entries, setEntries] = useState<ApplicationEntry[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -79,6 +81,32 @@ export function useBridge(): BridgeState {
       }
     } else {
       setCampaigns([]);
+      const response = campaignsResponse as BridgeResponse | undefined;
+      switch (response?.type) {
+        case 'bridge/campaigns':
+          setCampaignsError(response.ok ? 'Unexpected campaigns response' : response.error);
+          break;
+        case 'bridge/status':
+          setCampaignsError(response.error ?? 'Failed to read campaigns');
+          break;
+        case 'bridge/error':
+          setCampaignsError(response.error);
+          break;
+        case 'bridge/applications':
+          setCampaignsError(
+            response.ok
+              ? 'Unexpected response (applications instead of campaigns)'
+              : response.error,
+          );
+          break;
+        case 'bridge/track':
+          setCampaignsError(
+            response.ok ? 'Unexpected response (track instead of campaigns)' : response.error,
+          );
+          break;
+        default:
+          setCampaignsError('Failed to read campaigns');
+      }
     }
 
     const campaign = names.has(nextStatus.campaign) ? nextStatus.campaign : 'default';
@@ -123,5 +151,14 @@ export function useBridge(): BridgeState {
     [refresh],
   );
 
-  return { status, campaigns, entries, loading, refresh, pickCampaign, saveBridgeUrl };
+  return {
+    status,
+    campaigns,
+    campaignsError,
+    entries,
+    loading,
+    refresh,
+    pickCampaign,
+    saveBridgeUrl,
+  };
 }

@@ -23,9 +23,9 @@
     "postinstall": "wxt prepare"
   },
   "dependencies": {
+    "@tremor/react": "^3.18.7",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "cn": "^0.5.2",
     "lucide-react": "^0.544.0",
     "radix-ui": "^1.8.1",
     "react": "^19.2.4",
