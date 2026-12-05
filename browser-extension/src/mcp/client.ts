@@ -83,7 +83,7 @@ export class McpBridgeClient {
    */
   constructor(options: McpBridgeOptions) {
     this.url = options.url;
-    this.fetchImpl = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
+    this.fetchImpl = options.fetch ?? (globalThis.fetch.bind(globalThis) as unknown as FetchLike);
     this.timeoutMs = options.timeoutMs ?? 10_000;
   }
 
@@ -175,7 +175,7 @@ export class McpBridgeClient {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       // Streamable HTTP requires the client to accept both content types.
-      Accept: 'application/json, text/event-stream',
+      Accept: 'application/json,text/event-stream',
     };
 
     if (this.sessionId !== undefined) {
