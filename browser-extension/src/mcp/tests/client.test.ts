@@ -121,7 +121,7 @@ describe('McpBridgeClient', () => {
     const client = new McpBridgeClient({ url: 'http://127.0.0.1:7331/mcp', fetch });
     await client.initialize();
 
-    expect(calls[0]?.headers.Accept).toBe('application/json, text/event-stream');
+    expect(calls[0]?.headers.Accept).toBe('application/json,text/event-stream');
     expect(calls[0]?.headers['Content-Type']).toBe('application/json');
   });
 

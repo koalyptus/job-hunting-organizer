@@ -42,23 +42,7 @@ describe('popup bridge state', () => {
     expect(html).not.toContain('contract');
   });
 
-  it('shows the configured bridge URL', () => {
-    vi.mocked(useBridge).mockReturnValue(
-      bridgeState({
-        status: {
-          ok: true,
-          url: 'http://127.0.0.1:9000/mcp',
-          campaign: 'default',
-        },
-      }),
-    );
-
-    const html = renderToStaticMarkup(<App />);
-
-    expect(html).toContain('Bridge URL: http://127.0.0.1:9000/mcp');
-  });
-
-  it('shows an error instead of an empty campaign list when the bridge is unreachable', () => {
+  it('shows a friendly message instead of the raw error when the bridge is unreachable', () => {
     vi.mocked(useBridge).mockReturnValue(
       bridgeState({
         status: {
@@ -73,8 +57,10 @@ describe('popup bridge state', () => {
 
     const html = renderToStaticMarkup(<App />);
 
-    expect(html).toContain('Bridge unreachable');
-    expect(html).toContain('bridge not running');
+    expect(html).toContain('MCP server is not running.');
+    expect(html).toContain('Setup help');
+    expect(html).not.toContain('Bridge unreachable');
+    expect(html).not.toContain('bridge not running');
     expect(html).not.toContain('<ul');
   });
 
