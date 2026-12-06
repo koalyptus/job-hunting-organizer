@@ -72,6 +72,20 @@ describe('popup bridge state', () => {
     expect(html).toContain('No campaigns returned by the bridge.');
   });
 
+  it('shows a campaignsError from the bridge instead of an empty list when list_campaigns fails', () => {
+    vi.mocked(useBridge).mockReturnValue(
+      bridgeState({
+        campaigns: [],
+        campaignsError: 'list_campaigns failed',
+      }),
+    );
+
+    const html = renderToStaticMarkup(<App />);
+
+    expect(html).toContain('list_campaigns failed');
+    expect(html).not.toContain('No campaigns returned by the bridge.');
+  });
+
   it('shows a loading state and disables Refresh while bridge data is loading', () => {
     vi.mocked(useBridge).mockReturnValue(bridgeState({ loading: true }));
 

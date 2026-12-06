@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { BridgeStatus } from '@/src/hooks/useBridge';
 import type { CampaignSummary } from '@/src/mcp/types';
 import { Button } from '@/src/components/ui/button';
@@ -40,7 +40,6 @@ export function CampaignsPanel({
   onRefresh,
 }: CampaignsPanelProps) {
   const [waiting, setWaiting] = useState(false);
-  const pollTimer = useRef<number | undefined>(undefined);
 
   const openSetupHelp = () => {
     setWaiting(true);
@@ -51,20 +50,17 @@ export function CampaignsPanel({
   useEffect(() => {
     if (!waiting || status.ok) return;
 
-    pollTimer.current = window.setTimeout(() => {
+    const id = window.setInterval(() => {
       void onRefresh();
     }, 2000);
 
     return () => {
-      if (pollTimer.current !== undefined) {
-        window.clearTimeout(pollTimer.current);
-        pollTimer.current = undefined;
-      }
+      window.clearInterval(id);
     };
   }, [waiting, status.ok, onRefresh]);
 
   return (
-    <div className="min-h-screen bg-jho-bg text-jho-text p-4">
+    <div className="min-h-screen bg-background text-foreground p-4">
       <h1 className="text-lg font-semibold">Campaigns</h1>
       {status.ok ? null : status.error !== undefined ? (
         <div className="mt-2 flex flex-col gap-2">
@@ -97,7 +93,7 @@ export function CampaignsPanel({
           ))}
         </List>
       ) : null}
-      {status.ok && !loading && campaigns.length === 0 ? (
+      {status.ok && !loading && campaigns.length === 0 && !campaignsError ? (
         <p>No campaigns returned by the bridge.</p>
       ) : null}
       <Button variant="outline" size="sm" onClick={() => void onRefresh()} disabled={loading}>

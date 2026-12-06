@@ -69,6 +69,7 @@ export function useBridge(): BridgeState {
     const names = new Set<string>();
 
     if (campaignsResponse?.type === 'bridge/campaigns' && campaignsResponse.ok) {
+      setCampaignsError(undefined);
       setCampaigns(
         campaignsResponse.campaigns
           .map((row) => row as CampaignSummary)
