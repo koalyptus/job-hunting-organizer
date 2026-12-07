@@ -78,7 +78,13 @@ truth.
 The extension calls `jho mcp --http` over MCP **Streamable HTTP** at
 `http://127.0.0.1:7331/mcp` (the `DEFAULT_HTTP_PORT` documented in
 [`docs/mcp-http-transport.md`](../docs/mcp-http-transport.md)). The URL is
-editable in the popup.
+editable in the popup (under the campaign list).
+
+`host_permissions` covers every loopback port — `http://localhost/*` and
+`http://127.0.0.1/*` — because an MV3 match pattern matches all ports unless
+one is given. Pinning `:7331` would block `jho mcp --http --port N` before the
+first request, so the manifest deliberately has no port component. It is still
+loopback-only: no `<all_urls>`, no non-loopback hosts.
 
 Start the bridge before using the extension (HTTP mode is disabled unless you
 opt in, because the transport is unauthenticated):
