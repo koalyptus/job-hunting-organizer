@@ -9,6 +9,20 @@ export default defineConfig({
   test: {
     // Popup rendering is checked with react-dom/server, which needs no DOM.
     environment: 'node',
-    include: ['src/**/*.test.ts', 'entrypoints/**/*.test.tsx'],
+    include: ['src/**/*.test.{ts,tsx}'],
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'lcov'],
+      include: ['src/**/*.{ts,tsx}', 'entrypoints/**/*.{ts,tsx}'],
+      exclude: ['**/*.test.{ts,tsx}', 'src/**/types.ts', '**/*.d.ts'],
+      // Gate: the extension must stay fully covered. Failing CI on any
+      // uncovered line/branch/function/statement prevents silent gaps.
+      thresholds: {
+        statements: 100,
+        branches: 100,
+        functions: 100,
+        lines: 100,
+      },
+    },
   },
 });

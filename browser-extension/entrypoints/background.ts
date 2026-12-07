@@ -160,9 +160,6 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
 
       return { type: 'bridge/setting', ok: true };
     }
-
-    default:
-      return { type: 'bridge/error', ok: false, error: 'unknown bridge request' };
   }
 }
 

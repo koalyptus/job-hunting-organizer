@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BridgeState } from '@/src/hooks/useBridge';
 import { useBridge } from '@/src/hooks/useBridge';
-import App from './App';
+import App from '../entrypoints/popup/App';
 
 vi.mock('@/src/hooks/useBridge', () => ({ useBridge: vi.fn() }));
 

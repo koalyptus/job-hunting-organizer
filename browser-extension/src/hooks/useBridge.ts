@@ -68,25 +68,27 @@ export function useBridge(): BridgeState {
     const campaignsResponse = await send({ type: 'bridge/campaigns' });
     const names = new Set<string>();
 
-    if (campaignsResponse?.type === 'bridge/campaigns' && campaignsResponse.ok) {
-      setCampaignsError(undefined);
-      setCampaigns(
-        campaignsResponse.campaigns
-          .map((row) => row as CampaignSummary)
-          .filter((row) => typeof row.name === 'string'),
-      );
-      for (const row of campaignsResponse.campaigns as CampaignSummary[]) {
-        if (typeof row.name === 'string') {
-          names.add(row.name);
+    if (campaignsResponse?.type === 'bridge/campaigns') {
+      if (campaignsResponse.ok) {
+        setCampaignsError(undefined);
+        setCampaigns(
+          campaignsResponse.campaigns
+            .map((row) => row as CampaignSummary)
+            .filter((row) => typeof row.name === 'string'),
+        );
+        for (const row of campaignsResponse.campaigns as CampaignSummary[]) {
+          if (typeof row.name === 'string') {
+            names.add(row.name);
+          }
         }
+      } else {
+        setCampaigns([]);
+        setCampaignsError(campaignsResponse.error);
       }
     } else {
       setCampaigns([]);
       const response = campaignsResponse as BridgeResponse | undefined;
       switch (response?.type) {
-        case 'bridge/campaigns':
-          setCampaignsError(response.ok ? 'Unexpected campaigns response' : response.error);
-          break;
         case 'bridge/status':
           setCampaignsError(response.error ?? 'Failed to read campaigns');
           break;
