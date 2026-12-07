@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CampaignsPanel } from './CampaignsPanel';
+import { CampaignsPanel } from '../CampaignsPanel';
 
 const okStatus = { ok: true, url: 'http://x/mcp', campaign: 'default' };
 const downStatus = { ok: false, url: 'http://x/mcp', campaign: 'default', error: 'down' };
