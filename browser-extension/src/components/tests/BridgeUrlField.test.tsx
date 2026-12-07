@@ -84,4 +84,25 @@ describe('BridgeUrlField', () => {
       expect(screen.getByRole('button', { name: /save/i })).toBeTruthy();
     });
   });
+  it('fills in once the configured URL arrives', () => {
+    const { rerender } = render(<BridgeUrlField url="" onSave={async () => {}} />);
+    expect((screen.getByLabelText(/mcp bridge url/i) as HTMLInputElement).value).toBe('');
+
+    rerender(<BridgeUrlField url="http://127.0.0.1:7331/mcp" onSave={async () => {}} />);
+    expect((screen.getByLabelText(/mcp bridge url/i) as HTMLInputElement).value).toBe(
+      'http://127.0.0.1:7331/mcp',
+    );
+  });
+
+  it('keeps an in-progress edit when the configured URL changes elsewhere', () => {
+    const { rerender } = render(<BridgeUrlField url="http://a/mcp" onSave={async () => {}} />);
+    fireEvent.change(screen.getByLabelText(/mcp bridge url/i), {
+      target: { value: 'http://edited/mcp' },
+    });
+
+    rerender(<BridgeUrlField url="http://b/mcp" onSave={async () => {}} />);
+    expect((screen.getByLabelText(/mcp bridge url/i) as HTMLInputElement).value).toBe(
+      'http://edited/mcp',
+    );
+  });
 });
