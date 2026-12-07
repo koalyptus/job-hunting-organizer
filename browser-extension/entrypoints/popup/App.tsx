@@ -1,16 +1,17 @@
 import '../../src/app.css';
-
-const DUMMY_CAMPAIGNS = ['default', 'freelance', 'contract'];
+import { CampaignsPanel } from '@/src/components/CampaignsPanel';
+import { useBridge } from '@/src/hooks/useBridge';
 
 export default function App() {
+  const { status, campaigns, campaignsError, loading, refresh } = useBridge();
+
   return (
-    <div className="min-h-screen bg-jho-bg text-jho-text p-4">
-      <h1 className="text-lg font-semibold">Campaigns</h1>
-      <ul className="mt-3 list-disc pl-5">
-        {DUMMY_CAMPAIGNS.map((campaign) => (
-          <li key={campaign}>{campaign}</li>
-        ))}
-      </ul>
-    </div>
+    <CampaignsPanel
+      status={status}
+      campaigns={campaigns}
+      campaignsError={campaignsError}
+      loading={loading}
+      onRefresh={refresh}
+    />
   );
 }

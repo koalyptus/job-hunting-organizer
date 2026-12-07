@@ -141,3 +141,23 @@ describe('envelope builders', () => {
     });
   });
 });
+
+describe('decodeJsonRpcMessage edge cases', () => {
+  it('returns null for an empty application/json body', () => {
+    expect(decodeJsonRpcMessage('application/json', '')).toBeNull();
+  });
+
+  it('skips a non-JSON SSE data frame and returns null', () => {
+    expect(decodeJsonRpcMessage('text/event-stream', 'data: not-json\n\n')).toBeNull();
+  });
+});
+
+describe('buildNotification params', () => {
+  it('includes params when supplied', () => {
+    expect(buildNotification('notifications/initialized', { a: 1 })).toEqual({
+      jsonrpc: '2.0',
+      method: 'notifications/initialized',
+      params: { a: 1 },
+    });
+  });
+});

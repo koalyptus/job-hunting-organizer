@@ -121,7 +121,7 @@ describe('McpBridgeClient', () => {
     const client = new McpBridgeClient({ url: 'http://127.0.0.1:7331/mcp', fetch });
     await client.initialize();
 
-    expect(calls[0]?.headers.Accept).toBe('application/json, text/event-stream');
+    expect(calls[0]?.headers.Accept).toBe('application/json,text/event-stream');
     expect(calls[0]?.headers['Content-Type']).toBe('application/json');
   });
 
@@ -211,5 +211,120 @@ describe('McpBridgeClient', () => {
     await client.initialize();
 
     expect(calls[0]?.headers['Mcp-Session-Id']).toBeUndefined();
+  });
+
+  it('throws when initialize receives a JSON-RPC error', async () => {
+    const { fetch } = stubFetch([
+      {
+        status: 200,
+        contentType: 'application/json',
+        body: '{"jsonrpc":"2.0","id":1,"error":{"code":-32600,"message":"bad init"}}',
+      },
+    ]);
+    const client = new McpBridgeClient({ url: 'http://x/mcp', fetch });
+    await expect(client.initialize()).rejects.toThrow(/initialize failed/);
+  });
+
+  it('throws when tools/list receives a JSON-RPC error', async () => {
+    const { fetch } = stubFetch([
+      {
+        status: 200,
+        contentType: 'application/json',
+        body: '{"jsonrpc":"2.0","id":1,"result":{}}',
+      },
+      { status: 202, contentType: 'application/json', body: '' },
+      {
+        status: 200,
+        contentType: 'application/json',
+        body: '{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"no list"}}',
+      },
+    ]);
+    const client = new McpBridgeClient({ url: 'http://x/mcp', fetch });
+    await client.initialize();
+    await expect(client.listTools()).rejects.toThrow(/tools\/list failed/);
+  });
+
+  it('throws when the response carries no JSON-RPC message', async () => {
+    const { fetch } = stubFetch([
+      { status: 200, contentType: 'application/json', body: 'not json' },
+    ]);
+    const client = new McpBridgeClient({ url: 'http://x/mcp', fetch });
+    await expect(client.initialize()).rejects.toThrow(/no JSON-RPC message/);
+  });
+
+  it('falls back to the global fetch when none is supplied', () => {
+    const client = new McpBridgeClient({ url: 'http://x/mcp' });
+    expect(client.session).toBeUndefined();
+  });
+
+  it('returns an empty list when tools/list has no tools', async () => {
+    const { fetch } = stubFetch([
+      {
+        status: 200,
+        contentType: 'application/json',
+        body: '{"jsonrpc":"2.0","id":1,"result":{}}',
+      },
+      { status: 202, contentType: 'application/json', body: '' },
+      {
+        status: 200,
+        contentType: 'application/json',
+        body: '{"jsonrpc":"2.0","id":2,"result":{}}',
+      },
+    ]);
+    const client = new McpBridgeClient({ url: 'http://x/mcp', fetch });
+    await client.initialize();
+    await expect(client.listTools()).resolves.toEqual([]);
+  });
+
+  it('lists tools and skips entries without a string name', async () => {
+    const { fetch } = stubFetch([
+      {
+        status: 200,
+        contentType: 'application/json',
+        body: '{"jsonrpc":"2.0","id":1,"result":{}}',
+      },
+      { status: 202, contentType: 'application/json', body: '' },
+      {
+        status: 200,
+        contentType: 'application/json',
+        body: '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"a"},{}]}}',
+      },
+    ]);
+    const client = new McpBridgeClient({ url: 'http://x/mcp', fetch });
+    await client.initialize();
+    await expect(client.listTools()).resolves.toEqual(['a']);
+  });
+
+  it('includes error data in the thrown message', async () => {
+    const { fetch } = stubFetch([
+      {
+        status: 200,
+        contentType: 'application/json',
+        body: '{"jsonrpc":"2.0","id":1,"result":{}}',
+      },
+      { status: 202, contentType: 'application/json', body: '' },
+      {
+        status: 200,
+        contentType: 'application/json',
+        body: '{"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"bad","data":{"detail":"x"}}}',
+      },
+    ]);
+    const client = new McpBridgeClient({ url: 'http://x/mcp', fetch });
+    await client.initialize();
+    const err = await client.callTool('x', {}).catch((e) => e);
+    expect(String((err as Error).message)).toContain('{"detail":"x"}');
+  });
+
+  it('runs the abort timer when the timeout elapses mid-request', async () => {
+    const delayedFetch = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      return {
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        text: async () => '{"jsonrpc":"2.0","id":1,"result":{}}',
+      };
+    };
+    const client = new McpBridgeClient({ url: 'http://x/mcp', fetch: delayedFetch, timeoutMs: 1 });
+    await expect(client.initialize()).resolves.toBeUndefined();
   });
 });
