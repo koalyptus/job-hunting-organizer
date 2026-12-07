@@ -60,7 +60,7 @@ export function CampaignsPanel({
   }, [waiting, status.ok, onRefresh]);
 
   return (
-    <div className="min-h-screen bg-background text-foreground p-4">
+    <div className="bg-background text-foreground p-4">
       <h1 className="text-lg font-semibold">Campaigns</h1>
       {status.ok ? null : status.error !== undefined ? (
         <div className="mt-2 flex flex-col gap-2">
