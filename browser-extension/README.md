@@ -94,6 +94,8 @@ JHO_MCP_UNSAFE_HTTP=1 jho mcp --http            # port 7331
 JHO_MCP_UNSAFE_HTTP=1 jho mcp --http --port N   # custom port
 ```
 
+This is a requirement, not a temporary setup step: the extension cannot start the bridge, and there is no auto-start for a standalone extension. The extension is a developer tool — you run the CLI/bridge yourself. If the bridge is not running, the popup shows the server-not-running state rather than data.
+
 > The HTTP transport is intended for local development: it binds `127.0.0.1`
 > by default, performs no authentication, and rejects non-loopback `Host`
 > headers. `jho mcp --http` additionally refuses to start unless
