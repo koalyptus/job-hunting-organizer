@@ -242,6 +242,7 @@ describe('useBridge actions', () => {
       'bridge/status': okStatus,
       'bridge/campaigns': campaignsOk([]),
       'bridge/applications': okApps,
+      'bridge/setBridgeUrl': { type: 'bridge/setting', ok: true },
     };
     const { result } = await mount();
     const before = send.mock.calls.length;
@@ -252,6 +253,22 @@ describe('useBridge actions', () => {
 
     expect(send).toHaveBeenCalledWith({ type: 'bridge/setBridgeUrl', url: 'http://y/mcp' });
     expect(send.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  it('throws when the bridge does not confirm the new URL', async () => {
+    responses = {
+      'bridge/status': okStatus,
+      'bridge/campaigns': campaignsOk([]),
+      'bridge/applications': okApps,
+      'bridge/setBridgeUrl': { type: 'bridge/error', ok: false, error: 'storage full' },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.saveBridgeUrl('http://y/mcp')).rejects.toThrow(
+        'Could not save the bridge URL.',
+      );
+    });
   });
 });
 
