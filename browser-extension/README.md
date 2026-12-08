@@ -116,6 +116,8 @@ The extension is deliberately **outside** the CLI's toolchain — see the
 npm test
 ```
 
+Tests live in a `tests/` folder beside the source (`src/<area>/tests/`); entry-point tests stay directly under `src/`. `npm test` enforces the layout.
+
 Unit tests cover the Streamable HTTP protocol helpers and the MCP client
 (session-id propagation, JSON and SSE response decoding, error handling).
 

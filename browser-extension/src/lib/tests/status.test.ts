@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { statusVariant } from './status';
+import { statusVariant } from '../status';
 import { APPLICATION_STATUSES } from '@/src/mcp/types';
 
 describe('statusVariant', () => {
