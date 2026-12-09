@@ -29,5 +29,13 @@ export default tseslint.config(
       curly: ['error', 'all'],
     },
   },
+  {
+    files: ['scripts/**/*.mjs'],
+    languageOptions: {
+      ecmaVersion: 2023,
+      sourceType: 'module',
+      globals: { ...globals.node },
+    },
+  },
   prettier,
 );

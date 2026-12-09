@@ -148,17 +148,25 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
     }
 
     case 'bridge/setBridgeUrl': {
-      await setBridgeUrl(request.url);
-      client = undefined;
-      clientUrl = undefined;
+      try {
+        await setBridgeUrl(request.url);
+        client = undefined;
+        clientUrl = undefined;
 
-      return { type: 'bridge/setting', ok: true };
+        return { type: 'bridge/setting', ok: true };
+      } catch (err) {
+        return { type: 'bridge/error', ok: false, error: errorMessage(err) };
+      }
     }
 
     case 'bridge/setCampaign': {
-      await setCampaign(request.campaign);
+      try {
+        await setCampaign(request.campaign);
 
-      return { type: 'bridge/setting', ok: true };
+        return { type: 'bridge/setting', ok: true };
+      } catch (err) {
+        return { type: 'bridge/error', ok: false, error: errorMessage(err) };
+      }
     }
   }
 }

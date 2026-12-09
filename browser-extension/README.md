@@ -78,7 +78,13 @@ truth.
 The extension calls `jho mcp --http` over MCP **Streamable HTTP** at
 `http://127.0.0.1:7331/mcp` (the `DEFAULT_HTTP_PORT` documented in
 [`docs/mcp-http-transport.md`](../docs/mcp-http-transport.md)). The URL is
-editable in the popup.
+editable in the popup (under the campaign list).
+
+`host_permissions` covers every loopback port — `http://localhost/*` and
+`http://127.0.0.1/*` — because an MV3 match pattern matches all ports unless
+one is given. Pinning `:7331` would block `jho mcp --http --port N` before the
+first request, so the manifest deliberately has no port component. It is still
+loopback-only: no `<all_urls>`, no non-loopback hosts.
 
 Start the bridge before using the extension (HTTP mode is disabled unless you
 opt in, because the transport is unauthenticated):
@@ -87,6 +93,8 @@ opt in, because the transport is unauthenticated):
 JHO_MCP_UNSAFE_HTTP=1 jho mcp --http            # port 7331
 JHO_MCP_UNSAFE_HTTP=1 jho mcp --http --port N   # custom port
 ```
+
+This is a requirement, not a temporary setup step: the extension cannot start the bridge, and there is no auto-start for a standalone extension. The extension is a developer tool — you run the CLI/bridge yourself. If the bridge is not running, the popup shows the server-not-running state rather than data.
 
 > The HTTP transport is intended for local development: it binds `127.0.0.1`
 > by default, performs no authentication, and rejects non-loopback `Host`
@@ -109,6 +117,8 @@ The extension is deliberately **outside** the CLI's toolchain — see the
 ```sh
 npm test
 ```
+
+Tests live in a `tests/` folder beside the source (`src/<area>/tests/`); entry-point tests stay directly under `src/`. `npm test` enforces the layout.
 
 Unit tests cover the Streamable HTTP protocol helpers and the MCP client
 (session-id propagation, JSON and SSE response decoding, error handling).

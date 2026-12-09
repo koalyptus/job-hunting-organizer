@@ -222,6 +222,26 @@ describe('background worker', () => {
     expect(mocks.setCampaign).toHaveBeenCalledWith('freelance');
   });
 
+  it('returns bridge/error when saving the bridge URL rejects', async () => {
+    mocks.setBridgeUrl.mockRejectedValueOnce(new Error('storage full'));
+    const fn = await loadBackground();
+    expect(await fn({ type: 'bridge/setBridgeUrl', url: 'http://new/mcp' })).toEqual({
+      type: 'bridge/error',
+      ok: false,
+      error: 'storage full',
+    });
+  });
+
+  it('returns bridge/error when setting the campaign rejects', async () => {
+    mocks.setCampaign.mockRejectedValueOnce(new Error('storage full'));
+    const fn = await loadBackground();
+    expect(await fn({ type: 'bridge/setCampaign', campaign: 'freelance' })).toEqual({
+      type: 'bridge/error',
+      ok: false,
+      error: 'storage full',
+    });
+  });
+
   it('reuses one client per URL', async () => {
     const fn = await loadBackground();
     await fn({ type: 'bridge/status' });

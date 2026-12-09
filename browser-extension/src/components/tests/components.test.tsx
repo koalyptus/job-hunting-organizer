@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { Badge } from './badge';
-import { Button } from './button';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
 
 describe('Badge', () => {
   it('renders a span by default', () => {

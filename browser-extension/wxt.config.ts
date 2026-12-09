@@ -11,9 +11,13 @@ export default defineConfig({
       'Track applications from LinkedIn, Seek and Indeed into job-hunting-organizer, and review campaign status from the popup.',
     permissions: ['storage', 'activeTab', 'scripting'],
     host_permissions: [
-      // Local MCP bridge (jho mcp --http). See docs/mcp-http-transport.md.
-      'http://localhost:7331/*',
-      'http://127.0.0.1:7331/*',
+      // Local MCP bridge (jho mcp --http). Match patterns match every port
+      // unless one is given, so the loopback hosts are declared without a
+      // port: pinning 7331 would block `jho mcp --http --port N` before the
+      // first request. Still loopback-only — no `<all_urls>`, no non-loopback
+      // hosts. See issue #140.
+      'http://localhost/*',
+      'http://127.0.0.1/*',
       // Job boards the content script injects "[Track in JHO]" into.
       'https://www.linkedin.com/*',
       'https://www.seek.com.au/*',

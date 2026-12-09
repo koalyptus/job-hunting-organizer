@@ -1389,6 +1389,17 @@ Scaffolding constraints that follow from this decision:
 - `release.yml`'s tag↔version check stays on the CLI `package.json`; the extension zip
   artifact is a separate release concern.
 
+**Status (decision, 2026-12-08):** the extension is a developer tool that requires
+`jho mcp --http` to be started manually; it cannot start it and there is no auto-start.
+The alternatives were rejected: an app-owned installer/desktop service (too much setup
+for the user) and an in-extension server with a folder grant (out of the question). The
+extension spikes (#103, #104, #105) anticipated the hard constraint but not its
+user-facing consequence — their success criteria were technical, and #105 calls jho
+"terminal-oriented", so lifecycle was never a scope node. See [#146](https://github.com/koalyptus/job-hunting-organizer/issues/146)
+for the full rationale and the process note. The extension remains optional future work
+for v1; if it becomes an end-user product, it needs an app-level component, not a
+browser-extension feature.
+
 ### Other deferred items
 
 - Multi-user / auth (local-first stays)
