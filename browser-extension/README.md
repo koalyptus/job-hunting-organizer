@@ -123,5 +123,40 @@ Tests live in a `tests/` folder beside the source (`src/<area>/tests/`); entry-p
 Unit tests cover the Streamable HTTP protocol helpers and the MCP client
 (session-id propagation, JSON and SSE response decoding, error handling).
 
-End-to-end verification against a live bridge needs `jho mcp --http`
-(issue #111).
+## End-to-end verification
+
+The popup never reads the filesystem: it calls `list_campaigns` over the MCP
+bridge, so the full path is CLI → MCP HTTP → extension. Verify with a disposable
+data root (never the real one):
+
+```sh
+set -euo pipefail
+E2E="$(mktemp -d)"
+mkdir -p "$E2E/data/campaigns/demo/applied/demo-job-1" "$E2E/config"
+printf '{"name":"demo","profilePath":"profile.md","cvPath":"cv.md","linkedinUrl":"","appliedDir":"applied","kbDir":"knowledge-base"}\n' \
+  > "$E2E/data/campaigns/demo/config.json"
+printf '[{"slug":"demo-job-1","status":"applied","role":"Demo","company":"Demo"}]\n' \
+  > "$E2E/data/campaigns/demo/applied/.index.json"
+printf -- '---\nslug: demo-job-1\nstatus: applied\nrole: Demo\ncompany: Demo\n---\n' \
+  > "$E2E/data/campaigns/demo/applied/demo-job-1/meta.md"
+
+# Build the CLI (repo root) and the extension.
+npm run build                                # dist/ for the MCP server
+(cd browser-extension && npm run build)       # .output/chrome-mv3/
+
+# Bridge against the disposable data (default port 7331; --port N to override).
+JHO_DATA="$E2E/data" JHO_CONFIG_HOME="$E2E/config" JHO_MCP_UNSAFE_HTTP=1 \
+  node dist/cli/index.js mcp --http
+```
+
+Leave that bridge running (second terminal if you prefer), then load
+`.output/chrome-mv3/` unpacked in Chrome/Edge
+(`chrome://extensions` → Developer mode → **Load unpacked**) and open the popup.
+It should list `demo` — the campaign name returned by `list_campaigns` — instead
+of the "MCP server is not running" state. With a non-default `--port`, put the
+matching `http://127.0.0.1:<port>/mcp` URL into the popup's **MCP bridge URL**
+field and save.
+
+If the popup stays on the not-running state, confirm the bridge is still up and
+the URL in that field is exactly the bridge endpoint (path `/mcp` optional); the
+popup retries every 2 seconds after clicking **Setup help**.
