@@ -123,5 +123,64 @@ Tests live in a `tests/` folder beside the source (`src/<area>/tests/`); entry-p
 Unit tests cover the Streamable HTTP protocol helpers and the MCP client
 (session-id propagation, JSON and SSE response decoding, error handling).
 
-End-to-end verification against a live bridge needs `jho mcp --http`
-(issue #111).
+## End-to-end verification
+
+The popup never reads the filesystem: it calls `list_campaigns` over the MCP
+bridge, so the full path is CLI → MCP HTTP → extension. Verify with a disposable
+data root (never the real one):
+
+```sh
+set -euo pipefail
+E2E="$(mktemp -d)"
+mkdir -p "$E2E/data/campaigns/demo/applied/2026-Jun-03-demo-demo" "$E2E/config"
+
+# Campaign config uses the nested schema (profile.path, cv.path, linkedin.url,
+# applied.dir, knowledgeBase.dir).
+cat > "$E2E/data/campaigns/demo/config.json" <<'JSON'
+{
+  "version": 1,
+  "profile": { "path": "profile.md" },
+  "cv": { "path": "cv.md" },
+  "linkedin": { "url": "" },
+  "applied": { "dir": "applied" },
+  "knowledgeBase": { "dir": "knowledge-base", "sources": [] }
+}
+JSON
+
+# No .index.json on purpose: it is derived state, and the check below rebuilds it.
+cat > "$E2E/data/campaigns/demo/applied/2026-Jun-03-demo-demo/meta.md" <<'MD'
+---
+slug: 2026-Jun-03-demo-demo
+status: applied
+appliedOn: 2026-06-03
+title: Demo
+company: Demo
+---
+MD
+
+# Build the CLI (repo root) and the extension.
+npm run build                                # dist/ for the MCP server
+(cd browser-extension && npm run build)       # .output/chrome-mv3/
+
+# Check the fixture through the same core as the MCP list_applications tool.
+# Expect one application: Title Demo, Applied on 2026-06-03.
+JHO_DATA="$E2E/data" JHO_CONFIG_HOME="$E2E/config" \
+  node dist/cli/index.js list --campaign demo
+
+# Bridge against the disposable data (default port 7331; --port N to override).
+JHO_DATA="$E2E/data" JHO_CONFIG_HOME="$E2E/config" JHO_MCP_UNSAFE_HTTP=1 \
+  node dist/cli/index.js mcp --http
+```
+
+Leave that bridge running (second terminal if you prefer), then load
+`.output/chrome-mv3/` unpacked in Chrome/Edge
+(`chrome://extensions` → Developer mode → **Load unpacked**) and open the popup.
+It should list `demo` — the campaign name returned by `list_campaigns` — and
+`list_campaigns` should report `applicationCount: 1` (the check above rebuilt
+`applied/.index.json`), instead of the "MCP server is not running" state. With a
+non-default `--port`, put the matching `http://127.0.0.1:<port>/mcp` URL into the
+popup's **MCP bridge URL** field and save.
+
+If the popup stays on the not-running state, confirm the bridge is still up and
+the URL in that field is exactly the bridge endpoint (path `/mcp` optional); the
+popup retries every 2 seconds for up to ~10 minutes after clicking **Setup help**.
