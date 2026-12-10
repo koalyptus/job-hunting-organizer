@@ -63,7 +63,7 @@ describe('popup bridge state', () => {
     const html = renderToStaticMarkup(<App />);
 
     expect(html).toContain('The local bridge isn&#x27;t running.');
-    expect(html).toContain('Bridge settings');
+    expect(html).toContain('Settings');
     expect(html).not.toContain('MCP server is not running.');
     expect(html).not.toContain('Bridge unreachable');
     expect(html).not.toContain('bridge not running');
@@ -76,7 +76,7 @@ describe('popup bridge state', () => {
     vi.mocked(useBridge).mockReturnValue(downState);
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /bridge settings/i }));
+    fireEvent.click(screen.getByRole('button', { name: /settings/i }));
 
     expect(openOptionsPage).toHaveBeenCalledOnce();
   });

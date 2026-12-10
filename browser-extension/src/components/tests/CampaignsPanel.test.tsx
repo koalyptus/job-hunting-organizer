@@ -42,17 +42,17 @@ describe('CampaignsPanel', () => {
 
   it('opens the settings page and shows waiting copy when the bridge is down', () => {
     const { onOpenSettings } = renderPanel({ status: downStatus });
-    fireEvent.click(screen.getByRole('button', { name: /bridge settings/i }));
+    fireEvent.click(screen.getByRole('button', { name: /settings/i }));
 
     expect(onOpenSettings).toHaveBeenCalledOnce();
     expect(screen.getByText(/still waiting for the bridge/i)).toBeTruthy();
   });
 
-  it('offers Bridge settings when the bridge is running', () => {
+  it('offers Settings when the bridge is running', () => {
     const { onOpenSettings } = renderPanel();
-    expect(screen.getByRole('button', { name: /bridge settings/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /settings/i })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: /bridge settings/i }));
+    fireEvent.click(screen.getByRole('button', { name: /settings/i }));
     expect(onOpenSettings).toHaveBeenCalledOnce();
   });
 
@@ -77,7 +77,7 @@ describe('CampaignsPanel', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /bridge settings/i }));
+    fireEvent.click(screen.getByRole('button', { name: /settings/i }));
     act(() => {
       vi.advanceTimersByTime(2000);
     });
@@ -101,7 +101,7 @@ describe('CampaignsPanel', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /bridge settings/i }));
+    fireEvent.click(screen.getByRole('button', { name: /settings/i }));
     act(() => {
       vi.advanceTimersByTime(2000);
     });
@@ -134,13 +134,13 @@ describe('CampaignsPanel', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /bridge settings/i }));
+    fireEvent.click(screen.getByRole('button', { name: /settings/i }));
     expect(screen.getByText(/still waiting for the bridge/i)).toBeTruthy();
 
     act(() => {
       vi.advanceTimersByTime(10 * 60 * 1000 + 1000);
     });
-    expect(screen.getByRole('button', { name: /bridge settings/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /settings/i })).toBeTruthy();
     expect(screen.queryByText(/still waiting for the bridge/i)).toBeNull();
   });
 

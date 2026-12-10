@@ -98,7 +98,7 @@ export function CampaignsPanel({
           Refresh
         </Button>
         <Button variant="outline" size="sm" onClick={openSettings}>
-          Bridge settings
+          Settings
         </Button>
       </div>
     </div>

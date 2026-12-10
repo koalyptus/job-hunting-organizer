@@ -77,9 +77,7 @@ export function SettingsPanel({ url, reachable, onSave, onRefresh }: SettingsPan
         : "The local bridge isn't running.";
 
   return (
-    <div className="flex flex-col gap-6 p-4 text-sm">
-      <h1 className="text-lg font-semibold">Settings</h1>
-
+    <div className="flex flex-col gap-6 text-sm">
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold">Local bridge</h2>
         <p className="text-xs text-muted-foreground">

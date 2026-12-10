@@ -82,8 +82,8 @@ address is stored in the extension's settings page, not in the popup.
 
 ### Settings page
 
-Open it from the popup with **Bridge settings**, or from `chrome://extensions` → **JHO** → **Details** →
-**Extension options**. The page explains in plain language that:
+Open it from the popup with **Settings**, or from `chrome://extensions` → **JHO** → **Details** →
+**Extension options**. The page is tabbed; the **Bridge** tab holds the bridge settings. The page explains in plain language that:
 
 - the bridge is the local helper program that connects the extension to your
   JHO campaigns, and the extension does not start it — you do;
@@ -217,5 +217,5 @@ under Local bridge) and save the matching `http://127.0.0.1:<port>/mcp` URL.
 If the popup stays on the not-running state, confirm the bridge is still up
 and that the address in the extension's settings (**Advanced: bridge address**
 under Local bridge) is exactly the bridge endpoint (path `/mcp` optional), then
-click **Refresh** in the popup. **Bridge settings** in the popup opens the
+click **Refresh** in the popup. **Settings** in the popup opens the
 settings page, which also links to the full setup guide.
