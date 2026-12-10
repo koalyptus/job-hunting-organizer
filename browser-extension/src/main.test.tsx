@@ -20,5 +20,20 @@ describe('popup entry', () => {
     await import('../entrypoints/popup/main');
     expect(createRoot).toHaveBeenCalledWith(document.getElementById('root'));
     expect(render).toHaveBeenCalledTimes(1);
+  }, 30_000);
+});
+
+describe('options entry', () => {
+  beforeEach(() => {
+    render.mockClear();
+    createRoot.mockClear();
+    document.body.innerHTML = '<div id="root"></div>';
   });
+
+  it('mounts the settings page into the #root element', async () => {
+    vi.resetModules();
+    await import('../entrypoints/options/main');
+    expect(createRoot).toHaveBeenCalledWith(document.getElementById('root'));
+    expect(render).toHaveBeenCalledTimes(1);
+  }, 30_000);
 });

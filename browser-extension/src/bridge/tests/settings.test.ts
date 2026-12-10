@@ -4,6 +4,7 @@ import {
   DEFAULT_CAMPAIGN,
   getBridgeUrl,
   getCampaign,
+  isValidBridgeUrl,
   setBridgeUrl,
   setCampaign,
 } from '../settings';
@@ -63,5 +64,29 @@ describe('bridge settings', () => {
     await setCampaign('freelance');
     expect(store.get('bridgeUrl')).toBe('http://x.test/mcp');
     expect(store.get('campaign')).toBe('freelance');
+  });
+});
+
+describe('isValidBridgeUrl', () => {
+  it('accepts loopback http URLs, trimming surrounding whitespace', () => {
+    expect(isValidBridgeUrl('http://127.0.0.1:7331/mcp')).toBe(true);
+    expect(isValidBridgeUrl('http://localhost:7331/mcp')).toBe(true);
+    expect(isValidBridgeUrl('  http://127.0.0.1:8080/mcp  ')).toBe(true);
+  });
+
+  it('rejects blank values', () => {
+    expect(isValidBridgeUrl('')).toBe(false);
+    expect(isValidBridgeUrl('   ')).toBe(false);
+  });
+
+  it('rejects values that are not absolute http URLs', () => {
+    expect(isValidBridgeUrl('not a url')).toBe(false);
+    expect(isValidBridgeUrl('127.0.0.1:7331/mcp')).toBe(false);
+    expect(isValidBridgeUrl('https://127.0.0.1:7331/mcp')).toBe(false);
+  });
+
+  it('rejects non-loopback hosts', () => {
+    expect(isValidBridgeUrl('http://example.com/mcp')).toBe(false);
+    expect(isValidBridgeUrl('http://[::1]:7331/mcp')).toBe(false);
   });
 });

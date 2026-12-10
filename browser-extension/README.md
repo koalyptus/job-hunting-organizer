@@ -77,14 +77,32 @@ truth.
 
 The extension calls `jho mcp --http` over MCP **Streamable HTTP** at
 `http://127.0.0.1:7331/mcp` (the `DEFAULT_HTTP_PORT` documented in
-[`docs/mcp-http-transport.md`](../docs/mcp-http-transport.md)). The URL is
-editable in the popup (under the campaign list).
+[`docs/mcp-http-transport.md`](../docs/mcp-http-transport.md)). The bridge
+address is stored in the extension's settings page, not in the popup.
+
+### Settings page
+
+Open it from the popup with **Bridge settings**, or from `chrome://extensions` → **JHO** → **Details** →
+**Extension options**. The page explains in plain language that:
+
+- the bridge is the local helper program that connects the extension to your
+  JHO campaigns, and the extension does not start it — you do;
+- whether the bridge is currently reachable;
+- the bridge address under **Advanced: bridge address**, with the same
+  loopback-only rule (`127.0.0.1` or `localhost`, any port) and non-empty
+  validation;
+- the command to start the bridge, plus a link to the setup guide.
+
+Saving an address writes the existing `bridgeUrl` storage key (no migration)
+and invalidates the background worker's cached bridge client, so the new
+address takes effect on the next request.
 
 `host_permissions` covers every loopback port — `http://localhost/*` and
 `http://127.0.0.1/*` — because an MV3 match pattern matches all ports unless
 one is given. Pinning `:7331` would block `jho mcp --http --port N` before the
 first request, so the manifest deliberately has no port component. It is still
-loopback-only: no `<all_urls>`, no non-loopback hosts.
+loopback-only: no `<all_urls>`, no non-loopback hosts. The background worker
+rejects any address that is not a loopback `http://` URL before storing it.
 
 Start the bridge before using the extension (HTTP mode is disabled unless you
 opt in, because the transport is unauthenticated):
@@ -177,10 +195,12 @@ Leave that bridge running (second terminal if you prefer), then load
 (`chrome://extensions` → Developer mode → **Load unpacked**) and open the popup.
 It should list `demo` — the campaign name returned by `list_campaigns` — and
 `list_campaigns` should report `applicationCount: 1` (the check above rebuilt
-`applied/.index.json`), instead of the "MCP server is not running" state. With a
-non-default `--port`, put the matching `http://127.0.0.1:<port>/mcp` URL into the
-popup's **MCP bridge URL** field and save.
+`applied/.index.json`), instead of the "local bridge isn't running" state. With a
+non-default `--port`, open the extension's settings (**Advanced: bridge address**
+under Local bridge) and save the matching `http://127.0.0.1:<port>/mcp` URL.
 
-If the popup stays on the not-running state, confirm the bridge is still up and
-the URL in that field is exactly the bridge endpoint (path `/mcp` optional); the
-popup retries every 2 seconds for up to ~10 minutes after clicking **Setup help**.
+If the popup stays on the not-running state, confirm the bridge is still up
+and that the address in the extension's settings (**Advanced: bridge address**
+under Local bridge) is exactly the bridge endpoint (path `/mcp` optional), then
+click **Refresh** in the popup. **Bridge settings** in the popup opens the
+settings page, which also links to the full setup guide.

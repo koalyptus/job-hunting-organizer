@@ -29,6 +29,36 @@ export const DEFAULT_CAMPAIGN = 'default';
 const BRIDGE_URL_KEY = 'bridgeUrl';
 const CAMPAIGN_KEY = 'campaign';
 
+/** Error shown when a bridge address is not a local `http://` URL. */
+export const BRIDGE_URL_ERROR = 'Use a local bridge address like http://127.0.0.1:7331/mcp.';
+
+/** Hostnames the extension may reach — loopback only, matching `host_permissions`. */
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost']);
+
+/**
+ * Check whether a value is a usable bridge address.
+ *
+ * The bridge is local-only: `host_permissions` covers loopback ports on
+ * `localhost` and `127.0.0.1` and nothing else, so any other origin can never
+ * be reached and would only produce a confusing failure at call time.
+ *
+ * @param url - Candidate address.
+ * @returns True when it is a non-empty `http://` URL on a loopback host.
+ */
+export function isValidBridgeUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (trimmed === '') return false;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+
+  return parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname);
+}
+
 /**
  * Read the configured bridge URL, falling back to {@link DEFAULT_BRIDGE_URL}.
  *
