@@ -9,20 +9,22 @@ const campaigns = [{ name: 'default', applicationCount: 1 }];
 
 function renderPanel(overrides: Partial<Parameters<typeof CampaignsPanel>[0]> = {}) {
   const onRefresh = vi.fn(async () => {});
+  const onOpenSettings = vi.fn();
   const utils = render(
     <CampaignsPanel
       status={okStatus}
       campaigns={campaigns}
       loading={false}
       onRefresh={onRefresh}
+      onOpenSettings={onOpenSettings}
       {...overrides}
     />,
   );
-  return { ...utils, onRefresh };
+  return { ...utils, onRefresh, onOpenSettings };
 }
 
 beforeEach(() => {
-  vi.spyOn(window, 'open').mockImplementation(() => null);
+  vi.useRealTimers();
 });
 
 afterEach(() => {
@@ -38,21 +40,44 @@ describe('CampaignsPanel', () => {
     expect(onRefresh).toHaveBeenCalledOnce();
   });
 
-  it('opens setup help and shows waiting UI when the bridge is down', () => {
+  it('opens the settings page and shows waiting copy when the bridge is down', () => {
+    const { onOpenSettings } = renderPanel({ status: downStatus });
+    fireEvent.click(screen.getByRole('button', { name: /settings/i }));
+
+    expect(onOpenSettings).toHaveBeenCalledOnce();
+    expect(screen.getByText(/still waiting for the bridge/i)).toBeTruthy();
+  });
+
+  it('offers Settings when the bridge is running', () => {
+    const { onOpenSettings } = renderPanel();
+    expect(screen.getByRole('button', { name: /settings/i })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /settings/i }));
+    expect(onOpenSettings).toHaveBeenCalledOnce();
+  });
+
+  it('explains in plain language that the extension does not start the bridge', () => {
     renderPanel({ status: downStatus });
-    fireEvent.click(screen.getByRole('button', { name: /setup help/i }));
-    expect(screen.getByText(/still waiting for the server/i)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /waiting/i })).toBeTruthy();
+
+    expect(screen.getByText("The local bridge isn't running.")).toBeTruthy();
+    expect(screen.getByText(/The extension doesn't start it/)).toBeTruthy();
+    expect(screen.queryByText(/MCP server/i)).toBeNull();
   });
 
   it('polls onRefresh every 2s while waiting and the bridge is down', () => {
     vi.useFakeTimers();
     const onRefresh = vi.fn(async () => {});
     render(
-      <CampaignsPanel status={downStatus} campaigns={[]} loading={false} onRefresh={onRefresh} />,
+      <CampaignsPanel
+        status={downStatus}
+        campaigns={[]}
+        loading={false}
+        onRefresh={onRefresh}
+        onOpenSettings={vi.fn()}
+      />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /setup help/i }));
+    fireEvent.click(screen.getByRole('button', { name: /settings/i }));
     act(() => {
       vi.advanceTimersByTime(2000);
     });
@@ -67,10 +92,16 @@ describe('CampaignsPanel', () => {
     vi.useFakeTimers();
     const onRefresh = vi.fn(async () => {});
     const { rerender } = render(
-      <CampaignsPanel status={downStatus} campaigns={[]} loading={false} onRefresh={onRefresh} />,
+      <CampaignsPanel
+        status={downStatus}
+        campaigns={[]}
+        loading={false}
+        onRefresh={onRefresh}
+        onOpenSettings={vi.fn()}
+      />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /setup help/i }));
+    fireEvent.click(screen.getByRole('button', { name: /settings/i }));
     act(() => {
       vi.advanceTimersByTime(2000);
     });
@@ -82,6 +113,7 @@ describe('CampaignsPanel', () => {
         campaigns={campaigns}
         loading={false}
         onRefresh={onRefresh}
+        onOpenSettings={vi.fn()}
       />,
     );
     act(() => {
@@ -90,20 +122,26 @@ describe('CampaignsPanel', () => {
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
-  it('returns to the Setup help button after the wait window', () => {
+  it('stops waiting for the bridge after the wait window', () => {
     vi.useFakeTimers();
     render(
-      <CampaignsPanel status={downStatus} campaigns={[]} loading={false} onRefresh={vi.fn()} />,
+      <CampaignsPanel
+        status={downStatus}
+        campaigns={[]}
+        loading={false}
+        onRefresh={vi.fn()}
+        onOpenSettings={vi.fn()}
+      />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /setup help/i }));
-    expect(screen.getByText(/still waiting for the server/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /settings/i }));
+    expect(screen.getByText(/still waiting for the bridge/i)).toBeTruthy();
 
     act(() => {
       vi.advanceTimersByTime(10 * 60 * 1000 + 1000);
     });
-    expect(screen.getByRole('button', { name: /setup help/i })).toBeTruthy();
-    expect(screen.queryByText(/still waiting for the server/i)).toBeNull();
+    expect(screen.getByRole('button', { name: /settings/i })).toBeTruthy();
+    expect(screen.queryByText(/still waiting for the bridge/i)).toBeNull();
   });
 
   it('shows Connecting… when the bridge status is unknown without an error', () => {

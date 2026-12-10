@@ -1,22 +1,12 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { BRIDGE_URL_ERROR } from '@/src/bridge/settings';
 
 const mocks = vi.hoisted(() => ({
   constructed: 0,
-  getBridgeUrl: vi.fn(async () => 'http://bridge/mcp'),
-  getCampaign: vi.fn(async () => 'default'),
-  setBridgeUrl: vi.fn(async () => {}),
-  setCampaign: vi.fn(async () => {}),
   initialize: vi.fn(async () => {}),
   listTools: vi.fn(async () => [] as unknown[]),
   callTool: vi.fn(async () => ({ isError: false, text: [] as string[] })),
-}));
-
-vi.mock('@/src/bridge/settings', () => ({
-  getBridgeUrl: mocks.getBridgeUrl,
-  getCampaign: mocks.getCampaign,
-  setBridgeUrl: mocks.setBridgeUrl,
-  setCampaign: mocks.setCampaign,
 }));
 
 vi.mock('@/src/mcp/client', () => ({
@@ -33,6 +23,9 @@ vi.mock('@/src/mcp/client', () => ({
 type Listener = (message: unknown) => Promise<unknown>;
 let listener: Listener;
 
+const store = new Map<string, string>();
+let failSet = false;
+
 async function loadBackground(): Promise<Listener> {
   vi.resetModules();
   const g = globalThis as unknown as Record<string, unknown>;
@@ -43,6 +36,22 @@ async function loadBackground(): Promise<Listener> {
       onMessage: {
         addListener: (fn: Listener) => {
           listener = fn;
+        },
+      },
+    },
+    storage: {
+      local: {
+        get: async (keys: string | string[]) => {
+          const list = Array.isArray(keys) ? keys : [keys];
+          const out: Record<string, string> = {};
+          for (const key of list) {
+            if (store.has(key)) out[key] = store.get(key) as string;
+          }
+          return out;
+        },
+        set: async (items: Record<string, string>) => {
+          if (failSet) throw new Error('storage full');
+          for (const [key, value] of Object.entries(items)) store.set(key, value);
         },
       },
     },
@@ -58,10 +67,10 @@ function okResult(text: string) {
 describe('background worker', () => {
   beforeEach(() => {
     mocks.constructed = 0;
-    mocks.getBridgeUrl.mockReset().mockImplementation(async () => 'http://bridge/mcp');
-    mocks.getCampaign.mockReset().mockResolvedValue('default');
-    mocks.setBridgeUrl.mockReset().mockResolvedValue(undefined);
-    mocks.setCampaign.mockReset().mockResolvedValue(undefined);
+    store.clear();
+    store.set('bridgeUrl', 'http://bridge/mcp');
+    store.set('campaign', 'default');
+    failSet = false;
     mocks.initialize.mockReset().mockResolvedValue(undefined);
     mocks.listTools.mockReset().mockResolvedValue([]);
     mocks.callTool.mockReset().mockResolvedValue(okResult('{}'));
@@ -137,8 +146,8 @@ describe('background worker', () => {
   });
 
   it('surfaces a campaigns tool error and the empty-text fallback', async () => {
-    mocks.callTool.mockResolvedValue({ isError: true, text: ['nope'] });
     const fn = await loadBackground();
+    mocks.callTool.mockResolvedValue({ isError: true, text: ['nope'] });
     expect(await fn({ type: 'bridge/campaigns' })).toEqual({
       type: 'bridge/campaigns',
       ok: false,
@@ -207,39 +216,61 @@ describe('background worker', () => {
     });
   });
 
-  it('handles setting changes', async () => {
+  it('persists setting changes', async () => {
     const fn = await loadBackground();
-    expect(await fn({ type: 'bridge/setBridgeUrl', url: 'http://new/mcp' })).toEqual({
+    expect(await fn({ type: 'bridge/setBridgeUrl', url: 'http://127.0.0.1:7332/mcp' })).toEqual({
       type: 'bridge/setting',
       ok: true,
     });
-    expect(mocks.setBridgeUrl).toHaveBeenCalledWith('http://new/mcp');
+    expect(store.get('bridgeUrl')).toBe('http://127.0.0.1:7332/mcp');
 
     expect(await fn({ type: 'bridge/setCampaign', campaign: 'freelance' })).toEqual({
       type: 'bridge/setting',
       ok: true,
     });
-    expect(mocks.setCampaign).toHaveBeenCalledWith('freelance');
+    expect(store.get('campaign')).toBe('freelance');
   });
 
   it('returns bridge/error when saving the bridge URL rejects', async () => {
-    mocks.setBridgeUrl.mockRejectedValueOnce(new Error('storage full'));
+    failSet = true;
     const fn = await loadBackground();
-    expect(await fn({ type: 'bridge/setBridgeUrl', url: 'http://new/mcp' })).toEqual({
+    expect(await fn({ type: 'bridge/setBridgeUrl', url: 'http://127.0.0.1:7332/mcp' })).toEqual({
       type: 'bridge/error',
       ok: false,
       error: 'storage full',
     });
+    expect(store.get('bridgeUrl')).toBe('http://bridge/mcp');
+  });
+
+  it('refuses a non-loopback bridge URL before storing it', async () => {
+    const fn = await loadBackground();
+    expect(await fn({ type: 'bridge/setBridgeUrl', url: 'http://example.com/mcp' })).toEqual({
+      type: 'bridge/error',
+      ok: false,
+      error: BRIDGE_URL_ERROR,
+    });
+    expect(store.get('bridgeUrl')).toBe('http://bridge/mcp');
+  });
+
+  it('refuses a blank bridge URL before storing it', async () => {
+    const fn = await loadBackground();
+    expect(await fn({ type: 'bridge/setBridgeUrl', url: '   ' })).toEqual({
+      type: 'bridge/error',
+      ok: false,
+      error: BRIDGE_URL_ERROR,
+    });
+    expect(store.get('bridgeUrl')).toBe('http://bridge/mcp');
   });
 
   it('returns bridge/error when setting the campaign rejects', async () => {
-    mocks.setCampaign.mockRejectedValueOnce(new Error('storage full'));
+    failSet = true;
     const fn = await loadBackground();
     expect(await fn({ type: 'bridge/setCampaign', campaign: 'freelance' })).toEqual({
       type: 'bridge/error',
       ok: false,
       error: 'storage full',
     });
+    expect(store.get('campaign')).toBe('default');
   });
 
   it('reuses one client per URL', async () => {
@@ -252,9 +283,9 @@ describe('background worker', () => {
 
   it('reconnects when the bridge URL changes', async () => {
     const fn = await loadBackground();
-    mocks.getBridgeUrl.mockImplementation(async () => 'http://one/mcp');
+    store.set('bridgeUrl', 'http://one/mcp');
     await fn({ type: 'bridge/status' });
-    mocks.getBridgeUrl.mockImplementation(async () => 'http://two/mcp');
+    store.set('bridgeUrl', 'http://two/mcp');
     await fn({ type: 'bridge/status' });
     expect(mocks.constructed).toBe(2);
   });

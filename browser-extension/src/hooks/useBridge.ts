@@ -19,7 +19,6 @@ export interface BridgeState {
   loading: boolean;
   refresh: () => Promise<void>;
   pickCampaign: (campaign: string) => Promise<void>;
-  saveBridgeUrl: (url: string) => Promise<void>;
 }
 
 /**
@@ -146,20 +145,6 @@ export function useBridge(): BridgeState {
     );
   }, []);
 
-  const saveBridgeUrl = useCallback(
-    async (url: string) => {
-      const response = await send({ type: 'bridge/setBridgeUrl', url });
-      if (response?.type === 'bridge/error') {
-        throw new Error(response.error);
-      }
-      if (response?.type !== 'bridge/setting') {
-        throw new Error('Could not save the bridge URL.');
-      }
-      await refresh();
-    },
-    [refresh],
-  );
-
   return {
     status,
     campaigns,
@@ -168,6 +153,5 @@ export function useBridge(): BridgeState {
     loading,
     refresh,
     pickCampaign,
-    saveBridgeUrl,
   };
 }

@@ -1,7 +1,14 @@
 import { McpBridgeClient } from '@/src/mcp/client';
 import { isBridgeRequest } from '@/src/bridge/messages';
 import type { BridgeRequest, BridgeResponse } from '@/src/bridge/messages';
-import { getBridgeUrl, getCampaign, setBridgeUrl, setCampaign } from '@/src/bridge/settings';
+import {
+  BRIDGE_URL_ERROR,
+  getBridgeUrl,
+  getCampaign,
+  isValidBridgeUrl,
+  setBridgeUrl,
+  setCampaign,
+} from '@/src/bridge/settings';
 
 /**
  * Background service worker: owns the MCP bridge session and answers the popup
@@ -148,6 +155,10 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
     }
 
     case 'bridge/setBridgeUrl': {
+      if (!isValidBridgeUrl(request.url)) {
+        return { type: 'bridge/error', ok: false, error: BRIDGE_URL_ERROR };
+      }
+
       try {
         await setBridgeUrl(request.url);
         client = undefined;

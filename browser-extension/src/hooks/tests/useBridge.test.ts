@@ -236,53 +236,6 @@ describe('useBridge actions', () => {
     });
     expect(result.current.entries).toEqual([]);
   });
-
-  it('saveBridgeUrl persists the URL and refreshes', async () => {
-    responses = {
-      'bridge/status': okStatus,
-      'bridge/campaigns': campaignsOk([]),
-      'bridge/applications': okApps,
-      'bridge/setBridgeUrl': { type: 'bridge/setting', ok: true },
-    };
-    const { result } = await mount();
-    const before = send.mock.calls.length;
-
-    await act(async () => {
-      await result.current.saveBridgeUrl('http://y/mcp');
-    });
-
-    expect(send).toHaveBeenCalledWith({ type: 'bridge/setBridgeUrl', url: 'http://y/mcp' });
-    expect(send.mock.calls.length).toBeGreaterThan(before);
-  });
-
-  it('surfaces the bridge error when it refuses the new URL', async () => {
-    responses = {
-      'bridge/status': okStatus,
-      'bridge/campaigns': campaignsOk([]),
-      'bridge/applications': okApps,
-      'bridge/setBridgeUrl': { type: 'bridge/error', ok: false, error: 'storage full' },
-    };
-    const { result } = await mount();
-
-    await act(async () => {
-      await expect(result.current.saveBridgeUrl('http://y/mcp')).rejects.toThrow('storage full');
-    });
-  });
-
-  it('falls back to a generic error when the bridge sends no reply', async () => {
-    responses = {
-      'bridge/status': okStatus,
-      'bridge/campaigns': campaignsOk([]),
-      'bridge/applications': okApps,
-    };
-    const { result } = await mount();
-
-    await act(async () => {
-      await expect(result.current.saveBridgeUrl('http://y/mcp')).rejects.toThrow(
-        'Could not save the bridge URL.',
-      );
-    });
-  });
 });
 
 describe('useBridge.refresh (application failure)', () => {
