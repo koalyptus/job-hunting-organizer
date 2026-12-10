@@ -83,7 +83,7 @@ address is stored in the extension's settings page, not in the popup.
 ### Settings page
 
 Open it from the popup with **Settings**, or from `chrome://extensions` → **JHO** → **Details** →
-**Extension options**. The page is tabbed; the **Bridge** tab holds the bridge settings. The page explains in plain language that:
+**Extension options**. The page is tabbed; the **Bridge** tab holds the bridge settings. Tabs use the Radix Tabs primitive (`components/ui/tabs`), not a hand-rolled implementation. The page explains in plain language that:
 
 - the bridge is the local helper program that connects the extension to your
   JHO campaigns, and the extension does not start it — you do;
