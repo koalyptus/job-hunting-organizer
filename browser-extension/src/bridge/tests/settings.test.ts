@@ -89,4 +89,10 @@ describe('isValidBridgeUrl', () => {
     expect(isValidBridgeUrl('http://example.com/mcp')).toBe(false);
     expect(isValidBridgeUrl('http://[::1]:7331/mcp')).toBe(false);
   });
+
+  it('rejects URLs that carry credentials', () => {
+    expect(isValidBridgeUrl('http://user:pass@127.0.0.1:7331/mcp')).toBe(false);
+    expect(isValidBridgeUrl('http://user@127.0.0.1:7331/mcp')).toBe(false);
+    expect(isValidBridgeUrl('http://:pass@127.0.0.1:7331/mcp')).toBe(false);
+  });
 });

@@ -14,6 +14,8 @@ export interface SettingsPanelProps {
   reachable: boolean | null;
   /** Persist the edited address and refresh the bridge state. */
   onSave: (url: string) => Promise<void>;
+  /** Re-read the bridge address and whether it answers. */
+  onRefresh: () => Promise<void>;
 }
 
 /**
@@ -27,7 +29,7 @@ export interface SettingsPanelProps {
  * @param props - Component props.
  * @returns The settings panel JSX.
  */
-export function SettingsPanel({ url, reachable, onSave }: SettingsPanelProps) {
+export function SettingsPanel({ url, reachable, onSave, onRefresh }: SettingsPanelProps) {
   const [draft, setDraft] = useState(url);
   const [dirty, setDirty] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -86,6 +88,12 @@ export function SettingsPanel({ url, reachable, onSave }: SettingsPanelProps) {
         </p>
         <p className="text-xs">{status}</p>
 
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => void onRefresh()}>
+            Refresh status
+          </Button>
+        </div>
+
         <div className="flex flex-col gap-2 border-border border-t pt-3">
           <h3 className="text-xs font-semibold text-muted-foreground">Advanced: bridge address</h3>
           <form className="flex flex-col gap-2" onSubmit={handleSubmit}>
@@ -104,7 +112,8 @@ export function SettingsPanel({ url, reachable, onSave }: SettingsPanelProps) {
               />
             </label>
             <p className="text-xs text-muted-foreground">
-              Must be the local bridge — 127.0.0.1 or localhost, on any port.
+              Must be the local bridge — 127.0.0.1 or localhost, on any port, without a user or
+              password.
             </p>
             {error !== undefined ? <p className="text-xs text-destructive">{error}</p> : null}
             <Button type="submit" size="sm" disabled={submitting}>
@@ -119,9 +128,28 @@ export function SettingsPanel({ url, reachable, onSave }: SettingsPanelProps) {
         <p className="text-xs text-muted-foreground">
           The extension does not start the bridge. Open a terminal and run:
         </p>
-        <pre className="bg-muted overflow-x-auto rounded-md p-2 text-xs">
-          JHO_MCP_UNSAFE_HTTP=1 jho mcp --http
-        </pre>
+
+        <div className="flex flex-col gap-1">
+          <p className="text-xs font-semibold">macOS or Linux</p>
+          <pre className="bg-muted overflow-x-auto rounded-md p-2 text-xs">
+            JHO_MCP_UNSAFE_HTTP=1 jho mcp --http
+          </pre>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <p className="text-xs font-semibold">Windows (PowerShell)</p>
+          <pre className="bg-muted overflow-x-auto rounded-md p-2 text-xs">
+            $env:JHO_MCP_UNSAFE_HTTP=1; jho mcp --http
+          </pre>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <p className="text-xs font-semibold">Windows (Command Prompt)</p>
+          <pre className="bg-muted overflow-x-auto rounded-md p-2 text-xs">
+            set JHO_MCP_UNSAFE_HTTP=1 {'&&'} jho mcp --http
+          </pre>
+        </div>
+
         <p className="text-xs text-muted-foreground">
           Add <code className="rounded bg-muted px-1">--port N</code> if your bridge uses another
           port, then save that address above. See the setup guide for details.

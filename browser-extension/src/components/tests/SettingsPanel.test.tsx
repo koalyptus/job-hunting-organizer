@@ -8,12 +8,16 @@ const okProps = {
   url: 'http://127.0.0.1:7331/mcp',
   reachable: true as boolean | null,
   onSave: async (_url: string) => {},
+  onRefresh: async () => {},
 };
 
 function renderPanel(overrides: Partial<typeof okProps> = {}) {
   const onSave = vi.fn(okProps.onSave);
-  const utils = render(<SettingsPanel {...okProps} onSave={onSave} {...overrides} />);
-  return { ...utils, onSave };
+  const onRefresh = vi.fn(okProps.onRefresh);
+  const utils = render(
+    <SettingsPanel {...okProps} onSave={onSave} onRefresh={onRefresh} {...overrides} />,
+  );
+  return { ...utils, onSave, onRefresh };
 }
 
 const input = () => screen.getByLabelText(/bridge address/i) as HTMLInputElement;
@@ -39,6 +43,14 @@ describe('SettingsPanel', () => {
     renderPanel({ reachable: null });
 
     expect(screen.getByText('Checking the local bridge…')).toBeTruthy();
+  });
+
+  it('re-checks the bridge status when Refresh status is clicked', () => {
+    const { onRefresh } = renderPanel();
+
+    fireEvent.click(screen.getByRole('button', { name: /refresh status/i }));
+
+    expect(onRefresh).toHaveBeenCalledOnce();
   });
 
   it('follows a new configured address when the user is not editing', () => {
@@ -77,6 +89,15 @@ describe('SettingsPanel', () => {
   it('refuses a non-loopback address without saving', () => {
     const { onSave } = renderPanel();
     fireEvent.change(input(), { target: { value: 'http://example.com/mcp' } });
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByText(BRIDGE_URL_ERROR)).toBeTruthy();
+  });
+
+  it('refuses an address with credentials without saving', () => {
+    const { onSave } = renderPanel();
+    fireEvent.change(input(), { target: { value: 'http://user:pass@127.0.0.1:7331/mcp' } });
     fireEvent.click(screen.getByRole('button', { name: /save/i }));
 
     expect(onSave).not.toHaveBeenCalled();
@@ -127,10 +148,15 @@ describe('SettingsPanel', () => {
     await screen.findByRole('button', { name: /save/i });
   });
 
-  it('documents the manual start command and links the setup guide', () => {
+  it('documents the manual start command for each shell and links the setup guide', () => {
     renderPanel();
 
+    expect(screen.getByText('macOS or Linux')).toBeTruthy();
     expect(screen.getByText('JHO_MCP_UNSAFE_HTTP=1 jho mcp --http')).toBeTruthy();
+    expect(screen.getByText('Windows (PowerShell)')).toBeTruthy();
+    expect(screen.getByText('$env:JHO_MCP_UNSAFE_HTTP=1; jho mcp --http')).toBeTruthy();
+    expect(screen.getByText('Windows (Command Prompt)')).toBeTruthy();
+    expect(screen.getByText('set JHO_MCP_UNSAFE_HTTP=1 && jho mcp --http')).toBeTruthy();
     const guide = screen.getByRole('link', { name: /setup guide/i });
     expect(guide.getAttribute('href')).toContain('docs/mcp-http-transport.md');
   });

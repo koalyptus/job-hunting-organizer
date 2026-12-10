@@ -43,6 +43,25 @@ describe('useBridgeSettings', () => {
     expect(result.current.reachable).toBe(true);
   });
 
+  it('re-reads the address and reachability on refresh', async () => {
+    let calls = 0;
+    responses = {
+      'bridge/status': () => {
+        calls += 1;
+        return status(calls === 1 ? 'http://a/mcp' : 'http://b/mcp', false);
+      },
+    };
+    const { result } = await mount();
+    expect(result.current.url).toBe('http://a/mcp');
+
+    await act(async () => {
+      await result.current.refresh();
+    });
+
+    expect(result.current.url).toBe('http://b/mcp');
+    expect(result.current.reachable).toBe(false);
+  });
+
   it('treats a non-status reply as unreachable', async () => {
     responses = { 'bridge/status': { type: 'bridge/error', ok: false, error: 'nope' } };
     const { result } = await mount();

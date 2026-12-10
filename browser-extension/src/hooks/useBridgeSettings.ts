@@ -15,6 +15,8 @@ export interface BridgeSettingsState {
    * @throws {Error} When the address is not a local URL or the bridge rejects it.
    */
   saveUrl: (url: string) => Promise<void>;
+  /** Re-read the configured address and whether the bridge answers. */
+  refresh: () => Promise<void>;
 }
 
 /**
@@ -87,5 +89,5 @@ export function useBridgeSettings(): BridgeSettingsState {
     [read],
   );
 
-  return { url, reachable, saveUrl };
+  return { url, reachable, saveUrl, refresh: read };
 }

@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { BRIDGE_URL_ERROR } from '@/src/bridge/settings';
 
 const mocks = vi.hoisted(() => ({
   constructed: 0,
@@ -246,7 +247,7 @@ describe('background worker', () => {
     expect(await fn({ type: 'bridge/setBridgeUrl', url: 'http://example.com/mcp' })).toEqual({
       type: 'bridge/error',
       ok: false,
-      error: 'The bridge address must be a local http:// URL on 127.0.0.1 or localhost.',
+      error: BRIDGE_URL_ERROR,
     });
     expect(store.get('bridgeUrl')).toBe('http://bridge/mcp');
   });
@@ -256,7 +257,7 @@ describe('background worker', () => {
     expect(await fn({ type: 'bridge/setBridgeUrl', url: '   ' })).toEqual({
       type: 'bridge/error',
       ok: false,
-      error: 'The bridge address must be a local http:// URL on 127.0.0.1 or localhost.',
+      error: BRIDGE_URL_ERROR,
     });
     expect(store.get('bridgeUrl')).toBe('http://bridge/mcp');
   });

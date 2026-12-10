@@ -2,6 +2,7 @@ import { McpBridgeClient } from '@/src/mcp/client';
 import { isBridgeRequest } from '@/src/bridge/messages';
 import type { BridgeRequest, BridgeResponse } from '@/src/bridge/messages';
 import {
+  BRIDGE_URL_ERROR,
   getBridgeUrl,
   getCampaign,
   isValidBridgeUrl,
@@ -155,11 +156,7 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
 
     case 'bridge/setBridgeUrl': {
       if (!isValidBridgeUrl(request.url)) {
-        return {
-          type: 'bridge/error',
-          ok: false,
-          error: 'The bridge address must be a local http:// URL on 127.0.0.1 or localhost.',
-        };
+        return { type: 'bridge/error', ok: false, error: BRIDGE_URL_ERROR };
       }
 
       try {

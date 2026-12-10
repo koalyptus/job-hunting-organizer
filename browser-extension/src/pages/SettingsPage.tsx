@@ -7,7 +7,7 @@ import { useBridgeSettings } from '@/src/hooks/useBridgeSettings';
  * @returns The settings page.
  */
 export function SettingsPage() {
-  const { url, reachable, saveUrl } = useBridgeSettings();
+  const { url, reachable, saveUrl, refresh } = useBridgeSettings();
 
-  return <SettingsPanel url={url} reachable={reachable} onSave={saveUrl} />;
+  return <SettingsPanel url={url} reachable={reachable} onSave={saveUrl} onRefresh={refresh} />;
 }

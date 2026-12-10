@@ -102,14 +102,29 @@ address takes effect on the next request.
 one is given. Pinning `:7331` would block `jho mcp --http --port N` before the
 first request, so the manifest deliberately has no port component. It is still
 loopback-only: no `<all_urls>`, no non-loopback hosts. The background worker
-rejects any address that is not a loopback `http://` URL before storing it.
+rejects any address that is not a credential-free loopback `http://` URL
+before storing it.
 
 Start the bridge before using the extension (HTTP mode is disabled unless you
 opt in, because the transport is unauthenticated):
 
+macOS or Linux:
+
 ```sh
 JHO_MCP_UNSAFE_HTTP=1 jho mcp --http            # port 7331
 JHO_MCP_UNSAFE_HTTP=1 jho mcp --http --port N   # custom port
+```
+
+Windows (PowerShell):
+
+```powershell
+$env:JHO_MCP_UNSAFE_HTTP=1; jho mcp --http
+```
+
+Windows (Command Prompt):
+
+```bat
+set JHO_MCP_UNSAFE_HTTP=1 && jho mcp --http
 ```
 
 This is a requirement, not a temporary setup step: the extension cannot start the bridge, and there is no auto-start for a standalone extension. The extension is a developer tool — you run the CLI/bridge yourself. If the bridge is not running, the popup shows the server-not-running state rather than data.

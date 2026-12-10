@@ -29,8 +29,9 @@ export const DEFAULT_CAMPAIGN = 'default';
 const BRIDGE_URL_KEY = 'bridgeUrl';
 const CAMPAIGN_KEY = 'campaign';
 
-/** Error shown when a bridge address is not a local `http://` URL. */
-export const BRIDGE_URL_ERROR = 'Use a local bridge address like http://127.0.0.1:7331/mcp.';
+/** Error shown when a bridge address is not a local, credential-free `http://` URL. */
+export const BRIDGE_URL_ERROR =
+  'Use a local bridge address like http://127.0.0.1:7331/mcp, without any user or password.';
 
 /** Hostnames the extension may reach — loopback only, matching `host_permissions`. */
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost']);
@@ -43,7 +44,7 @@ const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost']);
  * be reached and would only produce a confusing failure at call time.
  *
  * @param url - Candidate address.
- * @returns True when it is a non-empty `http://` URL on a loopback host.
+ * @returns True when it is a non-empty, credential-free `http://` URL on a loopback host.
  */
 export function isValidBridgeUrl(url: string): boolean {
   const trimmed = url.trim();
@@ -55,6 +56,10 @@ export function isValidBridgeUrl(url: string): boolean {
   } catch {
     return false;
   }
+
+  // `fetch` rejects URLs with userinfo, so an address with credentials could
+  // never connect and would only look like a stopped bridge.
+  if (parsed.username !== '' || parsed.password !== '') return false;
 
   return parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname);
 }

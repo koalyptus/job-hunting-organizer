@@ -16,6 +16,7 @@ describe('SettingsPage', () => {
       url: 'http://127.0.0.1:7331/mcp',
       reachable: true,
       saveUrl: async () => {},
+      refresh: async () => {},
     });
 
     render(<SettingsPage />);
