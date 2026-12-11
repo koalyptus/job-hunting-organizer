@@ -220,6 +220,7 @@ All env var names are uppercase. Prefix `JHO_` denotes jho-internal config; pref
 
 - [`docs/PLAN.md`](docs/PLAN.md) — full design plan
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — phased build plan with status
+- [`docs/settings-area.md`](docs/settings-area.md) — Settings area plan and scope boundaries
 - [`AGENTS.md`](AGENTS.md) — for AI agents using the MCP server
 
 ## License
