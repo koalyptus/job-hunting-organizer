@@ -123,4 +123,20 @@ describe('update_campaign_config tool', () => {
     expect(mergeCampaignConfigPatch).not.toHaveBeenCalled();
     expect(updateCampaignConfig).not.toHaveBeenCalled();
   });
+
+  it('rejects a campaign name with traversal before writing', async () => {
+    const { client } = await createTestServer((srv) =>
+      registerUpdateCampaignConfig(srv, createStore()),
+    );
+
+    const result = await client.callTool({
+      name: 'update_campaign_config',
+      arguments: { campaign: '../outside', patch: { cv: { path: '/data/cv.pdf' } } },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(getTextContent(result)).toContain('Invalid campaign name');
+    expect(mergeCampaignConfigPatch).not.toHaveBeenCalled();
+    expect(updateCampaignConfig).not.toHaveBeenCalled();
+  });
 });

@@ -654,6 +654,21 @@ describe('MCP tool handlers: campaign and config tools (real core)', () => {
     await expect(stat(join(env.dataRoot, 'campaigns', 'does-not-exist'))).rejects.toThrow();
   });
 
+  it('update_campaign_config rejects a campaign name with traversal', async () => {
+    const { client } = await createTestServer((srv) =>
+      registerUpdateCampaignConfig(srv, createStore()),
+    );
+
+    const result = await client.callTool({
+      name: 'update_campaign_config',
+      arguments: { campaign: '../outside', patch: { cv: { path: '/data/cv.pdf' } } },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(getTextContent(result)).toContain('Invalid campaign name');
+    await expect(stat(join(env.dataRoot, 'outside', 'config.json'))).rejects.toThrow();
+  });
+
   it('doctor diagnoses campaign', async () => {
     await createApplication({
       appliedDir: env.appliedDir,
