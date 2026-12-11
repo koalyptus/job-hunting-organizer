@@ -1366,6 +1366,10 @@ status/employment-type unions (`APPLICATION_STATUSES`, `EMPLOYMENT_TYPES` in
 `src/workflow/applications/types.ts`) — type-only, cheap to duplicate or vendor, and
 not worth extracting a package out of the I/O-free `src/core/` for.
 
+The Settings area plan — proposed tabs, scope boundaries between the configuration
+and files/MD milestones, decisions and open questions — is documented in
+[`docs/settings-area.md`](settings-area.md).
+
 Rejected: a multi-package workspace with no shared code (plumbing, no benefit), and a
 true monorepo with an extracted `@jho/core` (the shared surface is too small to pay for
 it). **Revisit if `jho web` (above) is ever started** — that is the consumer that would
