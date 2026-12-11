@@ -9,6 +9,7 @@ const okProps = {
   reachable: true as boolean | null,
   onSave: async (_url: string) => {},
   onRefresh: async () => {},
+  disabled: false,
 };
 
 function renderPanel(overrides: Partial<typeof okProps> = {}) {
@@ -21,6 +22,7 @@ function renderPanel(overrides: Partial<typeof okProps> = {}) {
 }
 
 const input = () => screen.getByLabelText(/bridge address/i) as HTMLInputElement;
+const saveButton = () => screen.getByRole('button', { name: /save/i }) as HTMLButtonElement;
 
 afterEach(cleanup);
 
@@ -37,6 +39,23 @@ describe('SettingsPanel', () => {
     renderPanel({ reachable: false });
 
     expect(screen.getByText("The local bridge isn't running.")).toBeTruthy();
+  });
+
+  it('disables Save and explains why while disabled', () => {
+    renderPanel({ disabled: true });
+
+    expect(saveButton().disabled).toBe(true);
+    expect(input().disabled).toBe(false);
+    expect(screen.getByText('The bridge is offline, so saves are disabled.')).toBeTruthy();
+  });
+
+  it('does not save while disabled even when the form is submitted', () => {
+    const { onSave } = renderPanel({ disabled: true });
+
+    fireEvent.change(input(), { target: { value: 'http://127.0.0.1:9999/mcp' } });
+    fireEvent.submit(input().closest('form') as HTMLFormElement);
+
+    expect(onSave).not.toHaveBeenCalled();
   });
 
   it('shows a checking state before the first reply', () => {

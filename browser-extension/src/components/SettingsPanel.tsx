@@ -16,6 +16,11 @@ export interface SettingsPanelProps {
   onSave: (url: string) => Promise<void>;
   /** Re-read the bridge address and whether it answers. */
   onRefresh: () => Promise<void>;
+  /**
+   * Disable saving while the bridge is unreachable. The address field stays
+   * editable; only the save action is blocked.
+   */
+  disabled?: boolean;
 }
 
 /**
@@ -29,7 +34,13 @@ export interface SettingsPanelProps {
  * @param props - Component props.
  * @returns The settings panel JSX.
  */
-export function SettingsPanel({ url, reachable, onSave, onRefresh }: SettingsPanelProps) {
+export function SettingsPanel({
+  url,
+  reachable,
+  onSave,
+  onRefresh,
+  disabled = false,
+}: SettingsPanelProps) {
   const [draft, setDraft] = useState(url);
   const [dirty, setDirty] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -44,6 +55,11 @@ export function SettingsPanel({ url, reachable, onSave, onRefresh }: SettingsPan
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+
+    if (disabled) {
+      return;
+    }
+
     const next = draft.trim();
 
     if (next === '') {
@@ -85,6 +101,11 @@ export function SettingsPanel({ url, reachable, onSave, onRefresh }: SettingsPan
           It runs on this computer. The extension cannot start it — you start it yourself.
         </p>
         <p className="text-xs">{status}</p>
+        {disabled ? (
+          <p className="text-xs text-muted-foreground">
+            The bridge is offline, so saves are disabled.
+          </p>
+        ) : null}
 
         <div className="flex items-center gap-2">
           <Button type="button" variant="outline" size="sm" onClick={() => void onRefresh()}>
@@ -114,7 +135,7 @@ export function SettingsPanel({ url, reachable, onSave, onRefresh }: SettingsPan
               password.
             </p>
             {error !== undefined ? <p className="text-xs text-destructive">{error}</p> : null}
-            <Button type="submit" size="sm" disabled={submitting}>
+            <Button type="submit" size="sm" disabled={submitting || disabled}>
               {submitting ? 'Saving…' : 'Save'}
             </Button>
           </form>
