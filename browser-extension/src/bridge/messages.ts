@@ -1,3 +1,5 @@
+import type { CampaignConfigValues, CampaignSourcesPatch } from '@/src/lib/settings/sources';
+
 /** Message sent from the popup or content script to the background worker. */
 export type BridgeRequest =
   | { type: 'bridge/status' }
@@ -5,7 +7,9 @@ export type BridgeRequest =
   | { type: 'bridge/applications'; campaign: string }
   | { type: 'bridge/track'; campaign: string; url: string }
   | { type: 'bridge/setBridgeUrl'; url: string }
-  | { type: 'bridge/setCampaign'; campaign: string };
+  | { type: 'bridge/setCampaign'; campaign: string }
+  | { type: 'bridge/campaignConfig' }
+  | { type: 'bridge/setCampaignConfig'; patch: CampaignSourcesPatch };
 
 /** Message returned by the background worker. */
 export type BridgeResponse =
@@ -16,6 +20,8 @@ export type BridgeResponse =
   | { type: 'bridge/applications'; ok: false; error: string }
   | { type: 'bridge/track'; ok: true; slug: string }
   | { type: 'bridge/track'; ok: false; error: string }
+  | ({ type: 'bridge/campaignConfig'; ok: true } & CampaignConfigValues)
+  | { type: 'bridge/campaignConfig'; ok: false; error: string }
   | { type: 'bridge/setting'; ok: true }
   | { type: 'bridge/error'; ok: false; error: string };
 
@@ -49,7 +55,31 @@ export function isBridgeRequest(message: unknown): message is BridgeRequest {
     case 'bridge/setCampaign':
       return typeof candidate.campaign === 'string';
 
+    case 'bridge/campaignConfig':
+      return true;
+
+    case 'bridge/setCampaignConfig':
+      return isCampaignSourcesPatch(candidate.patch);
+
     default:
       return false;
   }
+}
+
+/** Check the section form of a campaign config patch. */
+function isCampaignSourcesPatch(value: unknown): value is CampaignSourcesPatch {
+  return isStringSection(value, 'cv', 'path') && isStringSection(value, 'linkedin', 'url');
+}
+
+/** Check one string field of a patch section. */
+function isStringSection(value: unknown, section: string, field: string): boolean {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  const sectionValue = (value as Record<string, unknown>)[section];
+
+  return typeof sectionValue === 'object' && sectionValue !== null
+    ? typeof (sectionValue as Record<string, unknown>)[field] === 'string'
+    : false;
 }

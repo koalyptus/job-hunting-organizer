@@ -83,7 +83,10 @@ address is stored in the extension's settings page, not in the popup.
 ### Settings page
 
 Open it from the popup with **Settings**, or from `chrome://extensions` → **JHO** → **Details** →
-**Extension options**. The page is tabbed; the **Bridge** tab holds the bridge settings. Tabs use the Radix Tabs primitive (`components/ui/tabs`), not a hand-rolled implementation. The page explains in plain language that:
+**Extension options**. The page is tabbed; the **Bridge** tab holds the bridge
+settings and the **Sources** tab holds the campaign's CV path and LinkedIn URL.
+Tabs use the Radix Tabs primitive (`components/ui/tabs`), not a hand-rolled
+implementation. The page explains in plain language that:
 
 - the bridge is the local helper program that connects the extension to your
   JHO campaigns, and the extension does not start it — you do;
@@ -96,6 +99,12 @@ Open it from the popup with **Settings**, or from `chrome://extensions` → **JH
 Saving an address writes the existing `bridgeUrl` storage key (no migration)
 and invalidates the background worker's cached bridge client, so the new
 address takes effect on the next request.
+
+The **Sources** tab reads the active campaign's `cv.path` and `linkedin.url`
+through the bridge and saves edits with `update_campaign_config`. Paths are
+saved as typed — the extension does not read or check the file — and a LinkedIn
+URL is validated only when non-empty, so clearing either field saves an empty
+value.
 
 `host_permissions` covers every loopback port — `http://localhost/*` and
 `http://127.0.0.1/*` — because an MV3 match pattern matches all ports unless

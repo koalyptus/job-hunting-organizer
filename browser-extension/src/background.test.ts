@@ -273,6 +273,87 @@ describe('background worker', () => {
     expect(store.get('campaign')).toBe('default');
   });
 
+  it('reads the campaign sources', async () => {
+    mocks.callTool.mockResolvedValue(
+      okResult(
+        JSON.stringify({
+          cv: { path: '/cv/resume.pdf' },
+          linkedin: { url: 'https://www.linkedin.com/in/octocat' },
+          applied: { dir: '/applications' },
+        }),
+      ),
+    );
+    const fn = await loadBackground();
+
+    expect(await fn({ type: 'bridge/campaignConfig' })).toEqual({
+      type: 'bridge/campaignConfig',
+      ok: true,
+      cvPath: '/cv/resume.pdf',
+      linkedinUrl: 'https://www.linkedin.com/in/octocat',
+    });
+    expect(mocks.callTool).toHaveBeenCalledWith('read_campaign_config', { campaign: 'default' });
+  });
+
+  it('returns bridge/error when the campaign config read fails', async () => {
+    mocks.callTool.mockResolvedValue({ isError: true, text: ['boom'] });
+    const fn = await loadBackground();
+
+    expect(await fn({ type: 'bridge/campaignConfig' })).toEqual({
+      type: 'bridge/campaignConfig',
+      ok: false,
+      error: 'boom',
+    });
+  });
+
+  it('returns bridge/error for a non-object campaign config payload', async () => {
+    mocks.callTool.mockResolvedValue(okResult('not json'));
+    const fn = await loadBackground();
+
+    expect(await fn({ type: 'bridge/campaignConfig' })).toEqual({
+      type: 'bridge/campaignConfig',
+      ok: false,
+      error: 'Failed to read campaign config.',
+    });
+  });
+
+  it('degrades missing campaign sections to empty strings', async () => {
+    mocks.callTool.mockResolvedValue(okResult(JSON.stringify({})));
+    const fn = await loadBackground();
+
+    expect(await fn({ type: 'bridge/campaignConfig' })).toEqual({
+      type: 'bridge/campaignConfig',
+      ok: true,
+      cvPath: '',
+      linkedinUrl: '',
+    });
+  });
+
+  it('saves a campaign config patch through update_campaign_config', async () => {
+    const fn = await loadBackground();
+    const patch = { cv: { path: '/cv/new.pdf' }, linkedin: { url: 'https://lnkd.in/y' } };
+
+    expect(await fn({ type: 'bridge/setCampaignConfig', patch })).toEqual({
+      type: 'bridge/setting',
+      ok: true,
+    });
+    expect(mocks.callTool).toHaveBeenCalledWith('update_campaign_config', {
+      campaign: 'default',
+      patch,
+    });
+  });
+
+  it('returns bridge/error when the campaign config save rejects', async () => {
+    mocks.callTool.mockRejectedValue(new Error('config locked'));
+    const fn = await loadBackground();
+
+    expect(
+      await fn({
+        type: 'bridge/setCampaignConfig',
+        patch: { cv: { path: '/x.pdf' }, linkedin: { url: '' } },
+      }),
+    ).toEqual({ type: 'bridge/error', ok: false, error: 'config locked' });
+  });
+
   it('reuses one client per URL', async () => {
     const fn = await loadBackground();
     await fn({ type: 'bridge/status' });

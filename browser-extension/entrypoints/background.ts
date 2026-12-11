@@ -9,6 +9,7 @@ import {
   setBridgeUrl,
   setCampaign,
 } from '@/src/bridge/settings';
+import { extractCampaignConfigValues } from '@/src/lib/settings/sources';
 
 /**
  * Background service worker: owns the MCP bridge session and answers the popup
@@ -173,6 +174,40 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
     case 'bridge/setCampaign': {
       try {
         await setCampaign(request.campaign);
+
+        return { type: 'bridge/setting', ok: true };
+      } catch (err) {
+        return { type: 'bridge/error', ok: false, error: errorMessage(err) };
+      }
+    }
+
+    case 'bridge/campaignConfig': {
+      try {
+        const text = await callToolText(await getClient(), 'read_campaign_config', {
+          campaign: await getCampaign(),
+        });
+        const config = parsePayload(text);
+
+        if (typeof config !== 'object' || config === null) {
+          return {
+            type: 'bridge/campaignConfig',
+            ok: false,
+            error: 'Failed to read campaign config.',
+          };
+        }
+
+        return { type: 'bridge/campaignConfig', ok: true, ...extractCampaignConfigValues(config) };
+      } catch (err) {
+        return { type: 'bridge/campaignConfig', ok: false, error: errorMessage(err) };
+      }
+    }
+
+    case 'bridge/setCampaignConfig': {
+      try {
+        await callToolText(await getClient(), 'update_campaign_config', {
+          campaign: await getCampaign(),
+          patch: request.patch,
+        });
 
         return { type: 'bridge/setting', ok: true };
       } catch (err) {

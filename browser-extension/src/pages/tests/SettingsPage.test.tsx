@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useBridgeSettings, type BridgeSettingsState } from '@/src/hooks/useBridgeSettings';
 import { SettingsPage } from '../SettingsPage';
@@ -12,9 +12,13 @@ const bridgeSettings: BridgeSettingsState = {
   campaigns: ['default', 'freelance'],
   campaign: 'default',
   campaignsError: undefined,
+  campaignConfig: { cvPath: '/cv/resume.pdf', linkedinUrl: 'https://www.linkedin.com/in/octocat' },
+  campaignConfigLoading: false,
+  campaignConfigError: undefined,
   loading: false,
   saveUrl: async () => {},
   switchCampaign: async () => {},
+  saveCampaignConfig: async () => {},
   refresh: async () => {},
 };
 
@@ -23,8 +27,23 @@ function renderPage(overrides: Partial<typeof bridgeSettings> = {}) {
   return render(<SettingsPage />);
 }
 
+function openSources(): void {
+  // Radix Tabs activates a trigger on mouse-down (and focus), not on click.
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Sources' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Sources' }));
+}
+
 function campaignSelect(): HTMLSelectElement {
+  openSources();
   return screen.getByRole('combobox', { name: /campaign/i }) as HTMLSelectElement;
+}
+
+function cvInput(): HTMLInputElement {
+  return screen.getByLabelText(/CV path/i) as HTMLInputElement;
+}
+
+function linkedinInput(): HTMLInputElement {
+  return screen.getByLabelText(/LinkedIn URL/i) as HTMLInputElement;
 }
 
 function saveButton(): HTMLButtonElement {
@@ -50,6 +69,9 @@ describe('SettingsPage', () => {
     expect((screen.getByLabelText(/bridge address/i) as HTMLInputElement).value).toBe(
       'http://127.0.0.1:7331/mcp',
     );
+
+    openSources();
+
     expect(campaignSelect().value).toBe('default');
     expect(Array.from(campaignSelect().options).map((option) => option.value)).toEqual([
       'default',
@@ -69,11 +91,14 @@ describe('SettingsPage', () => {
   it('shows the bridge error and disables the picker when the bridge is down', () => {
     renderPage({ reachable: false, campaigns: ['default'] });
 
+    expect(screen.getByText('The local bridge is offline.')).toBeTruthy();
+    expect(saveButton().disabled).toBe(true);
+
+    openSources();
+
     expect(
       screen.getByText("The local bridge isn't running, so campaigns can't be loaded."),
     ).toBeTruthy();
-    expect(screen.getByText('The local bridge is offline.')).toBeTruthy();
-    expect(saveButton().disabled).toBe(true);
     expect(campaignSelect().disabled).toBe(true);
   });
 
@@ -89,6 +114,8 @@ describe('SettingsPage', () => {
   it('shows the campaign list error when the bridge is up but the list failed', () => {
     renderPage({ campaigns: [], campaignsError: 'Could not read campaigns.' });
 
+    openSources();
+
     expect(screen.getByText('Could not read campaigns.')).toBeTruthy();
     expect(screen.queryByText('No campaigns returned by the bridge.')).toBeNull();
   });
@@ -96,12 +123,16 @@ describe('SettingsPage', () => {
   it('shows the empty state when the bridge is up and returned no campaigns', () => {
     renderPage({ campaigns: [] });
 
+    openSources();
+
     expect(screen.getByText('No campaigns returned by the bridge.')).toBeTruthy();
     expect(campaignSelect().disabled).toBe(true);
   });
 
   it('keeps the picker disabled while the bridge is still loading', () => {
     renderPage({ reachable: null, campaigns: [], loading: true });
+
+    openSources();
 
     expect(campaignSelect().disabled).toBe(true);
     expect(
@@ -112,6 +143,8 @@ describe('SettingsPage', () => {
 
   it('disables the picker while a reload is in flight even though the bridge is up', () => {
     renderPage({ reachable: true, loading: true });
+
+    openSources();
 
     expect(campaignSelect().disabled).toBe(true);
   });
@@ -136,5 +169,84 @@ describe('SettingsPage', () => {
     fireEvent.change(campaignSelect(), { target: { value: 'freelance' } });
 
     expect(await screen.findByText('Could not switch campaign.')).toBeTruthy();
+  });
+
+  it('renders the campaign sources in the Sources tab', () => {
+    renderPage();
+
+    openSources();
+
+    expect(cvInput().value).toBe('/cv/resume.pdf');
+    expect(linkedinInput().value).toBe('https://www.linkedin.com/in/octocat');
+    expect(screen.getAllByText('Set')).toHaveLength(2);
+  });
+
+  it('marks unset sources as not set', () => {
+    renderPage({ campaignConfig: { cvPath: '', linkedinUrl: '' } });
+
+    openSources();
+
+    expect(cvInput().value).toBe('');
+    expect(linkedinInput().value).toBe('');
+    expect(screen.getAllByText('Not set')).toHaveLength(2);
+  });
+
+  it('shows the campaign config read error', () => {
+    renderPage({ campaignConfigError: 'Could not read campaign config.' });
+
+    openSources();
+
+    expect(screen.getByText('Could not read campaign config.')).toBeTruthy();
+  });
+
+  it('disables Save while the campaign config is still loading', () => {
+    renderPage({ campaignConfigLoading: true });
+
+    openSources();
+
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it('saves the edited sources through the hook', async () => {
+    const saveCampaignConfig = vi.fn(async () => {});
+    renderPage({ saveCampaignConfig });
+
+    openSources();
+    fireEvent.change(cvInput(), { target: { value: '/cv/new.pdf' } });
+    fireEvent.change(linkedinInput(), { target: { value: 'https://lnkd.in/new' } });
+    fireEvent.click(saveButton());
+
+    await waitFor(() =>
+      expect(saveCampaignConfig).toHaveBeenCalledWith({
+        cv: { path: '/cv/new.pdf' },
+        linkedin: { url: 'https://lnkd.in/new' },
+      }),
+    );
+  });
+
+  it('saves empty source values instead of blocking them', async () => {
+    const saveCampaignConfig = vi.fn(async () => {});
+    renderPage({ saveCampaignConfig });
+
+    openSources();
+    fireEvent.change(cvInput(), { target: { value: '' } });
+    fireEvent.change(linkedinInput(), { target: { value: '' } });
+    fireEvent.click(saveButton());
+
+    await waitFor(() =>
+      expect(saveCampaignConfig).toHaveBeenCalledWith({ cv: { path: '' }, linkedin: { url: '' } }),
+    );
+  });
+
+  it('blocks a malformed LinkedIn URL with a field error', async () => {
+    const saveCampaignConfig = vi.fn(async () => {});
+    renderPage({ saveCampaignConfig });
+
+    openSources();
+    fireEvent.change(linkedinInput(), { target: { value: 'not a url' } });
+    fireEvent.click(saveButton());
+
+    expect(await screen.findByText('LinkedIn URL must be a valid URL.')).toBeTruthy();
+    expect(saveCampaignConfig).not.toHaveBeenCalled();
   });
 });
