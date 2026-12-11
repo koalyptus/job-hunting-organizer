@@ -60,7 +60,7 @@ M2 — milestone [#3], files and MD editing:
 
 ## Decisions recorded
 
-- **All values may be empty.** Settings must not require a valid or complete setup; validation is format-only, and init keeps its stricter validation.
+- **All values may be empty, with one exception.** Settings must not require a valid or complete setup; most values are format-only, and init keeps its stricter validation. The Bridge address is the exception: it must be non-empty and loopback-only, mirroring the bridge validation.
 - **The LLM list is an array.** The schema temporarily accepts a single object, but writes must emit the array; [#160] fixes the write path. A single object in storage is legacy input, not the canonical shape.
 - **Path fields are editable with an explicit confirmation.** `dataRoot`, `applied.dir` and `profile.path` are advanced fields. Changing them only rewrites config; existing data is not moved or migrated automatically.
 - **No MD/file editing in M1.** No Profile tab and no editor in M1; profile.md content, target roles and rebuild, KB file operations and generated-document editing are M2 only.
@@ -83,7 +83,9 @@ M2 — milestone [#3], files and MD editing:
 
 ## Next steps
 
-M1: enablers first ([#154]–[#157]), then the tabs ([#158]–[#164]), then [#165] docs and acceptance. M2: backend endpoints ([#166]–[#169]), then frontend ([#170]–[#173]), then integration/docs ([#174]).
+M1: enablers first ([#154]–[#157]), then the tabs ([#158]–[#164]), then [#165] docs and acceptance.
+
+M2 execution order: profile.md rebuild and target-role endpoints first ([#167], [#168]), then generated-document read/write/list endpoints ([#166]), then KB file/ingest/re-sync/sources endpoints ([#169]); then the matching frontend ([#170]–[#173]) and integration/docs ([#174]).
 
 [#154]: https://github.com/koalyptus/job-hunting-organizer/issues/154
 [#155]: https://github.com/koalyptus/job-hunting-organizer/issues/155
