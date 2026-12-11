@@ -1,6 +1,6 @@
 # Settings area — plan and scope boundaries
 
-Status: planned; not implemented. Tracks [#154]–[#174]; this document is [#175].
+Status: validation enabler landed (#155); the Settings tabs and M2 work are still pending. Tracks [#154]–[#174]; this document is [#175].
 Milestones: [#2 "Settings area - configuration"] and [#3 "Settings area - files and MD editing"].
 
 ## Purpose
