@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { BRIDGE_URL_ERROR } from '@/src/bridge/settings';
 import { useBridgeSettings } from '../useBridgeSettings';
@@ -18,21 +18,24 @@ function install() {
   });
 }
 
-const status = (url: string, ok = true) => ({
+const status = (url: string, ok = true, campaign = 'default') => ({
   type: 'bridge/status',
   ok,
   url,
-  campaign: 'default',
+  campaign,
 });
 
 async function mount() {
   const { result, unmount } = renderHook(() => useBridgeSettings());
-  await waitFor(() => expect(result.current.reachable).not.toBeNull());
+  await waitFor(() => expect(result.current.loading).toBe(false));
   return { result, unmount };
 }
 
 beforeEach(install);
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe('useBridgeSettings', () => {
   it('loads the configured address and whether the bridge answers', async () => {
@@ -127,7 +130,7 @@ describe('useBridgeSettings', () => {
       );
     });
 
-    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'bridge/setBridgeUrl' }));
   });
 
   it('rejects a blank address', async () => {
@@ -211,5 +214,177 @@ describe('useBridgeSettings', () => {
     });
 
     expect(result.current.url).toBe('http://b/mcp');
+  });
+});
+
+describe('campaigns', () => {
+  it('lists the campaigns and tracks the active campaign', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp', true),
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [
+          { name: 'default', applicationCount: 2 },
+          { name: 'freelance', applicationCount: 0 },
+        ],
+      },
+    };
+    const { result } = await mount();
+
+    expect(result.current.campaigns).toEqual(['default', 'freelance']);
+    expect(result.current.campaign).toBe('default');
+    expect(result.current.campaignsError).toBeUndefined();
+    expect(result.current.loading).toBe(false);
+  });
+
+  it('drops rows that are not campaign names', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [{ name: 'default' }, { applicationCount: 3 }, null, 7],
+      },
+    };
+    const { result } = await mount();
+
+    expect(result.current.campaigns).toEqual(['default']);
+  });
+
+  it('reports the bridge error when the campaign list fails', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: false, error: 'bridge exploded' },
+    };
+    const { result } = await mount();
+
+    expect(result.current.campaigns).toEqual([]);
+    expect(result.current.campaignsError).toBe('bridge exploded');
+  });
+
+  it('falls back to a generic error for an unexpected campaign reply', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': status('http://a/mcp'),
+    };
+    const { result } = await mount();
+
+    expect(result.current.campaigns).toEqual([]);
+    expect(result.current.campaignsError).toBe('Failed to read campaigns.');
+  });
+
+  it('treats a missing campaign list as empty', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: undefined },
+    };
+    const { result } = await mount();
+
+    expect(result.current.campaigns).toEqual([]);
+    expect(result.current.campaignsError).toBeUndefined();
+  });
+
+  it('treats a rejected campaign request as a failed read', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': () => Promise.reject(new Error('bridge exploded')),
+    };
+    const { result } = await mount();
+
+    expect(result.current.campaigns).toEqual([]);
+    expect(result.current.campaignsError).toBe('Failed to read campaigns.');
+  });
+
+  it('uses the default campaign when the status reply is not a status', async () => {
+    responses = {
+      'bridge/status': { type: 'bridge/error', ok: false, error: 'nope' },
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [{ name: 'freelance' }],
+      },
+    };
+    const { result } = await mount();
+
+    expect(result.current.campaign).toBe('default');
+    expect(result.current.campaigns).toEqual(['freelance']);
+  });
+
+  it('falls back to the default campaign when the status request fails', async () => {
+    responses = { 'bridge/status': () => Promise.reject(new Error('bridge gone')) };
+    const { result } = await mount();
+
+    expect(result.current.campaign).toBe('default');
+    expect(result.current.campaigns).toEqual([]);
+    expect(result.current.campaignsError).toBe('Could not read campaigns.');
+  });
+
+  it('switches the campaign and reloads the bridge state', async () => {
+    let statusCalls = 0;
+    responses = {
+      'bridge/status': () => {
+        statusCalls += 1;
+        return status('http://a/mcp', true, statusCalls === 1 ? 'default' : 'freelance');
+      },
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [{ name: 'default' }, { name: 'freelance' }],
+      },
+      'bridge/setCampaign': { type: 'bridge/setting', ok: true },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await result.current.switchCampaign('freelance');
+    });
+
+    expect(send).toHaveBeenCalledWith({ type: 'bridge/setCampaign', campaign: 'freelance' });
+    expect(result.current.campaign).toBe('freelance');
+    expect(statusCalls).toBe(2);
+  });
+
+  it('surfaces the bridge error when it refuses the switch', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/setCampaign': { type: 'bridge/error', ok: false, error: 'Unknown campaign' },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.switchCampaign('freelance')).rejects.toThrow('Unknown campaign');
+    });
+  });
+
+  it('falls back to a generic error for an unexpected switch reply', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/setCampaign': status('http://a/mcp'),
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.switchCampaign('freelance')).rejects.toThrow(
+        'Could not switch campaign.',
+      );
+    });
+  });
+
+  it('falls back to a generic error when the bridge sends no reply', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/setCampaign': null,
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.switchCampaign('freelance')).rejects.toThrow(
+        'Could not switch campaign.',
+      );
+    });
   });
 });

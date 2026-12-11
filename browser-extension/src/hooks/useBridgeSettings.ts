@@ -1,6 +1,39 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { BridgeRequest, BridgeResponse } from '@/src/bridge/messages';
-import { BRIDGE_URL_ERROR, isValidBridgeUrl } from '@/src/bridge/settings';
+import { BRIDGE_URL_ERROR, DEFAULT_CAMPAIGN, isValidBridgeUrl } from '@/src/bridge/settings';
+
+/** Campaign list read result: the names, plus why the read failed when it did. */
+interface CampaignsRead {
+  names: string[];
+  error?: string;
+}
+
+/**
+ * Read the campaign list through the bridge.
+ *
+ * @param response - The `bridge/campaigns` reply, or undefined when the worker
+ * did not answer.
+ * @returns The campaign names, or an empty list with the failure reason.
+ */
+function readCampaigns(response: BridgeResponse | undefined): CampaignsRead {
+  if (response?.type !== 'bridge/campaigns') {
+    return { names: [], error: 'Failed to read campaigns.' };
+  }
+
+  if (!response.ok) {
+    return { names: [], error: response.error };
+  }
+
+  const rows: unknown[] = Array.isArray(response.campaigns) ? response.campaigns : [];
+  const names = rows
+    .filter(
+      (row): row is { name: string } =>
+        typeof (row as { name?: unknown } | null)?.name === 'string',
+    )
+    .map((row) => row.name);
+
+  return { names };
+}
 
 /** State exposed by {@link useBridgeSettings}. */
 export interface BridgeSettingsState {
@@ -8,6 +41,14 @@ export interface BridgeSettingsState {
   url: string;
   /** Whether the bridge answered, or null while the first reply is in flight. */
   reachable: boolean | null;
+  /** Campaign names returned by `list_campaigns`, empty while unknown. */
+  campaigns: string[];
+  /** Active campaign, as reported by the bridge. */
+  campaign: string;
+  /** Why the campaign list failed, when it did. */
+  campaignsError?: string;
+  /** True while the initial bridge read is in flight. */
+  loading: boolean;
   /**
    * Persist a bridge address and refresh the bridge state.
    *
@@ -15,7 +56,14 @@ export interface BridgeSettingsState {
    * @throws {Error} When the address is not a local URL or the bridge rejects it.
    */
   saveUrl: (url: string) => Promise<void>;
-  /** Re-read the configured address and whether the bridge answers. */
+  /**
+   * Persist the active campaign and reload the bridge state.
+   *
+   * @param campaign - Campaign name to switch to.
+   * @throws {Error} When the bridge refuses the change or sends an unexpected reply.
+   */
+  switchCampaign: (campaign: string) => Promise<void>;
+  /** Re-read the address, reachability and campaign list. */
   refresh: () => Promise<void>;
 }
 
@@ -35,31 +83,58 @@ async function send(request: BridgeRequest): Promise<BridgeResponse | undefined>
 
 /**
  * Bridge settings state: the configured address, whether the bridge answers,
- * and the action that saves a new address.
+ * the available campaigns, and the actions that save a new address or switch
+ * the active campaign.
  *
- * @returns The current settings state and the save action.
+ * @returns The current settings state and the actions.
  */
 export function useBridgeSettings(): BridgeSettingsState {
   const [url, setUrl] = useState('');
   const [reachable, setReachable] = useState<boolean | null>(null);
+  const [campaigns, setCampaigns] = useState<string[]>([]);
+  const [campaign, setCampaign] = useState(DEFAULT_CAMPAIGN);
+  const [campaignsError, setCampaignsError] = useState<string | undefined>();
+  const [loading, setLoading] = useState(true);
 
   const read = useCallback(async () => {
-    let response: BridgeResponse | undefined;
+    setLoading(true);
+
+    let statusResponse: BridgeResponse | undefined;
 
     try {
-      response = await send({ type: 'bridge/status' });
+      statusResponse = await send({ type: 'bridge/status' });
     } catch {
       setReachable(false);
+      setCampaign(DEFAULT_CAMPAIGN);
+      setCampaigns([]);
+      setCampaignsError('Could not read campaigns.');
+      setLoading(false);
       return;
     }
 
-    if (response?.type === 'bridge/status') {
-      setUrl(response.url);
-      setReachable(response.ok);
-      return;
+    if (statusResponse?.type === 'bridge/status') {
+      setUrl(statusResponse.url);
+      setReachable(statusResponse.ok);
+    } else {
+      setReachable(false);
     }
 
-    setReachable(false);
+    let campaignsResponse: BridgeResponse | undefined;
+
+    try {
+      campaignsResponse = await send({ type: 'bridge/campaigns' });
+    } catch {
+      campaignsResponse = undefined;
+    }
+
+    const result = readCampaigns(campaignsResponse);
+    setCampaigns(result.names);
+    setCampaignsError(result.error);
+
+    setCampaign(
+      statusResponse?.type === 'bridge/status' ? statusResponse.campaign : DEFAULT_CAMPAIGN,
+    );
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -89,5 +164,33 @@ export function useBridgeSettings(): BridgeSettingsState {
     [read],
   );
 
-  return { url, reachable, saveUrl, refresh: read };
+  const switchCampaign = useCallback(
+    async (next: string) => {
+      const response = await send({ type: 'bridge/setCampaign', campaign: next });
+
+      if (response?.type === 'bridge/error') {
+        throw new Error(response.error);
+      }
+
+      if (response?.type !== 'bridge/setting') {
+        throw new Error('Could not switch campaign.');
+      }
+
+      setCampaign(next);
+      await read();
+    },
+    [read],
+  );
+
+  return {
+    url,
+    reachable,
+    campaigns,
+    campaign,
+    campaignsError,
+    loading,
+    saveUrl,
+    switchCampaign,
+    refresh: read,
+  };
 }
