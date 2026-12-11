@@ -129,6 +129,51 @@ describe('SecretField', () => {
     expect(screen.queryByRole('button', { name: 'Hide' })).toBeNull();
   });
 
+  it('remasks when the user edits a revealed draft', () => {
+    const { onChange, rerender } = renderField({ draft: 'draft' });
+
+    fireEvent.click(screen.getByRole('button', { name: /reveal/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    expect(input().type).toBe('text');
+
+    fireEvent.change(input(), { target: { value: 'replacement' } });
+    rerender(<SecretField id="llm-key" label="API key" draft="replacement" onChange={onChange} />);
+
+    expect(input().type).toBe('password');
+    expect(screen.queryByRole('button', { name: 'Hide' })).toBeNull();
+  });
+
+  it('remasks when the parent replaces the draft without an edit', () => {
+    const { rerender } = renderField({ draft: 'draft' });
+
+    fireEvent.click(screen.getByRole('button', { name: /reveal/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    expect(input().type).toBe('text');
+
+    rerender(<SecretField id="llm-key" label="API key" draft="replacement" onChange={vi.fn()} />);
+
+    expect(input().type).toBe('password');
+    expect(screen.queryByRole('button', { name: 'Hide' })).toBeNull();
+  });
+
+  it('disables Show while disabled but keeps Cancel enabled', () => {
+    const { rerender } = renderField({ draft: 'draft' });
+
+    fireEvent.click(screen.getByRole('button', { name: /reveal/i }));
+    expect((screen.getByRole('button', { name: 'Show' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+
+    rerender(
+      <SecretField id="llm-key" label="API key" draft="draft" onChange={vi.fn()} disabled />,
+    );
+
+    expect((screen.getByRole('button', { name: 'Show' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+  });
+
   it('disables the input and the reveal actions while disabled', () => {
     renderField({ draft: 'draft', disabled: true });
 

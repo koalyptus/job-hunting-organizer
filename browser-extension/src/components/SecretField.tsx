@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent } from 'react';
+import { useEffect, useState, type ChangeEvent } from 'react';
 import { Button } from '@/src/components/ui/button';
 import { SettingsField, type FieldStatus } from '@/src/components/SettingsField';
 import { cn } from '@/src/lib/utils';
@@ -53,10 +53,11 @@ function hintFor(draft: string, hasSavedSecret: boolean): string {
  * Masked secret input with a confirmation-gated reveal.
  *
  * The component never receives or renders the stored secret: `draft` is the
- * draft, which is empty until the user types. An empty draft with
- * {@link SecretFieldProps.hasSavedSecret} keeps the stored value on save; the
- * parent is responsible for omitting the field from the patch (the validator's
- * `keep` policy does that).
+ * draft, which is empty until the user types. Every new draft returns to the
+ * masked state, so each entered value needs its own confirmation. An empty
+ * draft with {@link SecretFieldProps.hasSavedSecret} keeps the stored value on
+ * save; the parent is responsible for omitting the field from the patch (the
+ * validator's `keep` policy does that).
  *
  * @param props - Component props.
  * @returns The secret field.
@@ -75,9 +76,16 @@ export function SecretField({
 }: SecretFieldProps) {
   const [reveal, setReveal] = useState<RevealState>('hidden');
 
+  // Any new draft starts masked, whether it came from the user or the parent,
+  // and cancels an open confirmation.
+  useEffect(() => {
+    setReveal('hidden');
+  }, [draft]);
+
   const status: FieldStatus = draft !== '' ? 'set' : hasSavedSecret ? 'kept' : 'not-set';
 
   function handleChange(event: ChangeEvent<HTMLInputElement>): void {
+    setReveal('hidden');
     onChange(event.target.value);
   }
 
@@ -114,7 +122,12 @@ export function SecretField({
                 >
                   Cancel
                 </Button>
-                <Button type="button" size="sm" onClick={() => setReveal('revealed')}>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setReveal('revealed')}
+                  disabled={disabled}
+                >
                   Show
                 </Button>
               </>
