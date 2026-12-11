@@ -33,6 +33,10 @@ export function registerUpdateCampaignConfig(server: McpServer, _store: FileStor
         // updateCampaignConfig writes the merged config and invalidates this
         // campaign's cache entry, so a following read sees the new values.
         updateCampaignConfig(args.campaign, merged);
+        mcpLogger.debug(
+          { campaign: args.campaign, patchedFields: Object.keys(args.patch).length },
+          'tool.update_campaign_config.done',
+        );
         return {
           content: [{ type: 'text', text: JSON.stringify({ status: 'ok' }, null, 2) }],
         };
