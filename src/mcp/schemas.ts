@@ -136,6 +136,14 @@ export const UpdateConfigInput = z.object({
   patch: z.record(z.string(), z.unknown()).describe('Partial config patch to merge'),
 });
 
+/** Zod schema for `update_campaign_config` tool input. */
+export const UpdateCampaignConfigInput = z.object({
+  campaign: CampaignParam,
+  patch: z
+    .record(z.string(), z.unknown())
+    .describe('Partial campaign config patch to merge (nested objects merge key-by-key)'),
+});
+
 /** Zod schema for optional LLM settings on the `init` tool. */
 export const InitLlmParam = z
   .object({
