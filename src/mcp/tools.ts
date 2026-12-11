@@ -16,6 +16,7 @@ import { registerAddInterview } from './tools/add-interview.js';
 import { registerMarkInterview } from './tools/mark-interview.js';
 import { registerUpdateProfile } from './tools/update-profile.js';
 import { registerUpdateConfig } from './tools/update-config.js';
+import { registerUpdateCampaignConfig } from './tools/update-campaign-config.js';
 import { registerInit } from './tools/init-tool.js';
 import { registerPostMortem } from './tools/post-mortem.js';
 import { registerAppendRetro } from './tools/append-retro-tool.js';
@@ -62,6 +63,7 @@ export function registerTools(server: McpServer, store: FileStore): void {
   registerMarkInterview(server, store);
   registerUpdateProfile(server, store);
   registerUpdateConfig(server, store);
+  registerUpdateCampaignConfig(server, store);
   registerInit(server, store);
   registerPostMortem(server, store);
   registerAppendRetro(server, store);

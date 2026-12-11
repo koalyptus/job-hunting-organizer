@@ -36,8 +36,10 @@ import { registerReadRetro } from '../../src/mcp/tools/read-retro.js';
 import { registerRemoveCampaign } from '../../src/mcp/tools/remove-campaign.js';
 import { registerRenameCampaign } from '../../src/mcp/tools/rename-campaign.js';
 import { registerRepair } from '../../src/mcp/tools/repair-tool.js';
+import { registerUpdateCampaignConfig } from '../../src/mcp/tools/update-campaign-config.js';
 import { registerUpdateConfig } from '../../src/mcp/tools/update-config.js';
 import { registerUpdateProfile } from '../../src/mcp/tools/update-profile.js';
+import { createStore } from '../../src/storage/index.js';
 import {
   createApplication,
   readApplication,
@@ -533,6 +535,108 @@ describe('MCP tool handlers: campaign and config tools (real core)', () => {
 
     const text = getTextContent(result);
     expect(text).toContain('dataRoot');
+  });
+
+  const campaignConfigPath = () => join(env.dataRoot, 'campaigns', 'default', 'config.json');
+
+  const writeCampaignConfig = async (config: unknown): Promise<string> => {
+    const path = campaignConfigPath();
+    await writeFile(path, JSON.stringify(config));
+    return path;
+  };
+
+  const baseCampaignConfig = {
+    version: 1,
+    profile: { path: '' },
+    cv: { path: '' },
+    linkedin: { url: '' },
+    applied: { dir: '' },
+    knowledgeBase: { dir: '', sources: ['/kb/cv.pdf'] },
+  };
+
+  it('update_campaign_config merges a partial patch and a following read shows it', async () => {
+    await writeCampaignConfig(baseCampaignConfig);
+
+    const { client } = await createTestServer((srv) => {
+      registerUpdateCampaignConfig(srv, createStore());
+      registerReadCampaignConfig(srv, createStore());
+    });
+
+    const result = await client.callTool({
+      name: 'update_campaign_config',
+      arguments: { campaign: 'default', patch: { knowledgeBase: { maxChars: 4000 } } },
+    });
+
+    expect(result.isError ?? false).toBe(false);
+    expect(JSON.parse(getTextContent(result)).status).toBe('ok');
+
+    const readResult = await client.callTool({
+      name: 'read_campaign_config',
+      arguments: { campaign: 'default' },
+    });
+    const config = JSON.parse(getTextContent(readResult));
+    expect(config.knowledgeBase).toEqual({
+      dir: '',
+      maxChars: 4000,
+      sources: ['/kb/cv.pdf'],
+    });
+
+    const onDisk = JSON.parse(await readFile(campaignConfigPath(), 'utf8'));
+    expect(onDisk.knowledgeBase).toEqual({
+      dir: '',
+      maxChars: 4000,
+      sources: ['/kb/cv.pdf'],
+    });
+  });
+
+  it('update_campaign_config rejects an unknown top-level key without writing', async () => {
+    const path = await writeCampaignConfig(baseCampaignConfig);
+    const { client } = await createTestServer((srv) =>
+      registerUpdateCampaignConfig(srv, createStore()),
+    );
+
+    const result = await client.callTool({
+      name: 'update_campaign_config',
+      arguments: { campaign: 'default', patch: { bogus: 1 } },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(getTextContent(result)).toContain('Unknown campaign config key(s): bogus');
+    expect(await readFile(path, 'utf8')).toBe(JSON.stringify(baseCampaignConfig));
+  });
+
+  it('update_campaign_config rejects an unknown nested key without writing', async () => {
+    const path = await writeCampaignConfig(baseCampaignConfig);
+    const { client } = await createTestServer((srv) =>
+      registerUpdateCampaignConfig(srv, createStore()),
+    );
+
+    const result = await client.callTool({
+      name: 'update_campaign_config',
+      arguments: { campaign: 'default', patch: { profile: { bogus: 'x' } } },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(getTextContent(result)).toContain('Unknown key(s) in "profile" patch: bogus');
+    expect(await readFile(path, 'utf8')).toBe(JSON.stringify(baseCampaignConfig));
+  });
+
+  it('update_campaign_config rejects an invalid value without writing', async () => {
+    const path = await writeCampaignConfig(baseCampaignConfig);
+    const { client } = await createTestServer((srv) =>
+      registerUpdateCampaignConfig(srv, createStore()),
+    );
+
+    const result = await client.callTool({
+      name: 'update_campaign_config',
+      arguments: { campaign: 'default', patch: { knowledgeBase: { maxChars: 0 } } },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(getTextContent(result)).toContain(
+      'Invalid campaign config patch: knowledgeBase.maxChars:',
+    );
+    expect(await readFile(path, 'utf8')).toBe(JSON.stringify(baseCampaignConfig));
   });
 
   it('doctor diagnoses campaign', async () => {

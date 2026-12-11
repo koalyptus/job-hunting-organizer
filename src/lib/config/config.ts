@@ -221,6 +221,103 @@ export function updateCampaignConfig(campaignName: string, update: Partial<Campa
 }
 
 /**
+ * Top-level keys a campaign-config patch may set. Mirrors
+ * `CampaignConfigSchema`; keep the two in sync.
+ */
+const CAMPAIGN_CONFIG_PATCH_KEYS = [
+  'version',
+  'profile',
+  'cv',
+  'linkedin',
+  'applied',
+  'knowledgeBase',
+] as const;
+
+/**
+ * Accepted keys per nested object section of a campaign-config patch.
+ * Mirrors `CampaignConfigSchema`; keep the two in sync.
+ */
+const CAMPAIGN_CONFIG_SECTION_KEYS: Record<string, readonly string[]> = {
+  profile: ['path'],
+  cv: ['path'],
+  linkedin: ['url'],
+  applied: ['dir'],
+  knowledgeBase: ['dir', 'maxChars', 'sources'],
+};
+
+/**
+ * True for plain JSON objects (arrays and nulls are not sections).
+ */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Merge a partial campaign-config patch into the current config, rejecting
+ * unknown keys before anything is written.
+ *
+ * Nested objects merge key-by-key, so a patch can set a single field
+ * (e.g. `{ knowledgeBase: { maxChars: 4000 } }`) without dropping the
+ * siblings already stored. The merged result is validated against
+ * `CampaignConfigSchema`; an invalid patch throws and the caller must not
+ * write.
+ *
+ * @param current - The loaded campaign config to merge into.
+ * @param patch - Partial config patch supplied by the caller.
+ * @returns The merged, schema-valid campaign config.
+ * @throws Error if the patch contains an unknown key.
+ * @throws Error if the merged config fails `CampaignConfigSchema`.
+ */
+export function mergeCampaignConfigPatch(
+  current: CampaignConfig,
+  patch: Record<string, unknown>,
+): CampaignConfig {
+  const unknownTopLevel = Object.keys(patch).filter(
+    (key) => !(CAMPAIGN_CONFIG_PATCH_KEYS as readonly string[]).includes(key),
+  );
+  if (unknownTopLevel.length > 0) {
+    throw new Error(
+      `Unknown campaign config key(s): ${unknownTopLevel.join(', ')}. ` +
+        `Allowed keys: ${CAMPAIGN_CONFIG_PATCH_KEYS.join(', ')}.`,
+    );
+  }
+
+  const currentRecord = current as unknown as Record<string, unknown>;
+  const merged: Record<string, unknown> = { ...currentRecord };
+
+  for (const [key, value] of Object.entries(patch)) {
+    const sectionKeys = CAMPAIGN_CONFIG_SECTION_KEYS[key];
+    if (sectionKeys === undefined) {
+      // Scalar key (e.g. `version`); the schema validates it below.
+      merged[key] = value;
+      continue;
+    }
+    if (!isPlainObject(value)) {
+      throw new Error(`"${key}" must be an object in a campaign config patch.`);
+    }
+
+    const unknownNested = Object.keys(value).filter((k) => !sectionKeys.includes(k));
+    if (unknownNested.length > 0) {
+      throw new Error(
+        `Unknown key(s) in "${key}" patch: ${unknownNested.join(', ')}. ` +
+          `Allowed keys: ${sectionKeys.join(', ')}.`,
+      );
+    }
+
+    merged[key] = { ...(currentRecord[key] as Record<string, unknown>), ...value };
+  }
+
+  const parsed = CampaignConfigSchema.safeParse(merged);
+  if (!parsed.success) {
+    const details = parsed.error.issues
+      .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+      .join('; ');
+    throw new Error(`Invalid campaign config patch: ${details}`);
+  }
+  return parsed.data;
+}
+
+/**
  * Drop both caches. Used by tests and by the in-process path that
  * runs `jho config` updates so subsequent reads see the on-disk
  * truth. The MCP server should call this after every `update_config`

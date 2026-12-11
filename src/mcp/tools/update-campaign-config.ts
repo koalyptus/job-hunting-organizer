@@ -1,0 +1,44 @@
+import type { McpServer } from '@modelcontextprotocol/server';
+import type { FileStore } from '../../storage/types.js';
+import { UpdateCampaignConfigInput } from '../schemas.js';
+import { handleToolError } from '../error-handler.js';
+import {
+  loadCampaignConfig,
+  mergeCampaignConfigPatch,
+  updateCampaignConfig,
+} from '../../lib/config/config.js';
+import { mcpLogger } from '../logger.js';
+
+/**
+ * Register the `update_campaign_config` tool on the MCP server.
+ * Update campaign configuration settings (partial patch).
+ *
+ * @param server - The MCP server instance.
+ */
+export function registerUpdateCampaignConfig(server: McpServer, _store: FileStore): void {
+  server.registerTool(
+    'update_campaign_config',
+    {
+      description: 'Update campaign configuration settings',
+      inputSchema: UpdateCampaignConfigInput,
+    },
+    async (args) => {
+      try {
+        mcpLogger.debug(
+          { campaign: args.campaign, patchKeys: Object.keys(args.patch) },
+          'tool.update_campaign_config.start',
+        );
+        const current = loadCampaignConfig(args.campaign);
+        const merged = mergeCampaignConfigPatch(current, args.patch);
+        // updateCampaignConfig writes the merged config and invalidates this
+        // campaign's cache entry, so a following read sees the new values.
+        updateCampaignConfig(args.campaign, merged);
+        return {
+          content: [{ type: 'text', text: JSON.stringify({ status: 'ok' }, null, 2) }],
+        };
+      } catch (err) {
+        return handleToolError(err);
+      }
+    },
+  );
+}
