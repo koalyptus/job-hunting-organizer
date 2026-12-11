@@ -61,7 +61,7 @@ export function SourcesPanel({
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
 
-    if (disabled || loading || submitting) {
+    if (disabled || loading || error !== undefined || submitting) {
       return;
     }
 
