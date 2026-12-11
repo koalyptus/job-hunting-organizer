@@ -72,7 +72,7 @@ describe('SettingsPage', () => {
     expect(
       screen.getByText("The local bridge isn't running, so campaigns can't be loaded."),
     ).toBeTruthy();
-    expect(screen.getByText('The local bridge is offline, so saves are disabled.')).toBeTruthy();
+    expect(screen.getByText('The local bridge is offline.')).toBeTruthy();
     expect(saveButton().disabled).toBe(true);
     expect(campaignSelect().disabled).toBe(true);
   });

@@ -9,7 +9,7 @@ import { useBridgeSettings } from '@/src/hooks/useBridgeSettings';
 const OFFLINE_CAMPAIGNS_ERROR = "The local bridge isn't running, so campaigns can't be loaded.";
 
 /** Shown in the page banner when the bridge is down and saves are blocked. */
-const OFFLINE_SAVE_ERROR = 'The local bridge is offline, so saves are disabled.';
+const OFFLINE_SAVE_ERROR = 'The local bridge is offline.';
 
 /**
  * Options page content: settings grouped into tabs, currently the bridge.
