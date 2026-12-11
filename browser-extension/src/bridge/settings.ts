@@ -7,6 +7,8 @@
  * be changed with `--port`.
  */
 
+import { validateSettingsValues, type FieldSpec } from '@/src/lib/settings/validation';
+
 /** Host the local jho MCP bridge listens on. */
 export const DEFAULT_BRIDGE_HOST = 'http://127.0.0.1:7331';
 
@@ -33,35 +35,34 @@ const CAMPAIGN_KEY = 'campaign';
 export const BRIDGE_URL_ERROR =
   'Use a local bridge address like http://127.0.0.1:7331/mcp, without any user or password.';
 
-/** Hostnames the extension may reach — loopback only, matching `host_permissions`. */
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost']);
+/**
+ * Rules for the bridge address: a non-empty, credential-free `http://` URL on
+ * a loopback host.
+ *
+ * The bridge is local-only — `host_permissions` covers loopback ports on
+ * `localhost` and `127.0.0.1` and nothing else, so any other origin can never
+ * be reached and would only produce a confusing failure at call time. An
+ * address with credentials can never connect either (`fetch` rejects userinfo),
+ * so it would only look like a stopped bridge.
+ */
+const BRIDGE_FIELD: FieldSpec = {
+  key: 'url',
+  label: 'Bridge address',
+  kind: 'url',
+  required: true,
+  protocols: ['http:'],
+  loopbackOnly: true,
+  message: BRIDGE_URL_ERROR,
+};
 
 /**
  * Check whether a value is a usable bridge address.
- *
- * The bridge is local-only: `host_permissions` covers loopback ports on
- * `localhost` and `127.0.0.1` and nothing else, so any other origin can never
- * be reached and would only produce a confusing failure at call time.
  *
  * @param url - Candidate address.
  * @returns True when it is a non-empty, credential-free `http://` URL on a loopback host.
  */
 export function isValidBridgeUrl(url: string): boolean {
-  const trimmed = url.trim();
-  if (trimmed === '') return false;
-
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    return false;
-  }
-
-  // `fetch` rejects URLs with userinfo, so an address with credentials could
-  // never connect and would only look like a stopped bridge.
-  if (parsed.username !== '' || parsed.password !== '') return false;
-
-  return parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname);
+  return validateSettingsValues({ url: url }, [BRIDGE_FIELD]).ok;
 }
 
 /**
