@@ -199,6 +199,31 @@ describe('SettingsPage', () => {
     expect(screen.getByText('Could not read campaign config.')).toBeTruthy();
   });
 
+  it('disables Save when the campaign config read failed', () => {
+    renderPage({ campaignConfigError: 'Could not read campaign config.' });
+
+    openSources();
+
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it('resets drafts when the campaign changes', () => {
+    const view = renderPage();
+
+    openSources();
+    fireEvent.change(cvInput(), { target: { value: '/cv/draft.pdf' } });
+    expect(cvInput().value).toBe('/cv/draft.pdf');
+
+    vi.mocked(useBridgeSettings).mockReturnValue({
+      ...bridgeSettings,
+      campaign: 'freelance',
+      campaignConfig: { cvPath: '/cv/other.pdf', linkedinUrl: '' },
+    });
+    view.rerender(<SettingsPage />);
+
+    expect(cvInput().value).toBe('/cv/other.pdf');
+  });
+
   it('disables Save while the campaign config is still loading', () => {
     renderPage({ campaignConfigLoading: true });
 

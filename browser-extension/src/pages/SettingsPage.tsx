@@ -82,11 +82,12 @@ export function SettingsPage() {
           />
 
           <SourcesPanel
+            key={campaign}
             cvPath={campaignConfig.cvPath}
             linkedinUrl={campaignConfig.linkedinUrl}
             loading={campaignConfigLoading}
             error={campaignConfigError}
-            disabled={offline}
+            disabled={offline || campaignConfigError !== undefined}
             onSave={saveCampaignConfig}
           />
         </div>

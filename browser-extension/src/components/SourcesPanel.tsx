@@ -147,7 +147,11 @@ export function SourcesPanel({
       {message !== undefined ? <p className="text-xs text-destructive">{message}</p> : null}
 
       <div>
-        <Button type="submit" size="sm" disabled={submitting || disabled || loading}>
+        <Button
+          type="submit"
+          size="sm"
+          disabled={submitting || disabled || loading || error !== undefined}
+        >
           {submitting ? 'Saving…' : 'Save'}
         </Button>
       </div>

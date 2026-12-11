@@ -101,6 +101,12 @@ describe('SourcesPanel', () => {
     expect(screen.getByText('Could not read campaign config.')).toBeTruthy();
   });
 
+  it('disables Save while the campaign config read failed', () => {
+    renderPanel({ error: 'Could not read campaign config.' });
+
+    expect(saveButton().disabled).toBe(true);
+  });
+
   it('shows a save error and re-enables Save', async () => {
     renderPanel({
       onSave: async () => {
