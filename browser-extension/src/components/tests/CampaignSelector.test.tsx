@@ -74,9 +74,11 @@ describe('CampaignSelector', () => {
     expect(screen.getByText('The local bridge is not running.')).toBeTruthy();
   });
 
-  it('offers an empty state when the bridge is up but returned no campaigns', () => {
-    renderSelector({ campaigns: [], disabled: false });
+  it('offers an empty state and keeps the active campaign when the list is empty', () => {
+    renderSelector({ campaigns: [], campaign: 'default', disabled: false });
 
+    expect(Array.from(select().options).map((option) => option.value)).toEqual(['default']);
+    expect(select().value).toBe('default');
     expect(screen.getByText('No campaigns returned by the bridge.')).toBeTruthy();
   });
 

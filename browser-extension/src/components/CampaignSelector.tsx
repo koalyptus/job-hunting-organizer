@@ -35,8 +35,7 @@ export function CampaignSelector({
   error,
   onChange,
 }: CampaignSelectorProps) {
-  const options =
-    campaigns.length > 0 && !campaigns.includes(campaign) ? [campaign, ...campaigns] : campaigns;
+  const options = campaigns.includes(campaign) ? campaigns : [campaign, ...campaigns];
 
   return (
     <section className="flex flex-col gap-2">

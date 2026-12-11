@@ -15,12 +15,20 @@ const OFFLINE_CAMPAIGNS_ERROR = "The local bridge isn't running, so campaigns ca
  * @returns The settings page.
  */
 export function SettingsPage() {
-  const { url, reachable, campaigns, campaign, campaignsError, saveUrl, switchCampaign, refresh } =
-    useBridgeSettings();
+  const {
+    url,
+    reachable,
+    campaigns,
+    campaign,
+    campaignsError,
+    loading,
+    saveUrl,
+    switchCampaign,
+    refresh,
+  } = useBridgeSettings();
   const [actionError, setActionError] = useState<string | undefined>();
 
   const offline = reachable === false;
-  const loading = reachable === null;
   const error = actionError ?? (offline ? OFFLINE_CAMPAIGNS_ERROR : campaignsError);
 
   function handleCampaignChange(next: string): void {

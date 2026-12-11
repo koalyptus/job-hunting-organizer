@@ -94,6 +94,12 @@ describe('SettingsPage', () => {
     expect(screen.queryByText('No campaigns returned by the bridge.')).toBeNull();
   });
 
+  it('disables the picker while a reload is in flight even though the bridge is up', () => {
+    renderPage({ reachable: true, loading: true });
+
+    expect(campaignSelect().disabled).toBe(true);
+  });
+
   it('shows the error when the bridge refuses the switch', async () => {
     const switchCampaign = vi.fn(async () => {
       throw new Error('Unknown campaign');
