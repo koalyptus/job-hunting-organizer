@@ -21,12 +21,14 @@ vi.mock('../../logger.js', () => ({
 }));
 
 vi.mock('../../../lib/config/config.js', () => ({
+  campaignExists: vi.fn(),
   loadCampaignConfig: vi.fn(),
   mergeCampaignConfigPatch: vi.fn(),
   updateCampaignConfig: vi.fn(),
 }));
 
 import {
+  campaignExists,
   loadCampaignConfig,
   mergeCampaignConfigPatch,
   updateCampaignConfig,
@@ -36,6 +38,7 @@ import { mcpLogger } from '../../logger.js';
 describe('update_campaign_config tool', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(campaignExists).mockReturnValue(true);
   });
 
   it('merges the patch and writes the result', async () => {
@@ -101,5 +104,23 @@ describe('update_campaign_config tool', () => {
     const logPayload = vi.mocked(mcpLogger.debug).mock.calls.at(-1)?.[0];
     expect(logPayload).toEqual({ campaign: 'default', patchKeys: ['github'] });
     expect(JSON.stringify(logPayload)).not.toContain('supersecret');
+  });
+
+  it('rejects a campaign that does not exist without writing', async () => {
+    vi.mocked(campaignExists).mockReturnValue(false);
+
+    const { client } = await createTestServer((srv) =>
+      registerUpdateCampaignConfig(srv, createStore()),
+    );
+
+    const result = await client.callTool({
+      name: 'update_campaign_config',
+      arguments: { campaign: 'missing', patch: { cv: { path: '/data/cv.pdf' } } },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(getTextContent(result)).toContain('Campaign not found: missing.');
+    expect(mergeCampaignConfigPatch).not.toHaveBeenCalled();
+    expect(updateCampaignConfig).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { join } from 'node:path';
-import { writeFile, mkdir, readFile } from 'node:fs/promises';
+import { writeFile, mkdir, readFile, stat } from 'node:fs/promises';
 import { createTestServer, getTextContent } from '../../src/mcp/tests/tools/helpers.js';
 import { registerTrackApplication } from '../../src/mcp/tools/track-application.js';
 import { registerListApplications } from '../../src/mcp/tools/list-applications.js';
@@ -637,6 +637,21 @@ describe('MCP tool handlers: campaign and config tools (real core)', () => {
       'Invalid campaign config patch: knowledgeBase.maxChars:',
     );
     expect(await readFile(path, 'utf8')).toBe(JSON.stringify(baseCampaignConfig));
+  });
+
+  it('update_campaign_config rejects a campaign that does not exist', async () => {
+    const { client } = await createTestServer((srv) =>
+      registerUpdateCampaignConfig(srv, createStore()),
+    );
+
+    const result = await client.callTool({
+      name: 'update_campaign_config',
+      arguments: { campaign: 'does-not-exist', patch: { cv: { path: '/data/cv.pdf' } } },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(getTextContent(result)).toContain('Campaign not found: does-not-exist.');
+    await expect(stat(join(env.dataRoot, 'campaigns', 'does-not-exist'))).rejects.toThrow();
   });
 
   it('doctor diagnoses campaign', async () => {

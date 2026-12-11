@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
   resolveConfigHome,
@@ -143,6 +143,17 @@ export function loadCampaignConfig(campaignName: string): CampaignConfig {
   const parsed = CampaignConfigSchema.parse(migrated);
   _campaignConfigCache.set(cacheKey, parsed);
   return parsed;
+}
+
+/**
+ * True when the campaign directory exists. Used to refuse writes for a
+ * campaign name that was never created instead of materializing a new
+ * `config.json` for it.
+ * @param campaignName - The campaign identifier (folder name under the data root).
+ * @returns True if `<dataRoot>/campaigns/<name>` exists.
+ */
+export function campaignExists(campaignName: string): boolean {
+  return existsSync(resolveCampaignRoot(campaignName));
 }
 
 /**

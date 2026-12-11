@@ -3,6 +3,7 @@ import type { FileStore } from '../../storage/types.js';
 import { UpdateCampaignConfigInput } from '../schemas.js';
 import { handleToolError } from '../error-handler.js';
 import {
+  campaignExists,
   loadCampaignConfig,
   mergeCampaignConfigPatch,
   updateCampaignConfig,
@@ -28,6 +29,9 @@ export function registerUpdateCampaignConfig(server: McpServer, _store: FileStor
           { campaign: args.campaign, patchKeys: Object.keys(args.patch) },
           'tool.update_campaign_config.start',
         );
+        if (!campaignExists(args.campaign)) {
+          throw new Error(`Campaign not found: ${args.campaign}.`);
+        }
         const current = loadCampaignConfig(args.campaign);
         const merged = mergeCampaignConfigPatch(current, args.patch);
         // updateCampaignConfig writes the merged config and invalidates this
