@@ -1,11 +1,15 @@
 import { useState } from 'react';
 import { CampaignSelector } from '@/src/components/CampaignSelector';
+import { OfflineBanner } from '@/src/components/OfflineBanner';
 import { SettingsPanel } from '@/src/components/SettingsPanel';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { useBridgeSettings } from '@/src/hooks/useBridgeSettings';
 
 /** Shown under the campaign picker when the bridge is not answering. */
 const OFFLINE_CAMPAIGNS_ERROR = "The local bridge isn't running, so campaigns can't be loaded.";
+
+/** Shown in the page banner when the bridge is down and saves are blocked. */
+const OFFLINE_SAVE_ERROR = 'The local bridge is offline.';
 
 /**
  * Options page content: settings grouped into tabs, currently the bridge.
@@ -42,6 +46,10 @@ export function SettingsPage() {
     <Tabs defaultValue="bridge" className="flex flex-col gap-4 p-4 text-sm">
       <h1 className="text-lg font-semibold">Settings</h1>
 
+      {offline ? (
+        <OfflineBanner message={OFFLINE_SAVE_ERROR} onRetry={() => void refresh()} />
+      ) : null}
+
       <CampaignSelector
         campaigns={campaigns}
         campaign={campaign}
@@ -56,7 +64,13 @@ export function SettingsPage() {
       </TabsList>
 
       <TabsContent value="bridge">
-        <SettingsPanel url={url} reachable={reachable} onSave={saveUrl} onRefresh={refresh} />
+        <SettingsPanel
+          url={url}
+          reachable={reachable}
+          onSave={saveUrl}
+          onRefresh={refresh}
+          disabled={offline}
+        />
       </TabsContent>
     </Tabs>
   );

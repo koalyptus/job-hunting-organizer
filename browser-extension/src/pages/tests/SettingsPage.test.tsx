@@ -27,6 +27,10 @@ function campaignSelect(): HTMLSelectElement {
   return screen.getByRole('combobox', { name: /campaign/i }) as HTMLSelectElement;
 }
 
+function saveButton(): HTMLButtonElement {
+  return screen.getByRole('button', { name: /save/i }) as HTMLButtonElement;
+}
+
 describe('SettingsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -42,6 +46,7 @@ describe('SettingsPage', () => {
     expect(screen.getByRole('tab', { name: 'Bridge' })).toBeTruthy();
     expect(screen.getByText('Settings')).toBeTruthy();
     expect(screen.getByText('The local bridge is running.')).toBeTruthy();
+    expect(saveButton().disabled).toBe(false);
     expect((screen.getByLabelText(/bridge address/i) as HTMLInputElement).value).toBe(
       'http://127.0.0.1:7331/mcp',
     );
@@ -67,7 +72,18 @@ describe('SettingsPage', () => {
     expect(
       screen.getByText("The local bridge isn't running, so campaigns can't be loaded."),
     ).toBeTruthy();
+    expect(screen.getByText('The local bridge is offline.')).toBeTruthy();
+    expect(saveButton().disabled).toBe(true);
     expect(campaignSelect().disabled).toBe(true);
+  });
+
+  it('retries the bridge from the offline banner', async () => {
+    const refresh = vi.fn(async () => {});
+    renderPage({ reachable: false, refresh });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(refresh).toHaveBeenCalledOnce();
   });
 
   it('shows the campaign list error when the bridge is up but the list failed', () => {
