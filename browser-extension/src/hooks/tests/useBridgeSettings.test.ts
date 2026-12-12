@@ -430,7 +430,11 @@ describe('LLM config', () => {
         cvPath: '',
         linkedinUrl: '',
       },
-      'bridge/globalLlmConfig': { type: 'bridge/globalLlmConfig', ok: false, error: 'config exploded' },
+      'bridge/globalLlmConfig': {
+        type: 'bridge/globalLlmConfig',
+        ok: false,
+        error: 'config exploded',
+      },
     };
     const { result } = await mount();
 

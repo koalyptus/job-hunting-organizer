@@ -49,8 +49,7 @@ const apiKeys = () => screen.getAllByLabelText(/API key/i) as HTMLInputElement[]
 const saveButton = () =>
   screen.getByRole('button', { name: /^(Save|Saving…)$/ }) as HTMLButtonElement;
 const form = () => baseUrls()[0]!.closest('form') as HTMLFormElement;
-const buttons = (name: string) =>
-  screen.getAllByRole('button', { name }) as HTMLButtonElement[];
+const buttons = (name: string) => screen.getAllByRole('button', { name }) as HTMLButtonElement[];
 
 afterEach(cleanup);
 
@@ -245,7 +244,10 @@ describe('LLMProviderPanel', () => {
   });
 
   it('retries the LLM list after a read error and resets the drafts', async () => {
-    const { onRefresh, rerender } = renderPanel({ entries: [], error: 'Could not read LLM settings.' });
+    const { onRefresh, rerender } = renderPanel({
+      entries: [],
+      error: 'Could not read LLM settings.',
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(onRefresh).toHaveBeenCalledOnce();
@@ -305,7 +307,12 @@ describe('LLMProviderPanel', () => {
     await waitFor(() =>
       expect(onSave).toHaveBeenCalledWith({
         llm: [
-          { previousIndex: 1, baseUrl: 'http://two:11434/v1', model: 'two-model', timeoutMs: 60_000 },
+          {
+            previousIndex: 1,
+            baseUrl: 'http://two:11434/v1',
+            model: 'two-model',
+            timeoutMs: 60_000,
+          },
         ],
       }),
     );
@@ -326,7 +333,12 @@ describe('LLMProviderPanel', () => {
     await waitFor(() =>
       expect(onSave).toHaveBeenCalledWith({
         llm: [
-          { previousIndex: 1, baseUrl: 'http://two:11434/v1', model: 'two-model', timeoutMs: 60_000 },
+          {
+            previousIndex: 1,
+            baseUrl: 'http://two:11434/v1',
+            model: 'two-model',
+            timeoutMs: 60_000,
+          },
           {
             previousIndex: 0,
             baseUrl: 'http://one:11434/v1',

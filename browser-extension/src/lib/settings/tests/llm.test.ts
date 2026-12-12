@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  createLlmDraft,
-  draftsFromEntries,
-  parseTags,
-  toLlmEntries,
-} from '../llm';
+import { createLlmDraft, draftsFromEntries, parseTags, toLlmEntries } from '../llm';
 
 describe('toLlmEntries', () => {
   it('maps stored entries without API keys', () => {
