@@ -135,9 +135,11 @@ export function SettingsPanel({
               password.
             </p>
             {error !== undefined ? <p className="text-xs text-destructive">{error}</p> : null}
-            <Button type="submit" size="sm" disabled={submitting || disabled}>
-              {submitting ? 'Saving…' : 'Save'}
-            </Button>
+            <div>
+              <Button type="submit" size="sm" disabled={submitting || disabled}>
+                {submitting ? 'Saving…' : 'Save'}
+              </Button>
+            </div>
           </form>
         </div>
       </section>
