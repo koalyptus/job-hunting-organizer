@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { BridgeRequest, BridgeResponse } from '@/src/bridge/messages';
+import type { CampaignConfigValues, CampaignSourcesPatch } from '@/src/lib/settings/sources';
 import { BRIDGE_URL_ERROR, DEFAULT_CAMPAIGN, isValidBridgeUrl } from '@/src/bridge/settings';
 
 /** Campaign list read result: the names, plus why the read failed when it did. */
@@ -47,6 +48,12 @@ export interface BridgeSettingsState {
   campaign: string;
   /** Why the campaign list failed, when it did. */
   campaignsError?: string;
+  /** Current CV path and LinkedIn URL of the active campaign. */
+  campaignConfig: CampaignConfigValues;
+  /** True while the campaign config read is in flight. */
+  campaignConfigLoading: boolean;
+  /** Why the campaign config read failed, when it did. */
+  campaignConfigError?: string;
   /** True while the initial bridge read is in flight. */
   loading: boolean;
   /**
@@ -63,6 +70,13 @@ export interface BridgeSettingsState {
    * @throws {Error} When the bridge refuses the change or sends an unexpected reply.
    */
   switchCampaign: (campaign: string) => Promise<void>;
+  /**
+   * Merge a campaign config patch and refresh the bridge state.
+   *
+   * @param patch - Section patch in the form `update_campaign_config` expects.
+   * @throws {Error} When the bridge rejects the patch or the save fails.
+   */
+  saveCampaignConfig: (patch: CampaignSourcesPatch) => Promise<void>;
   /** Re-read the address, reachability and campaign list. */
   refresh: () => Promise<void>;
 }
@@ -94,10 +108,17 @@ export function useBridgeSettings(): BridgeSettingsState {
   const [campaigns, setCampaigns] = useState<string[]>([]);
   const [campaign, setCampaign] = useState(DEFAULT_CAMPAIGN);
   const [campaignsError, setCampaignsError] = useState<string | undefined>();
+  const [campaignConfig, setCampaignConfig] = useState<CampaignConfigValues>({
+    cvPath: '',
+    linkedinUrl: '',
+  });
+  const [campaignConfigLoading, setCampaignConfigLoading] = useState(true);
+  const [campaignConfigError, setCampaignConfigError] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
 
   const read = useCallback(async () => {
     setLoading(true);
+    setCampaignConfigLoading(true);
 
     let statusResponse: BridgeResponse | undefined;
 
@@ -108,6 +129,7 @@ export function useBridgeSettings(): BridgeSettingsState {
       setCampaign(DEFAULT_CAMPAIGN);
       setCampaigns([]);
       setCampaignsError('Could not read campaigns.');
+      setCampaignConfigLoading(false);
       setLoading(false);
       return;
     }
@@ -130,6 +152,29 @@ export function useBridgeSettings(): BridgeSettingsState {
     const result = readCampaigns(campaignsResponse);
     setCampaigns(result.names);
     setCampaignsError(result.error);
+
+    let configResponse: BridgeResponse | undefined;
+
+    try {
+      configResponse = await send({ type: 'bridge/campaignConfig' });
+    } catch {
+      configResponse = undefined;
+    }
+
+    if (configResponse?.type === 'bridge/campaignConfig') {
+      if (configResponse.ok) {
+        setCampaignConfig({
+          cvPath: configResponse.cvPath,
+          linkedinUrl: configResponse.linkedinUrl,
+        });
+        setCampaignConfigError(undefined);
+      } else {
+        setCampaignConfigError(configResponse.error);
+      }
+    } else {
+      setCampaignConfigError('Failed to read campaign settings.');
+    }
+    setCampaignConfigLoading(false);
 
     setCampaign(
       statusResponse?.type === 'bridge/status' ? statusResponse.campaign : DEFAULT_CAMPAIGN,
@@ -182,15 +227,36 @@ export function useBridgeSettings(): BridgeSettingsState {
     [read],
   );
 
+  const saveCampaignConfig = useCallback(
+    async (patch: CampaignSourcesPatch) => {
+      const response = await send({ type: 'bridge/setCampaignConfig', patch });
+
+      if (response?.type === 'bridge/error') {
+        throw new Error(response.error);
+      }
+
+      if (response?.type !== 'bridge/setting') {
+        throw new Error('Could not save the campaign settings.');
+      }
+
+      await read();
+    },
+    [read],
+  );
+
   return {
     url,
     reachable,
     campaigns,
     campaign,
     campaignsError,
+    campaignConfig,
+    campaignConfigLoading,
+    campaignConfigError,
     loading,
     saveUrl,
     switchCampaign,
+    saveCampaignConfig,
     refresh: read,
   };
 }

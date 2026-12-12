@@ -78,6 +78,7 @@ describe('useBridgeSettings', () => {
     const { result } = await mount();
 
     expect(result.current.reachable).toBe(false);
+    expect(result.current.campaignConfigLoading).toBe(false);
   });
 
   it('saves a valid address and refreshes the state', async () => {
@@ -214,6 +215,168 @@ describe('useBridgeSettings', () => {
     });
 
     expect(result.current.url).toBe('http://b/mcp');
+  });
+});
+
+describe('campaign config', () => {
+  it('loads the CV path and LinkedIn URL of the active campaign', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp', true, 'default'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: true,
+        cvPath: '/cv/resume.pdf',
+        linkedinUrl: 'https://www.linkedin.com/in/octocat',
+      },
+    };
+    const { result } = await mount();
+
+    expect(result.current.campaignConfig).toEqual({
+      cvPath: '/cv/resume.pdf',
+      linkedinUrl: 'https://www.linkedin.com/in/octocat',
+    });
+    expect(result.current.campaignConfigLoading).toBe(false);
+    expect(result.current.campaignConfigError).toBeUndefined();
+  });
+
+  it('reports the bridge error when the campaign config read fails', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: false,
+        error: 'config exploded',
+      },
+    };
+    const { result } = await mount();
+
+    expect(result.current.campaignConfig).toEqual({ cvPath: '', linkedinUrl: '' });
+    expect(result.current.campaignConfigError).toBe('config exploded');
+    expect(result.current.campaignConfigLoading).toBe(false);
+  });
+
+  it('falls back to a generic error for an unexpected campaign config reply', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': status('http://a/mcp'),
+    };
+    const { result } = await mount();
+
+    expect(result.current.campaignConfigError).toBe('Failed to read campaign settings.');
+  });
+
+  it('treats a rejected campaign config request as a failed read', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': () => Promise.reject(new Error('bridge exploded')),
+    };
+    const { result } = await mount();
+
+    expect(result.current.campaignConfigError).toBe('Failed to read campaign settings.');
+  });
+
+  it('saves a campaign config patch and refreshes the values', async () => {
+    let configCalls = 0;
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': () => {
+        configCalls += 1;
+        return configCalls === 1
+          ? { type: 'bridge/campaignConfig', ok: true, cvPath: '/old.pdf', linkedinUrl: '' }
+          : {
+              type: 'bridge/campaignConfig',
+              ok: true,
+              cvPath: '/new.pdf',
+              linkedinUrl: 'https://lnkd.in/y',
+            };
+      },
+      'bridge/setCampaignConfig': { type: 'bridge/setting', ok: true },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await result.current.saveCampaignConfig({
+        cv: { path: '/new.pdf' },
+        linkedin: { url: 'https://lnkd.in/y' },
+      });
+    });
+
+    expect(send).toHaveBeenCalledWith({
+      type: 'bridge/setCampaignConfig',
+      patch: { cv: { path: '/new.pdf' }, linkedin: { url: 'https://lnkd.in/y' } },
+    });
+    expect(result.current.campaignConfig).toEqual({
+      cvPath: '/new.pdf',
+      linkedinUrl: 'https://lnkd.in/y',
+    });
+  });
+
+  it('surfaces the bridge error when it refuses the campaign config save', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: true,
+        cvPath: '',
+        linkedinUrl: '',
+      },
+      'bridge/setCampaignConfig': { type: 'bridge/error', ok: false, error: 'config locked' },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(
+        result.current.saveCampaignConfig({ cv: { path: '/x.pdf' }, linkedin: { url: '' } }),
+      ).rejects.toThrow('config locked');
+    });
+  });
+
+  it('falls back to a generic error for an unexpected save reply', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: true,
+        cvPath: '',
+        linkedinUrl: '',
+      },
+      'bridge/setCampaignConfig': status('http://a/mcp'),
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(
+        result.current.saveCampaignConfig({ cv: { path: '/x.pdf' }, linkedin: { url: '' } }),
+      ).rejects.toThrow('Could not save the campaign settings.');
+    });
+  });
+
+  it('falls back to a generic error when the bridge sends no reply', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: true,
+        cvPath: '',
+        linkedinUrl: '',
+      },
+      'bridge/setCampaignConfig': null,
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(
+        result.current.saveCampaignConfig({ cv: { path: '/x.pdf' }, linkedin: { url: '' } }),
+      ).rejects.toThrow('Could not save the campaign settings.');
+    });
   });
 });
 

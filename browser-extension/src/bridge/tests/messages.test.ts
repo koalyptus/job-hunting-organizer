@@ -17,6 +17,13 @@ describe('isBridgeRequest', () => {
       true,
     );
     expect(isBridgeRequest({ type: 'bridge/setCampaign', campaign: 'freelance' })).toBe(true);
+    expect(isBridgeRequest({ type: 'bridge/campaignConfig' })).toBe(true);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { cv: { path: '/cv.pdf' }, linkedin: { url: 'https://lnkd.in/y' } },
+      }),
+    ).toBe(true);
   });
 
   it('rejects non-objects, unknown types and malformed fields', () => {
@@ -30,5 +37,32 @@ describe('isBridgeRequest', () => {
     expect(isBridgeRequest({ type: 'bridge/track', campaign: 'default', url: 7 })).toBe(false);
     expect(isBridgeRequest({ type: 'bridge/setBridgeUrl' })).toBe(false);
     expect(isBridgeRequest({ type: 'bridge/setCampaign' })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/setCampaignConfig' })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/setCampaignConfig', patch: null })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/setCampaignConfig', patch: [] })).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { cv: {}, linkedin: { url: '' } },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { cv: { path: 1 }, linkedin: { url: '' } },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { cv: { path: '' } },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { cv: { path: '' }, linkedin: 'nope' },
+      }),
+    ).toBe(false);
   });
 });
