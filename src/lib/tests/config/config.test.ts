@@ -11,6 +11,7 @@ import { resolve } from 'node:path';
 import { mkdtemp, rm, writeFile, mkdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { DEFAULT_CONFIG_FILENAME } from '../../paths.js';
+import type { GlobalConfig, LlmConfig } from '../../../core/types.js';
 
 describe('config', () => {
   let testHome: string;
@@ -329,5 +330,215 @@ describe('config', () => {
         timeoutMs: 60_000,
       },
     ]);
+  });
+
+  async function seedLlm(entries: unknown): Promise<void> {
+    const configHome = resolve(testHome, '.job-hunting-organizer');
+    await mkdir(configHome, { recursive: true });
+    await writeFile(
+      resolve(configHome, DEFAULT_CONFIG_FILENAME),
+      JSON.stringify({ version: 1, dataRoot: '/tmp/data', llm: entries }),
+      'utf8',
+    );
+    clearConfigCache();
+  }
+
+  it('merges a partial llm entry and keeps the omitted apiKey', async () => {
+    await seedLlm([
+      {
+        baseUrl: 'http://one:11434/v1',
+        apiKey: 'first-key',
+        model: 'first-model',
+        timeoutMs: 60_000,
+      },
+      {
+        baseUrl: 'http://two:11434/v1',
+        apiKey: 'second-key',
+        model: 'second-model',
+        timeoutMs: 60_000,
+      },
+    ]);
+
+    updateGlobalConfig({
+      llm: [{ previousIndex: 0, model: 'renamed' }, { previousIndex: 1 }] as unknown as LlmConfig[],
+    });
+
+    const config = loadGlobalConfig();
+    expect(config.llm).toEqual([
+      { baseUrl: 'http://one:11434/v1', apiKey: 'first-key', model: 'renamed', timeoutMs: 60_000 },
+      {
+        baseUrl: 'http://two:11434/v1',
+        apiKey: 'second-key',
+        model: 'second-model',
+        timeoutMs: 60_000,
+      },
+    ]);
+    expect(config.llm[0]).not.toHaveProperty('previousIndex');
+  });
+
+  it('reorders the llm list by previousIndex and keeps each entry key', async () => {
+    await seedLlm([
+      {
+        baseUrl: 'http://one:11434/v1',
+        apiKey: 'first-key',
+        model: 'first-model',
+        timeoutMs: 60_000,
+      },
+      {
+        baseUrl: 'http://two:11434/v1',
+        apiKey: 'second-key',
+        model: 'second-model',
+        timeoutMs: 60_000,
+      },
+    ]);
+
+    updateGlobalConfig({
+      llm: [
+        { previousIndex: 1, model: 'second-renamed' },
+        { previousIndex: 0, model: 'first-renamed' },
+      ] as unknown as LlmConfig[],
+    });
+
+    const config = loadGlobalConfig();
+    expect(config.llm.map((entry) => entry.model)).toEqual(['second-renamed', 'first-renamed']);
+    expect(config.llm[0]?.apiKey).toBe('second-key');
+    expect(config.llm[1]?.apiKey).toBe('first-key');
+  });
+
+  it('appends new llm entries without previousIndex', async () => {
+    await seedLlm([
+      {
+        baseUrl: 'http://one:11434/v1',
+        apiKey: 'first-key',
+        model: 'first-model',
+        timeoutMs: 60_000,
+      },
+    ]);
+
+    updateGlobalConfig({
+      llm: [
+        { previousIndex: 0, model: 'first-renamed' },
+        {
+          baseUrl: 'http://new:11434/v1',
+          apiKey: 'new-key',
+          model: 'new-model',
+          timeoutMs: 30_000,
+        },
+      ] as unknown as LlmConfig[],
+    });
+
+    const config = loadGlobalConfig();
+    expect(config.llm).toHaveLength(2);
+    expect(config.llm[0]?.apiKey).toBe('first-key');
+    expect(config.llm[1]).toEqual({
+      baseUrl: 'http://new:11434/v1',
+      apiKey: 'new-key',
+      model: 'new-model',
+      timeoutMs: 30_000,
+    });
+  });
+
+  it('clears the llm list when the patch is empty', async () => {
+    await seedLlm([
+      {
+        baseUrl: 'http://one:11434/v1',
+        apiKey: 'first-key',
+        model: 'first-model',
+        timeoutMs: 60_000,
+      },
+    ]);
+
+    updateGlobalConfig({ llm: [] });
+
+    expect(loadGlobalConfig().llm).toEqual([]);
+  });
+
+  it('patches the first entry when the llm patch is a legacy object', async () => {
+    await seedLlm({
+      baseUrl: 'http://old:11434/v1',
+      apiKey: 'old-key',
+      model: 'old-model',
+      timeoutMs: 60_000,
+    });
+
+    updateGlobalConfig({
+      llm: { model: 'renamed' },
+    } as unknown as Partial<GlobalConfig>);
+
+    const config = loadGlobalConfig();
+    expect(Array.isArray(config.llm)).toBe(true);
+    expect(config.llm).toEqual([
+      { baseUrl: 'http://old:11434/v1', apiKey: 'old-key', model: 'renamed', timeoutMs: 60_000 },
+    ]);
+  });
+
+  it('rejects a patch that reuses a previousIndex', async () => {
+    await seedLlm([
+      {
+        baseUrl: 'http://one:11434/v1',
+        apiKey: 'first-key',
+        model: 'first-model',
+        timeoutMs: 60_000,
+      },
+      {
+        baseUrl: 'http://two:11434/v1',
+        apiKey: 'second-key',
+        model: 'second-model',
+        timeoutMs: 60_000,
+      },
+    ]);
+
+    expect(() =>
+      updateGlobalConfig({
+        llm: [{ previousIndex: 0 }, { previousIndex: 0 }] as unknown as LlmConfig[],
+      }),
+    ).toThrow('exactly once');
+
+    expect(loadGlobalConfig().llm).toHaveLength(2);
+  });
+
+  it('rejects a previousIndex outside the current list', async () => {
+    await seedLlm([
+      {
+        baseUrl: 'http://one:11434/v1',
+        apiKey: 'first-key',
+        model: 'first-model',
+        timeoutMs: 60_000,
+      },
+    ]);
+
+    expect(() =>
+      updateGlobalConfig({ llm: [{ previousIndex: 5 }] as unknown as LlmConfig[] }),
+    ).toThrow('exactly once');
+  });
+
+  it('rejects an llm patch that is neither an array nor an object', async () => {
+    await seedLlm([
+      {
+        baseUrl: 'http://one:11434/v1',
+        apiKey: 'first-key',
+        model: 'first-model',
+        timeoutMs: 60_000,
+      },
+    ]);
+
+    expect(() => updateGlobalConfig({ llm: 'nope' } as unknown as Partial<GlobalConfig>)).toThrow(
+      'expected an array or an object',
+    );
+  });
+
+  it('rejects a non-object entry in the llm patch', async () => {
+    await seedLlm([
+      {
+        baseUrl: 'http://one:11434/v1',
+        apiKey: 'first-key',
+        model: 'first-model',
+        timeoutMs: 60_000,
+      },
+    ]);
+
+    expect(() =>
+      updateGlobalConfig({ llm: ['nope'] } as unknown as Partial<GlobalConfig>),
+    ).toThrow();
   });
 });

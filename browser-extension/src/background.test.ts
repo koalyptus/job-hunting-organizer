@@ -354,6 +354,105 @@ describe('background worker', () => {
     ).toEqual({ type: 'bridge/error', ok: false, error: 'config locked' });
   });
 
+  it('reads the LLM list through read_config without API keys', async () => {
+    mocks.callTool.mockResolvedValue(
+      okResult(
+        JSON.stringify({
+          llm: [
+            {
+              baseUrl: 'http://one:11434/v1',
+              apiKey: 'first-secret',
+              model: 'one-model',
+              timeoutMs: 60_000,
+              tags: ['user=jho'],
+            },
+            {
+              baseUrl: 'http://two:11434/v1',
+              apiKey: 'second-secret',
+              model: 'two-model',
+              timeoutMs: 60_000,
+            },
+          ],
+        }),
+      ),
+    );
+    const fn = await loadBackground();
+
+    expect(await fn({ type: 'bridge/globalLlmConfig' })).toEqual({
+      type: 'bridge/globalLlmConfig',
+      ok: true,
+      llm: [
+        {
+          baseUrl: 'http://one:11434/v1',
+          model: 'one-model',
+          timeoutMs: 60_000,
+          tags: ['user=jho'],
+          hasApiKey: true,
+        },
+        {
+          baseUrl: 'http://two:11434/v1',
+          model: 'two-model',
+          timeoutMs: 60_000,
+          tags: [],
+          hasApiKey: true,
+        },
+      ],
+    });
+    expect(mocks.callTool).toHaveBeenCalledWith('read_config', {});
+  });
+
+  it('returns bridge/error when the LLM read payload has no list', async () => {
+    mocks.callTool.mockResolvedValue(okResult(JSON.stringify({ github: { user: 'octocat' } })));
+    const fn = await loadBackground();
+
+    expect(await fn({ type: 'bridge/globalLlmConfig' })).toEqual({
+      type: 'bridge/globalLlmConfig',
+      ok: false,
+      error: 'Failed to read LLM settings.',
+    });
+  });
+
+  it('returns bridge/error when the LLM read tool fails', async () => {
+    mocks.callTool.mockResolvedValue({ isError: true, text: ['boom'] });
+    const fn = await loadBackground();
+
+    expect(await fn({ type: 'bridge/globalLlmConfig' })).toEqual({
+      type: 'bridge/globalLlmConfig',
+      ok: false,
+      error: 'boom',
+    });
+  });
+
+  it('saves an LLM list patch through update_config', async () => {
+    const fn = await loadBackground();
+    const llm = [{ previousIndex: 0, model: 'new-model' }];
+
+    expect(await fn({ type: 'bridge/setGlobalLlm', llm })).toEqual({
+      type: 'bridge/setting',
+      ok: true,
+    });
+    expect(mocks.callTool).toHaveBeenCalledWith('update_config', { patch: { llm } });
+  });
+
+  it('returns bridge/error when the LLM save rejects', async () => {
+    mocks.callTool.mockRejectedValue(new Error('config locked'));
+    const fn = await loadBackground();
+
+    expect(
+      await fn({ type: 'bridge/setGlobalLlm', llm: [{ previousIndex: 0, model: 'new' }] }),
+    ).toEqual({ type: 'bridge/error', ok: false, error: 'config locked' });
+  });
+
+  it('rejects a setGlobalLlm message whose llm is not an array', async () => {
+    const fn = await loadBackground();
+
+    expect(await fn({ type: 'bridge/setGlobalLlm', llm: 'nope' })).toEqual({
+      type: 'bridge/error',
+      ok: false,
+      error: 'invalid bridge message',
+    });
+  });
+
   it('reuses one client per URL', async () => {
     const fn = await loadBackground();
     await fn({ type: 'bridge/status' });

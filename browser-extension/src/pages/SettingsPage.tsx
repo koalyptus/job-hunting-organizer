@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CampaignSelector } from '@/src/components/CampaignSelector';
+import { LLMProviderPanel } from '@/src/components/LLMProviderPanel';
 import { OfflineBanner } from '@/src/components/OfflineBanner';
 import { SettingsPanel } from '@/src/components/SettingsPanel';
 import { SourcesPanel } from '@/src/components/SourcesPanel';
@@ -34,6 +35,10 @@ export function SettingsPage() {
     campaignConfigLoading,
     campaignConfigError,
     saveCampaignConfig,
+    llmEntries,
+    llmConfigLoading,
+    llmConfigError,
+    saveGlobalLlm,
   } = useBridgeSettings();
   const [actionError, setActionError] = useState<string | undefined>();
 
@@ -58,6 +63,7 @@ export function SettingsPage() {
       <TabsList>
         <TabsTrigger value="bridge">Bridge</TabsTrigger>
         <TabsTrigger value="sources">Sources</TabsTrigger>
+        <TabsTrigger value="llm">LLM</TabsTrigger>
       </TabsList>
 
       <TabsContent value="bridge">
@@ -91,6 +97,17 @@ export function SettingsPage() {
             onSave={saveCampaignConfig}
           />
         </div>
+      </TabsContent>
+
+      <TabsContent value="llm">
+        <LLMProviderPanel
+          entries={llmEntries}
+          loading={llmConfigLoading}
+          error={llmConfigError}
+          disabled={offline}
+          onRefresh={refresh}
+          onSave={saveGlobalLlm}
+        />
       </TabsContent>
     </Tabs>
   );

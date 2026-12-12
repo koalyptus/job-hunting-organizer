@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { BridgeRequest, BridgeResponse } from '@/src/bridge/messages';
 import type { CampaignConfigValues, CampaignSourcesPatch } from '@/src/lib/settings/sources';
+import type { LlmEntryConfig, LlmListPatch } from '@/src/lib/settings/llm';
 import { BRIDGE_URL_ERROR, DEFAULT_CAMPAIGN, isValidBridgeUrl } from '@/src/bridge/settings';
 
 /** Campaign list read result: the names, plus why the read failed when it did. */
@@ -54,6 +55,12 @@ export interface BridgeSettingsState {
   campaignConfigLoading: boolean;
   /** Why the campaign config read failed, when it did. */
   campaignConfigError?: string;
+  /** Current LLM providers, without API keys. */
+  llmEntries: LlmEntryConfig[];
+  /** True while the LLM list read is in flight. */
+  llmConfigLoading: boolean;
+  /** Why the LLM list read failed, when it did. */
+  llmConfigError?: string;
   /** True while the initial bridge read is in flight. */
   loading: boolean;
   /**
@@ -77,6 +84,13 @@ export interface BridgeSettingsState {
    * @throws {Error} When the bridge rejects the patch or the save fails.
    */
   saveCampaignConfig: (patch: CampaignSourcesPatch) => Promise<void>;
+  /**
+   * Merge a full LLM list patch and refresh the bridge state.
+   *
+   * @param patch - The list patch in the form `update_config` expects.
+   * @throws {Error} When the bridge rejects the patch or the save fails.
+   */
+  saveGlobalLlm: (patch: LlmListPatch) => Promise<void>;
   /** Re-read the address, reachability and campaign list. */
   refresh: () => Promise<void>;
 }
@@ -114,6 +128,9 @@ export function useBridgeSettings(): BridgeSettingsState {
   });
   const [campaignConfigLoading, setCampaignConfigLoading] = useState(true);
   const [campaignConfigError, setCampaignConfigError] = useState<string | undefined>();
+  const [llmEntries, setLlmEntries] = useState<LlmEntryConfig[]>([]);
+  const [llmConfigLoading, setLlmConfigLoading] = useState(true);
+  const [llmConfigError, setLlmConfigError] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
 
   const read = useCallback(async () => {
@@ -130,6 +147,7 @@ export function useBridgeSettings(): BridgeSettingsState {
       setCampaigns([]);
       setCampaignsError('Could not read campaigns.');
       setCampaignConfigLoading(false);
+      setLlmConfigLoading(false);
       setLoading(false);
       return;
     }
@@ -175,6 +193,26 @@ export function useBridgeSettings(): BridgeSettingsState {
       setCampaignConfigError('Failed to read campaign settings.');
     }
     setCampaignConfigLoading(false);
+
+    let llmResponse: BridgeResponse | undefined;
+
+    try {
+      llmResponse = await send({ type: 'bridge/globalLlmConfig' });
+    } catch {
+      llmResponse = undefined;
+    }
+
+    if (llmResponse?.type === 'bridge/globalLlmConfig') {
+      if (llmResponse.ok) {
+        setLlmEntries(llmResponse.llm);
+        setLlmConfigError(undefined);
+      } else {
+        setLlmConfigError(llmResponse.error);
+      }
+    } else {
+      setLlmConfigError('Failed to read LLM settings.');
+    }
+    setLlmConfigLoading(false);
 
     setCampaign(
       statusResponse?.type === 'bridge/status' ? statusResponse.campaign : DEFAULT_CAMPAIGN,
@@ -244,6 +282,23 @@ export function useBridgeSettings(): BridgeSettingsState {
     [read],
   );
 
+  const saveGlobalLlm = useCallback(
+    async (patch: LlmListPatch) => {
+      const response = await send({ type: 'bridge/setGlobalLlm', llm: patch.llm });
+
+      if (response?.type === 'bridge/error') {
+        throw new Error(response.error);
+      }
+
+      if (response?.type !== 'bridge/setting') {
+        throw new Error('Could not save the LLM settings.');
+      }
+
+      await read();
+    },
+    [read],
+  );
+
   return {
     url,
     reachable,
@@ -253,10 +308,14 @@ export function useBridgeSettings(): BridgeSettingsState {
     campaignConfig,
     campaignConfigLoading,
     campaignConfigError,
+    llmEntries,
+    llmConfigLoading,
+    llmConfigError,
     loading,
     saveUrl,
     switchCampaign,
     saveCampaignConfig,
+    saveGlobalLlm,
     refresh: read,
   };
 }

@@ -10,6 +10,7 @@ import {
   setCampaign,
 } from '@/src/bridge/settings';
 import { extractCampaignConfigValues } from '@/src/lib/settings/sources';
+import { toLlmEntries } from '@/src/lib/settings/llm';
 
 /**
  * Background service worker: owns the MCP bridge session and answers the popup
@@ -207,6 +208,41 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
         await callToolText(await getClient(), 'update_campaign_config', {
           campaign: await getCampaign(),
           patch: request.patch,
+        });
+
+        return { type: 'bridge/setting', ok: true };
+      } catch (err) {
+        return { type: 'bridge/error', ok: false, error: errorMessage(err) };
+      }
+    }
+
+    case 'bridge/globalLlmConfig': {
+      try {
+        const text = await callToolText(await getClient(), 'read_config', {});
+        const config = parsePayload(text);
+
+        if (
+          typeof config !== 'object' ||
+          config === null ||
+          !Array.isArray((config as { llm?: unknown }).llm)
+        ) {
+          return {
+            type: 'bridge/globalLlmConfig',
+            ok: false,
+            error: 'Failed to read LLM settings.',
+          };
+        }
+
+        return { type: 'bridge/globalLlmConfig', ok: true, llm: toLlmEntries(config) };
+      } catch (err) {
+        return { type: 'bridge/globalLlmConfig', ok: false, error: errorMessage(err) };
+      }
+    }
+
+    case 'bridge/setGlobalLlm': {
+      try {
+        await callToolText(await getClient(), 'update_config', {
+          patch: { llm: request.llm },
         });
 
         return { type: 'bridge/setting', ok: true };

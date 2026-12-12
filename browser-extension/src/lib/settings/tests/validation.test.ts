@@ -351,6 +351,36 @@ describe('validateSettingsValues: LLM entries', () => {
       timeoutMs: '120000',
     });
   });
+
+  it('includes non-empty tags and omits empty tags', () => {
+    const withTags = validateSettingsValues(
+      {
+        baseUrl: 'http://localhost:11434/v1',
+        model: 'llama3.1',
+        timeoutMs: '120000',
+        tags: 'user=jho, project=jho',
+      },
+      LLM_ENTRY_FIELDS,
+    );
+    expect(withTags.ok).toBe(true);
+    expect(withTags.ok ? withTags.values : {}).toEqual({
+      baseUrl: 'http://localhost:11434/v1',
+      model: 'llama3.1',
+      timeoutMs: '120000',
+      tags: 'user=jho, project=jho',
+    });
+
+    const withoutTags = validateSettingsValues(
+      { baseUrl: 'http://localhost:11434/v1', model: 'llama3.1', timeoutMs: '120000', tags: '  ' },
+      LLM_ENTRY_FIELDS,
+    );
+    expect(withoutTags.ok).toBe(true);
+    expect(withoutTags.ok ? withoutTags.values : {}).toEqual({
+      baseUrl: 'http://localhost:11434/v1',
+      model: 'llama3.1',
+      timeoutMs: '120000',
+    });
+  });
 });
 
 describe('validateSettingsValues: campaign settings', () => {

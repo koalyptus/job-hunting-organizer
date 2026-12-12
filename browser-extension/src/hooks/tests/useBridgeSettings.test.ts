@@ -380,6 +380,222 @@ describe('campaign config', () => {
   });
 });
 
+describe('LLM config', () => {
+  it('loads the LLM providers without API keys', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: true,
+        cvPath: '',
+        linkedinUrl: '',
+      },
+      'bridge/globalLlmConfig': {
+        type: 'bridge/globalLlmConfig',
+        ok: true,
+        llm: [
+          {
+            baseUrl: 'http://one:11434/v1',
+            model: 'one-model',
+            timeoutMs: 60_000,
+            tags: ['user=jho'],
+            hasApiKey: true,
+          },
+        ],
+      },
+    };
+    const { result } = await mount();
+
+    expect(result.current.llmEntries).toEqual([
+      {
+        baseUrl: 'http://one:11434/v1',
+        model: 'one-model',
+        timeoutMs: 60_000,
+        tags: ['user=jho'],
+        hasApiKey: true,
+      },
+    ]);
+    expect(result.current.llmConfigLoading).toBe(false);
+    expect(result.current.llmConfigError).toBeUndefined();
+  });
+
+  it('reports the bridge error when the LLM read fails', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: true,
+        cvPath: '',
+        linkedinUrl: '',
+      },
+      'bridge/globalLlmConfig': { type: 'bridge/globalLlmConfig', ok: false, error: 'config exploded' },
+    };
+    const { result } = await mount();
+
+    expect(result.current.llmEntries).toEqual([]);
+    expect(result.current.llmConfigError).toBe('config exploded');
+    expect(result.current.llmConfigLoading).toBe(false);
+  });
+
+  it('falls back to a generic error for an unexpected LLM reply', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: true,
+        cvPath: '',
+        linkedinUrl: '',
+      },
+      'bridge/globalLlmConfig': status('http://a/mcp'),
+    };
+    const { result } = await mount();
+
+    expect(result.current.llmConfigError).toBe('Failed to read LLM settings.');
+  });
+
+  it('treats a rejected LLM request as a failed read', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: true,
+        cvPath: '',
+        linkedinUrl: '',
+      },
+      'bridge/globalLlmConfig': () => Promise.reject(new Error('bridge exploded')),
+    };
+    const { result } = await mount();
+
+    expect(result.current.llmConfigError).toBe('Failed to read LLM settings.');
+  });
+
+  it('saves an LLM list patch and refreshes the entries', async () => {
+    let llmCalls = 0;
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: true,
+        cvPath: '',
+        linkedinUrl: '',
+      },
+      'bridge/globalLlmConfig': () => {
+        llmCalls += 1;
+        return {
+          type: 'bridge/globalLlmConfig',
+          ok: true,
+          llm: [
+            llmCalls === 1
+              ? {
+                  baseUrl: 'http://one:11434/v1',
+                  model: 'old-model',
+                  timeoutMs: 60_000,
+                  tags: [],
+                  hasApiKey: true,
+                }
+              : {
+                  baseUrl: 'http://one:11434/v1',
+                  model: 'new-model',
+                  timeoutMs: 60_000,
+                  tags: [],
+                  hasApiKey: true,
+                },
+          ],
+        };
+      },
+      'bridge/setGlobalLlm': { type: 'bridge/setting', ok: true },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await result.current.saveGlobalLlm({
+        llm: [{ previousIndex: 0, model: 'new-model' }],
+      });
+    });
+
+    expect(send).toHaveBeenCalledWith({
+      type: 'bridge/setGlobalLlm',
+      llm: [{ previousIndex: 0, model: 'new-model' }],
+    });
+    expect(result.current.llmEntries[0]?.model).toBe('new-model');
+  });
+
+  it('surfaces the bridge error when it refuses the LLM save', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: true,
+        cvPath: '',
+        linkedinUrl: '',
+      },
+      'bridge/globalLlmConfig': {
+        type: 'bridge/globalLlmConfig',
+        ok: true,
+        llm: [],
+      },
+      'bridge/setGlobalLlm': { type: 'bridge/error', ok: false, error: 'config locked' },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(
+        result.current.saveGlobalLlm({ llm: [{ baseUrl: 'http://new:11434/v1' }] }),
+      ).rejects.toThrow('config locked');
+    });
+  });
+
+  it('falls back to a generic error for an unexpected LLM save reply', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: true,
+        cvPath: '',
+        linkedinUrl: '',
+      },
+      'bridge/globalLlmConfig': { type: 'bridge/globalLlmConfig', ok: true, llm: [] },
+      'bridge/setGlobalLlm': status('http://a/mcp'),
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.saveGlobalLlm({ llm: [] })).rejects.toThrow(
+        'Could not save the LLM settings.',
+      );
+    });
+  });
+
+  it('falls back to a generic error when the bridge sends no LLM save reply', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: true,
+        cvPath: '',
+        linkedinUrl: '',
+      },
+      'bridge/globalLlmConfig': { type: 'bridge/globalLlmConfig', ok: true, llm: [] },
+      'bridge/setGlobalLlm': null,
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.saveGlobalLlm({ llm: [] })).rejects.toThrow(
+        'Could not save the LLM settings.',
+      );
+    });
+  });
+});
+
 describe('campaigns', () => {
   it('lists the campaigns and tracks the active campaign', async () => {
     responses = {
