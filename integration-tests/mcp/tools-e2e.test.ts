@@ -1118,26 +1118,26 @@ describe('MCP tool handlers: init (real core)', () => {
     mockProfileBuildLlm();
     const { client } = await createTestServer(registerInit);
 
+    const llmInput = {
+      baseUrl: 'https://api.openai.com/v1',
+      apiKey: 'sk-integration',
+      model: 'gpt-4o-mini',
+    };
+
     const result = await client.callTool({
       name: 'init',
       arguments: {
         campaign: 'llm-campaign',
-        llm: {
-          baseUrl: 'https://api.openai.com/v1',
-          apiKey: 'sk-integration',
-          model: 'gpt-4o-mini',
-        },
+        llm: llmInput,
       },
     });
 
     expect(JSON.parse(getTextContent(result))).toEqual({ status: 'ok' });
 
     const written = JSON.parse(await readFile(join(env.configHome, 'config.json'), 'utf8'));
-    expect(written.llm).toMatchObject({
-      baseUrl: 'https://api.openai.com/v1',
-      apiKey: 'sk-integration',
-      model: 'gpt-4o-mini',
-    });
+    expect(Array.isArray(written.llm)).toBe(true);
+    expect(written.llm).toHaveLength(1);
+    expect(written.llm[0]).toMatchObject(llmInput);
   });
 
   it('init tool keeps the pre-configured LLM when no llm argument is given', async () => {
@@ -1152,7 +1152,8 @@ describe('MCP tool handlers: init (real core)', () => {
     expect(JSON.parse(getTextContent(result))).toEqual({ status: 'ok' });
 
     const written = JSON.parse(await readFile(join(env.configHome, 'config.json'), 'utf8'));
-    expect(written.llm).toMatchObject({
+    expect(written.llm).toHaveLength(1);
+    expect(written.llm[0]).toMatchObject({
       baseUrl: 'http://localhost:11434/v1',
       apiKey: 'test-key',
       model: 'test-model',
@@ -1171,7 +1172,8 @@ describe('MCP tool handlers: init (real core)', () => {
     expect(JSON.parse(getTextContent(result))).toEqual({ status: 'ok' });
 
     const written = JSON.parse(await readFile(join(env.configHome, 'config.json'), 'utf8'));
-    expect(written.llm).toMatchObject({
+    expect(written.llm).toHaveLength(1);
+    expect(written.llm[0]).toMatchObject({
       baseUrl: 'http://localhost:11434/v1',
       apiKey: 'test-key',
       model: 'gpt-4o-mini',
@@ -1193,7 +1195,8 @@ describe('MCP tool handlers: init (real core)', () => {
     expect(JSON.parse(getTextContent(result))).toEqual({ status: 'ok' });
 
     const written = JSON.parse(await readFile(join(env.configHome, 'config.json'), 'utf8'));
-    expect(written.llm).toMatchObject({
+    expect(written.llm).toHaveLength(1);
+    expect(written.llm[0]).toMatchObject({
       baseUrl: 'https://api.openai.com/v1',
       apiKey: 'test-key',
     });

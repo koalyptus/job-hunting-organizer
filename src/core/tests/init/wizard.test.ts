@@ -108,11 +108,13 @@ describe('runInit — LLM config', () => {
     });
 
     expect(await readGlobalConfig(testHome)).toMatchObject({
-      llm: {
-        baseUrl: 'https://api.openai.com/v1',
-        apiKey: 'sk-x',
-        model: 'gpt-4o-mini',
-      },
+      llm: [
+        {
+          baseUrl: 'https://api.openai.com/v1',
+          apiKey: 'sk-x',
+          model: 'gpt-4o-mini',
+        },
+      ],
     });
   });
 
@@ -122,12 +124,14 @@ describe('runInit — LLM config', () => {
       JSON.stringify({
         version: 1,
         dataRoot: join(testHome, 'data'),
-        llm: {
-          baseUrl: 'https://api.openai.com/v1',
-          apiKey: 'sk-stored-key',
-          model: 'gpt-4o-mini',
-          timeoutMs: 300000,
-        },
+        llm: [
+          {
+            baseUrl: 'https://api.openai.com/v1',
+            apiKey: 'stored-key',
+            model: 'gpt-4o-mini',
+            timeoutMs: 300000,
+          },
+        ],
         github: { user: '', token: '', repos: [] },
         logging: { level: 'silent', file: '', redactPaths: [] },
       }),
@@ -140,8 +144,8 @@ describe('runInit — LLM config', () => {
       yes: true,
     });
 
-    const config = await readGlobalConfig(testHome);
-    expect((config.llm as Record<string, unknown>).apiKey).toBe('sk-stored-key');
+    const config = (await readGlobalConfig(testHome)) as { llm: Array<{ apiKey: string }> };
+    expect(config.llm[0]!.apiKey).toBe('stored-key');
   });
 
   it('overrides a stored apiKey when a non-empty one is supplied', async () => {
@@ -150,12 +154,14 @@ describe('runInit — LLM config', () => {
       JSON.stringify({
         version: 1,
         dataRoot: join(testHome, 'data'),
-        llm: {
-          baseUrl: 'https://api.openai.com/v1',
-          apiKey: 'sk-stored-key',
-          model: 'gpt-4o-mini',
-          timeoutMs: 300000,
-        },
+        llm: [
+          {
+            baseUrl: 'https://api.openai.com/v1',
+            apiKey: 'stored-key',
+            model: 'gpt-4o-mini',
+            timeoutMs: 300000,
+          },
+        ],
         github: { user: '', token: '', repos: [] },
         logging: { level: 'silent', file: '', redactPaths: [] },
       }),
@@ -168,7 +174,7 @@ describe('runInit — LLM config', () => {
       yes: true,
     });
 
-    const config = await readGlobalConfig(testHome);
-    expect((config.llm as Record<string, unknown>).apiKey).toBe('sk-new-key');
+    const config = (await readGlobalConfig(testHome)) as { llm: Array<{ apiKey: string }> };
+    expect(config.llm[0]!.apiKey).toBe('sk-new-key');
   });
 });

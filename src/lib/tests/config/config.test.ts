@@ -1,14 +1,14 @@
-import type { LlmConfig } from '../../../core/types.js';
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import {
   loadGlobalConfig,
   loadCampaignConfig,
   getConfig,
   updateCampaignConfig,
+  updateGlobalConfig,
   clearConfigCache,
 } from '../../config/config.js';
 import { resolve } from 'node:path';
-import { mkdtemp, rm, writeFile, mkdir } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile, mkdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { DEFAULT_CONFIG_FILENAME } from '../../paths.js';
 
@@ -69,10 +69,92 @@ describe('config', () => {
   it('loads global config with defaults', () => {
     const config = loadGlobalConfig();
     expect(config.version).toBe(1);
-    expect((config.llm as unknown as LlmConfig).baseUrl).toBe('http://localhost:11434/v1');
-    expect((config.llm as unknown as LlmConfig).model).toBe('llama3.1');
-    expect((config.llm as unknown as LlmConfig).apiKey).toBe('no-key');
-    expect((config.llm as unknown as LlmConfig).tags).toBeUndefined();
+    expect(Array.isArray(config.llm)).toBe(true);
+    expect(config.llm).toHaveLength(1);
+    expect(config.llm[0]!.baseUrl).toBe('http://localhost:11434/v1');
+    expect(config.llm[0]!.model).toBe('llama3.1');
+    expect(config.llm[0]!.apiKey).toBe('no-key');
+    expect(config.llm[0]!.tags).toBeUndefined();
+    expect(config.logging.redactPaths).toContain('llm[*].apiKey');
+    expect(config.logging.redactPaths).not.toContain('config.llm.apiKey');
+  });
+
+  it('merges a legacy redactPaths list with LLM-aware paths', async () => {
+    const configHome = resolve(testHome, '.job-hunting-organizer');
+    await mkdir(configHome, { recursive: true });
+    await writeFile(
+      resolve(configHome, DEFAULT_CONFIG_FILENAME),
+      JSON.stringify({
+        version: 1,
+        dataRoot: '/tmp/data',
+        llm: [
+          {
+            baseUrl: 'http://old:11434/v1',
+            apiKey: 'legacy-key',
+            model: 'old-model',
+            timeoutMs: 60_000,
+          },
+        ],
+        logging: {
+          level: 'info',
+          disableFileLogging: false,
+          redactPaths: ['config.llm.apiKey', 'custom.path'],
+        },
+      }),
+      'utf8',
+    );
+    clearConfigCache();
+
+    const config = loadGlobalConfig();
+    const paths = config.logging.redactPaths;
+    expect(paths).toContain('llm[*].apiKey');
+    expect(paths).toContain('*.llm[*].apiKey');
+    expect(paths).toContain('llm.apiKey');
+    expect(paths).toContain('*.llm.apiKey');
+    expect(paths).toContain('custom.path');
+  });
+
+  it('persists merged redactPaths when updating a legacy config', async () => {
+    const configHome = resolve(testHome, '.job-hunting-organizer');
+    await mkdir(configHome, { recursive: true });
+    await writeFile(
+      resolve(configHome, DEFAULT_CONFIG_FILENAME),
+      JSON.stringify({
+        version: 1,
+        dataRoot: '/tmp/data',
+        llm: [
+          {
+            baseUrl: 'http://old:11434/v1',
+            apiKey: 'legacy-key',
+            model: 'old-model',
+            timeoutMs: 60_000,
+          },
+        ],
+        logging: {
+          level: 'info',
+          disableFileLogging: false,
+          redactPaths: ['config.llm.apiKey'],
+        },
+      }),
+      'utf8',
+    );
+    clearConfigCache();
+
+    updateGlobalConfig({
+      logging: {
+        level: 'info',
+        disableFileLogging: false,
+        redactPaths: ['config.llm.apiKey'],
+      },
+    });
+
+    const written = JSON.parse(
+      await readFile(resolve(configHome, DEFAULT_CONFIG_FILENAME), 'utf8'),
+    ) as { logging: { redactPaths: string[] } };
+    expect(written.logging.redactPaths).toContain('llm[*].apiKey');
+    expect(written.logging.redactPaths).toContain('*.llm[*].apiKey');
+    expect(written.logging.redactPaths).toContain('llm.apiKey');
+    expect(written.logging.redactPaths).toContain('*.llm.apiKey');
   });
 
   it('respects JHO_DATA environment variable', () => {
@@ -152,7 +234,8 @@ describe('config', () => {
     clearConfigCache();
     const config = loadGlobalConfig();
     expect(config.version).toBe(1);
-    expect((config.llm as unknown as LlmConfig).model).toBe('llama3.1');
+    expect(config.llm).toHaveLength(1);
+    expect(config.llm[0]!.model).toBe('llama3.1');
   });
 
   it('falls back to defaults and warns on corrupted campaign config JSON (non-ENOENT)', async () => {
@@ -179,6 +262,72 @@ describe('config', () => {
     );
     clearConfigCache();
     const second = loadGlobalConfig();
-    expect((second.llm as unknown as LlmConfig).model).toBe('custom-model');
+    expect(second.llm).toHaveLength(1);
+    expect(second.llm[0]!.model).toBe('custom-model');
+  });
+
+  it('normalizes a legacy single-object llm on read', async () => {
+    const configHome = resolve(testHome, '.job-hunting-organizer');
+    await mkdir(configHome, { recursive: true });
+    await writeFile(
+      resolve(configHome, DEFAULT_CONFIG_FILENAME),
+      JSON.stringify({
+        version: 1,
+        dataRoot: '/tmp/data',
+        llm: {
+          baseUrl: 'http://old:11434/v1',
+          apiKey: 'old-key',
+          model: 'old-model',
+          timeoutMs: 60_000,
+        },
+      }),
+      'utf8',
+    );
+    clearConfigCache();
+
+    const config = loadGlobalConfig();
+    expect(Array.isArray(config.llm)).toBe(true);
+    expect(config.llm).toHaveLength(1);
+    expect(config.llm[0]!.baseUrl).toBe('http://old:11434/v1');
+    expect(config.llm[0]!.apiKey).toBe('old-key');
+    expect(config.llm[0]!.model).toBe('old-model');
+    expect(config.llm[0]!.timeoutMs).toBe(60_000);
+  });
+
+  it('writes llm as an array when updating a legacy single-object config', async () => {
+    const configHome = resolve(testHome, '.job-hunting-organizer');
+    await mkdir(configHome, { recursive: true });
+    await writeFile(
+      resolve(configHome, DEFAULT_CONFIG_FILENAME),
+      JSON.stringify({
+        version: 1,
+        dataRoot: '/tmp/data',
+        llm: {
+          baseUrl: 'http://old:11434/v1',
+          apiKey: 'old-key',
+          model: 'old-model',
+          timeoutMs: 60_000,
+        },
+      }),
+      'utf8',
+    );
+    clearConfigCache();
+
+    updateGlobalConfig({ dataRoot: '/tmp/data' });
+
+    const written = JSON.parse(
+      await readFile(resolve(configHome, DEFAULT_CONFIG_FILENAME), 'utf8'),
+    ) as {
+      llm: unknown;
+    };
+    expect(Array.isArray(written.llm)).toBe(true);
+    expect(written.llm).toEqual([
+      {
+        baseUrl: 'http://old:11434/v1',
+        apiKey: 'old-key',
+        model: 'old-model',
+        timeoutMs: 60_000,
+      },
+    ]);
   });
 });

@@ -25,7 +25,7 @@ describe('config command', () => {
       JSON.stringify({
         version: 1,
         dataRoot: join(testHome, 'data'),
-        llm: { baseUrl: 'http://localhost:11434/v1', apiKey: 'secret-key', model: 'llama3' },
+        llm: [{ baseUrl: 'http://localhost:11434/v1', apiKey: 'secret-key', model: 'llama3' }],
         github: { user: 'testuser', token: 'ghp_secret', repos: [] },
         logging: { level: 'info', file: '', redactPaths: [] },
       }),
@@ -51,7 +51,8 @@ describe('config command', () => {
     const { stdout, exitCode } = await runCommand(configCommand, ['config', 'show']);
     expect(exitCode).toBe(0);
     const parsed = JSON.parse(stdout);
-    expect(parsed.llm.apiKey).toContain('***');
+    expect(Array.isArray(parsed.llm)).toBe(true);
+    expect(parsed.llm[0].apiKey).toContain('***');
     expect(parsed.github.token).toContain('***');
   });
 
@@ -59,7 +60,8 @@ describe('config command', () => {
     const { stdout, exitCode } = await runCommand(configCommand, ['config', 'show', '--reveal']);
     expect(exitCode).toBe(0);
     const parsed = JSON.parse(stdout);
-    expect(parsed.llm.apiKey).toBe('secret-key');
+    expect(Array.isArray(parsed.llm)).toBe(true);
+    expect(parsed.llm[0].apiKey).toBe('secret-key');
     expect(parsed.github.token).toBe('ghp_secret');
   });
 
@@ -67,7 +69,29 @@ describe('config command', () => {
     const { stdout, exitCode } = await runCommand(configCommand, ['config']);
     expect(exitCode).toBe(0);
     const parsed = JSON.parse(stdout);
-    expect(parsed.llm.apiKey).toContain('***');
+    expect(Array.isArray(parsed.llm)).toBe(true);
+    expect(parsed.llm[0].apiKey).toContain('***');
+  });
+
+  it('normalizes a legacy single-object llm when showing config', async () => {
+    await writeFile(
+      join(testHome, '.jho', 'config.json'),
+      JSON.stringify({
+        version: 1,
+        dataRoot: join(testHome, 'data'),
+        llm: { baseUrl: 'http://localhost:11434/v1', apiKey: 'secret-key', model: 'llama3' },
+        github: { user: 'testuser', token: 'ghp_secret', repos: [] },
+        logging: { level: 'info', file: '', redactPaths: [] },
+      }),
+    );
+    clearConfigCache();
+
+    const { stdout, exitCode } = await runCommand(configCommand, ['config', 'show']);
+    expect(exitCode).toBe(0);
+    const parsed = JSON.parse(stdout);
+    expect(Array.isArray(parsed.llm)).toBe(true);
+    expect(parsed.llm).toHaveLength(1);
+    expect(parsed.llm[0].apiKey).toContain('***');
   });
 
   it('path outputs a path containing config.json', async () => {

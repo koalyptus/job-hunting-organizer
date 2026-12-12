@@ -2,6 +2,7 @@ import { text, password, isCancel } from '@clack/prompts';
 import { log as clackLog } from '@clack/prompts';
 import { detectAgents } from 'detect-local-agents';
 import { clearConfigCache, loadGlobalConfig, getConfigValue } from '../../lib/config/config.js';
+import { firstLlmConfig } from '../../core/llm.js';
 import {
   DEFAULT_LLM_BASE_URL,
   DEFAULT_LLM_API_KEY,
@@ -64,21 +65,10 @@ export async function promptLlm(
   existingConfig: ReturnType<typeof loadGlobalConfig> | null,
   detectedSuggestion?: DetectedLlmSuggestion,
 ): Promise<LlmPrefs> {
-  const defaultBaseUrl = getConfigValue(
-    (existingConfig?.llm as unknown as LlmConfig)?.baseUrl,
-    'LLM_BASE_URL',
-    DEFAULT_LLM_BASE_URL,
-  );
-  const defaultApiKey = getConfigValue(
-    (existingConfig?.llm as unknown as LlmConfig)?.apiKey,
-    'LLM_API_KEY',
-    DEFAULT_LLM_API_KEY,
-  );
-  const defaultModel = getConfigValue(
-    (existingConfig?.llm as unknown as LlmConfig)?.model,
-    'LLM_MODEL',
-    DEFAULT_LLM_MODEL,
-  );
+  const activeLlm = existingConfig ? firstLlmConfig(existingConfig) : undefined;
+  const defaultBaseUrl = getConfigValue(activeLlm?.baseUrl, 'LLM_BASE_URL', DEFAULT_LLM_BASE_URL);
+  const defaultApiKey = getConfigValue(activeLlm?.apiKey, 'LLM_API_KEY', DEFAULT_LLM_API_KEY);
+  const defaultModel = getConfigValue(activeLlm?.model, 'LLM_MODEL', DEFAULT_LLM_MODEL);
 
   // Use detected suggestion as defaults if available
   const suggestedBaseUrl = detectedSuggestion?.baseUrl ?? defaultBaseUrl;
@@ -93,7 +83,7 @@ export async function promptLlm(
 
   const baseInput = await text({
     message: `LLM base URL? (optional, press Enter to skip)`,
-    initialValue: (existingConfig?.llm as unknown as LlmConfig)?.baseUrl || undefined,
+    initialValue: activeLlm?.baseUrl || undefined,
     placeholder: suggestedBaseUrl,
     defaultValue: suggestedBaseUrl,
   });
@@ -112,7 +102,7 @@ export async function promptLlm(
   if (isLocalUrl(llmBaseUrl)) {
     const modelInput = await text({
       message: 'LLM model?',
-      initialValue: (existingConfig?.llm as unknown as LlmConfig)?.model || undefined,
+      initialValue: activeLlm?.model || undefined,
       placeholder: suggestedModel,
       defaultValue: suggestedModel,
     });
@@ -125,7 +115,7 @@ export async function promptLlm(
     return { baseUrl: llmBaseUrl, apiKey: undefined, model: llmModel };
   }
 
-  const hasExistingKey = Boolean((existingConfig?.llm as unknown as LlmConfig)?.apiKey);
+  const hasExistingKey = Boolean(activeLlm?.apiKey);
   const keyInput = await password({
     message: hasExistingKey ? 'LLM API key? (press Enter to keep existing)' : 'LLM API key?',
   });
@@ -134,11 +124,11 @@ export async function promptLlm(
     throw new InitCancelled();
   }
 
-  const llmApiKey = keyInput || (existingConfig?.llm as unknown as LlmConfig)?.apiKey || undefined;
+  const llmApiKey = keyInput || activeLlm?.apiKey || undefined;
 
   const modelInput = await text({
     message: 'LLM model?',
-    initialValue: (existingConfig?.llm as unknown as LlmConfig)?.model || undefined,
+    initialValue: activeLlm?.model || undefined,
     placeholder: suggestedModel,
     defaultValue: suggestedModel,
   });
@@ -248,6 +238,6 @@ export function buildLlmConfig(
     baseUrl: llm.baseUrl!,
     apiKey: llm.apiKey || DEFAULT_LLM_API_KEY,
     model: llm.model!,
-    timeoutMs: (existingConfig?.llm as unknown as LlmConfig)?.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS,
+    timeoutMs: firstLlmConfig(existingConfig)?.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS,
   };
 }

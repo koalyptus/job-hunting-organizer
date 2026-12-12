@@ -230,8 +230,8 @@ export interface GlobalConfig {
    * where this file itself lives.
    */
   dataRoot: string;
-  /** LLM provider settings (OpenAI-compatible). */
-  llm: LlmConfig | LlmConfig[];
+  /** LLM provider settings (OpenAI-compatible). Canonical shape is an array; one entry per configured provider. */
+  llm: LlmConfig[];
   /** Optional GitHub integration for `jho campaign init` profile building. */
   github: {
     /** GitHub username. */

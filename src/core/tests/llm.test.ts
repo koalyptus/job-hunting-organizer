@@ -9,6 +9,7 @@ import {
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { z } from 'zod';
 import type { Logger } from 'pino';
+import type { GlobalConfig } from '../types.js';
 import {
   chatComplete,
   defaultLlmConfigs,
@@ -31,15 +32,17 @@ const testChatOpts: { fetch: typeof globalThis.fetch } = {
   },
 };
 
-const testGlobalConfig = {
+const testGlobalConfig: GlobalConfig = {
   version: 1 as const,
   dataRoot: '/tmp',
-  llm: {
-    baseUrl: 'https://config.com/v1',
-    apiKey: 'sk-config',
-    model: 'gpt-4',
-    timeoutMs: 300_000,
-  },
+  llm: [
+    {
+      baseUrl: 'https://config.com/v1',
+      apiKey: 'sk-config',
+      model: 'gpt-4',
+      timeoutMs: 300_000,
+    },
+  ],
   github: { user: '', token: '', repos: [] },
   logging: { level: 'info' as const, file: '', redactPaths: [] },
   fetch: { timeoutMs: 30_000 },
@@ -576,10 +579,12 @@ describe('defaultLlmConfigs', () => {
       expect(
         defaultLlmConfigs({
           ...testGlobalConfig,
-          llm: {
-            ...testGlobalConfig.llm,
-            tags: ['user=config'],
-          },
+          llm: [
+            {
+              ...testGlobalConfig.llm[0]!,
+              tags: ['user=config'],
+            },
+          ],
         })[0]!.tags,
       ).toEqual(['user=env', 'app=jho']);
     });
@@ -593,10 +598,12 @@ describe('defaultLlmConfigs', () => {
     expect(
       defaultLlmConfigs({
         ...testGlobalConfig,
-        llm: {
-          ...testGlobalConfig.llm,
-          tags: [],
-        },
+        llm: [
+          {
+            ...testGlobalConfig.llm[0]!,
+            tags: [],
+          },
+        ],
       })[0]!.tags,
     ).toEqual([]);
   });
@@ -677,12 +684,14 @@ describe('llm.ts', () => {
     const global = {
       version: 1 as const,
       dataRoot: '/tmp',
-      llm: {
-        baseUrl: 'https://explicit.com/v1',
-        apiKey: 'explicit-key',
-        model: 'explicit-model',
-        timeoutMs: 9999,
-      },
+      llm: [
+        {
+          baseUrl: 'https://explicit.com/v1',
+          apiKey: 'explicit-key',
+          model: 'explicit-model',
+          timeoutMs: 9999,
+        },
+      ],
       github: { user: '', token: '', repos: [] },
       logging: { level: 'info' as const, file: '', redactPaths: [] },
       fetch: { timeoutMs: 30000 },

@@ -1,6 +1,6 @@
 import { Writable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import type { Logger } from 'pino';
@@ -209,6 +209,46 @@ describe('createLogger - file output', () => {
     loggers.push(log);
     log.info('test message');
     log.error('error message');
+  });
+
+  it('redacts api keys in llm arrays by default', async () => {
+    const logFile = resolve(tempDir, 'redaction.log');
+    const log = createLogger({ level: 'info', redactPaths: [], file: logFile });
+    loggers.push(log);
+    log.info({ patch: { llm: [{ apiKey: 'secret-api-key', model: 'gpt-4o' }] } }, 'update patch');
+    log.flush();
+
+    const contents = await readFile(logFile, 'utf8');
+    expect(contents).not.toContain('secret-api-key');
+    expect(contents).toContain('[REDACTED]');
+  });
+
+  it('redacts legacy and canonical llm keys even with a stale redactPaths list', async () => {
+    const logFile = resolve(tempDir, 'stale-redaction.log');
+    const log = createLogger({
+      level: 'info',
+      redactPaths: ['config.llm.apiKey'],
+      file: logFile,
+    });
+    loggers.push(log);
+    log.info({ llm: { apiKey: 'root-legacy-secret', model: 'gpt-4o' } }, 'root legacy');
+    log.info(
+      { patch: { llm: { apiKey: 'wrapper-legacy-secret', model: 'gpt-4o' } } },
+      'wrapper legacy',
+    );
+    log.info({ llm: [{ apiKey: 'root-array-secret', model: 'gpt-4o' }] }, 'root array');
+    log.info(
+      { patch: { llm: [{ apiKey: 'wrapper-array-secret', model: 'gpt-4o' }] } },
+      'wrapper array',
+    );
+    log.flush();
+
+    const contents = await readFile(logFile, 'utf8');
+    expect(contents).not.toContain('root-legacy-secret');
+    expect(contents).not.toContain('wrapper-legacy-secret');
+    expect(contents).not.toContain('root-array-secret');
+    expect(contents).not.toContain('wrapper-array-secret');
+    expect(contents).toContain('[REDACTED]');
   });
 
   it('creates parent directories automatically', () => {

@@ -41,7 +41,8 @@ describe('CLI: config and campaign structure', () => {
     const config = loadGlobalConfig();
     expect(config).toBeDefined();
     expect(config.dataRoot).toBe(env.dataRoot);
-    expect(config.llm.baseUrl).toBe('http://localhost:11434/v1');
+    expect(config.llm).toHaveLength(1);
+    expect(config.llm[0]!.baseUrl).toBe('http://localhost:11434/v1');
   });
 
   it('campaign config is loadable from test env', async () => {
