@@ -393,4 +393,52 @@ describe('writeInitGlobalConfig preserves existing fields', () => {
     expect(config.github.user).toBe('new-user');
     expect(config.github.token).toBe('ghp_new');
   });
+
+  it('preserves fallback llm entries when replacing the active entry', async () => {
+    await seedGlobalConfig({
+      version: 1,
+      dataRoot: join(testHome, 'data'),
+      llm: [
+        {
+          baseUrl: 'http://primary:11434/v1',
+          apiKey: 'primary-key',
+          model: 'primary-model',
+          timeoutMs: 60000,
+          tags: ['user=jho'],
+        },
+        {
+          baseUrl: 'http://fallback:11434/v1',
+          apiKey: 'fallback-key',
+          model: 'fallback-model',
+          timeoutMs: 30000,
+        },
+      ],
+      github: { user: 'octocat', token: 'ghp_test123', repos: ['acme/widget'] },
+      logging: { level: 'info', disableFileLogging: false, redactPaths: [] },
+      fetch: { timeoutMs: 30000 },
+    });
+    clearConfigCache();
+
+    writeInitGlobalConfig(
+      join(testHome, 'data'),
+      { baseUrl: 'http://new:11434/v1', apiKey: 'new-key', model: 'new-model' },
+      { user: undefined, token: undefined },
+    );
+
+    const config = loadGlobalConfig();
+    expect(config.llm).toHaveLength(2);
+    expect(config.llm[0]).toMatchObject({
+      baseUrl: 'http://new:11434/v1',
+      apiKey: 'new-key',
+      model: 'new-model',
+      timeoutMs: 60000,
+      tags: ['user=jho'],
+    });
+    expect(config.llm[1]).toEqual({
+      baseUrl: 'http://fallback:11434/v1',
+      apiKey: 'fallback-key',
+      model: 'fallback-model',
+      timeoutMs: 30000,
+    });
+  });
 });

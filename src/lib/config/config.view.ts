@@ -4,6 +4,12 @@
  * passes `reveal: true`. The `envVar` field appears in the
  * replacement string so the user can recover by setting the variable.
  *
+ * `SECRET_PATHS` covers the non-LLM secrets (`github.token`). LLM keys
+ * are handled by {@link redactSecrets} for both the legacy object and
+ * the canonical array shapes, since literal paths cannot express array
+ * indices. Pino's array-aware LLM paths live in
+ * `LLM_API_KEY_REDACT_PATHS` in `config/redact-paths.ts`.
+ *
  * The campaign config carries no secrets, so the paths here only
  * apply when redaction runs on a global config. The generic
  * {@link redactSecrets} still works on a campaign config because the
@@ -14,7 +20,6 @@
  * of truth for "where do secrets live".
  */
 export const SECRET_PATHS: ReadonlyArray<{ keyPath: readonly string[]; envVar: string }> = [
-  { keyPath: ['llm', 'apiKey'], envVar: 'LLM_API_KEY' },
   { keyPath: ['github', 'token'], envVar: 'GITHUB_TOKEN' },
 ];
 
@@ -27,10 +32,10 @@ const REDACTION_MARKER = '***';
  * set. Uses {@link structuredClone} so nested objects, arrays, and
  * dates are duplicated without sharing references with the caller.
  *
- * Generic over `T` because the secret paths are absolute
- * (`llm.apiKey`, etc.) and a campaign config that happens to lack
- * those branches is a no-op — the function silently skips missing
- * paths. This lets `renderConfig` call it on either the global or
+ * Generic over `T` because the remaining secret paths are absolute
+ * (`github.token`) and a campaign config that happens to lack those
+ * branches is a no-op — the function silently skips missing paths.
+ * This lets `renderConfig` call it on either the global or
  * campaign config without a cast.
  * @param config - The config to redact.
  * @returns A new object with the same shape as `config`, safe to print.
@@ -38,19 +43,19 @@ const REDACTION_MARKER = '***';
 export function redactSecrets<T>(config: T): T {
   const out = structuredClone(config);
   for (const { keyPath, envVar } of SECRET_PATHS) {
-    // `llm` is canonical as an array; redact each entry below instead of
-    // trying to set `llm.apiKey` on the array itself.
-    if (keyPath[0] === 'llm' && Array.isArray((out as { llm?: unknown }).llm)) {
-      continue;
-    }
     setAtPath(out, keyPath, `${REDACTION_MARKER} (set ${envVar})`);
   }
-  // Handle llm array fallback chain: redact apiKey in each entry.
+  // LLM secrets live in either the legacy single-object shape or the
+  // canonical array shape; handle both here instead of in SECRET_PATHS,
+  // whose literal paths cannot express array indices.
   const llm = (out as { llm?: unknown }).llm;
+  const llmMarker = `${REDACTION_MARKER} (set LLM_API_KEY)`;
   if (Array.isArray(llm)) {
     for (let i = 0; i < llm.length; i++) {
-      setAtPath(out, ['llm', String(i), 'apiKey'], `${REDACTION_MARKER} (set LLM_API_KEY)`);
+      setAtPath(out, ['llm', String(i), 'apiKey'], llmMarker);
     }
+  } else if (llm !== null && typeof llm === 'object') {
+    setAtPath(out, ['llm', 'apiKey'], llmMarker);
   }
   return out;
 }

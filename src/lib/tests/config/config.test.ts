@@ -75,6 +75,8 @@ describe('config', () => {
     expect(config.llm[0]!.model).toBe('llama3.1');
     expect(config.llm[0]!.apiKey).toBe('no-key');
     expect(config.llm[0]!.tags).toBeUndefined();
+    expect(config.logging.redactPaths).toContain('llm[*].apiKey');
+    expect(config.logging.redactPaths).not.toContain('config.llm.apiKey');
   });
 
   it('respects JHO_DATA environment variable', () => {

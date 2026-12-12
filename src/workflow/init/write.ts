@@ -128,18 +128,20 @@ export async function scaffoldVoiceGuide(campaignRoot: string): Promise<void> {
 export function writeInitGlobalConfig(dataRoot: string, llm: LlmPrefs, github: GithubPrefs): void {
   const currentConfig = loadGlobalConfig();
   const activeLlm = firstLlmConfig(currentConfig);
+  const updatedEntry = {
+    baseUrl: llm.baseUrl || DEFAULT_LLM_BASE_URL,
+    apiKey: llm.apiKey || DEFAULT_LLM_API_KEY,
+    model: llm.model || DEFAULT_LLM_MODEL,
+    timeoutMs: activeLlm?.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS,
+    tags: activeLlm?.tags,
+  };
+  // Replace only the active (first) entry; keep any fallback providers
+  // after it so re-init does not silently drop the ordered fallback chain.
+  const nextLlm = activeLlm ? [updatedEntry, ...currentConfig.llm.slice(1)] : [updatedEntry];
   updateGlobalConfig({
     version: 1,
     dataRoot,
-    llm: [
-      {
-        baseUrl: llm.baseUrl || DEFAULT_LLM_BASE_URL,
-        apiKey: llm.apiKey || DEFAULT_LLM_API_KEY,
-        model: llm.model || DEFAULT_LLM_MODEL,
-        timeoutMs: activeLlm?.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS,
-        ...(activeLlm?.tags ? { tags: activeLlm.tags } : {}),
-      },
-    ],
+    llm: nextLlm,
     github: {
       user: github.user ?? currentConfig.github.user ?? '',
       token: github.token ?? currentConfig.github.token ?? '',

@@ -29,6 +29,26 @@ describe('redactSecrets', () => {
     expect(redacted.llm[0]!.apiKey).toContain('LLM_API_KEY');
   });
 
+  it('redacts every entry in a multi-entry llm array', () => {
+    const multi: GlobalConfig = {
+      ...SAMPLE_GLOBAL,
+      llm: [SAMPLE_GLOBAL.llm[0]!, { ...SAMPLE_GLOBAL.llm[0]!, apiKey: 'second-key' }],
+    };
+    const redacted = redactSecrets(multi);
+    expect(redacted.llm[0]!.apiKey).toContain('***');
+    expect(redacted.llm[1]!.apiKey).toContain('***');
+  });
+
+  it('redacts a legacy single-object llm', () => {
+    const legacy = { ...SAMPLE_GLOBAL, llm: SAMPLE_GLOBAL.llm[0]! } as unknown as GlobalConfig;
+    const redacted = redactSecrets(legacy) as unknown as {
+      llm: { apiKey: string; model: string };
+    };
+    expect(redacted.llm.apiKey).toContain('***');
+    expect(redacted.llm.apiKey).toContain('LLM_API_KEY');
+    expect(redacted.llm.model).toBe('gpt-x');
+  });
+
   it('replaces the GitHub token', () => {
     const redacted = redactSecrets(SAMPLE_GLOBAL);
     expect(redacted.github.token).toContain('***');

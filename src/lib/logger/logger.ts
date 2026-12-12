@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 // Default import carries the full namespace merge (including .symbols) that
 // TypeScript doesn't expose on named imports from CJS modules with NodeNext.
 import pino, { type Logger, type LoggerOptions } from 'pino';
+import { LLM_API_KEY_REDACT_PATHS } from '../config/redact-paths.js';
 import { DEFAULT_LOG_FILENAME, type LogLevel, type LoggerConfig } from '../constants.js';
 import { SECRET_PATHS } from '../config/config.view.js';
 import { resolveConfigHome } from '../paths.js';
@@ -11,7 +12,7 @@ import { getPackageVersion } from '../package.js';
 
 /**
  * Default redaction paths applied when the user config has an empty
- * `redactPaths`. The list has two pieces:
+ * `redactPaths`. The list has three pieces:
  *
  * 1. **Wildcards** that catch any field whose key name suggests a
  *    secret, at any depth. Self-maintaining: a future field called
@@ -21,6 +22,9 @@ import { getPackageVersion } from '../package.js';
  *    same list that powers `redactSecrets`. A single source of truth
  *    for "where do secrets live" — renaming a field in the schema
  *    updates the redaction automatically.
+ * 3. **Array-aware LLM path** (`llm[*].apiKey`) for the canonical
+ *    multi-entry config, since a literal `llm.apiKey` path cannot
+ *    address array elements.
  *
  * Application content paths (e.g. `cv.content`, `jd.content`,
  * `coverLetter.content`, `qa.answer`) are intentionally NOT included
@@ -38,6 +42,7 @@ export const DEFAULT_REDACT_PATHS: readonly string[] = [
   '*.password',
   '*.secret',
   ...SECRET_PATHS.map((s) => s.keyPath.join('.')),
+  ...LLM_API_KEY_REDACT_PATHS,
 ];
 
 /**
