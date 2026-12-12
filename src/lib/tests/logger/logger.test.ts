@@ -223,6 +223,34 @@ describe('createLogger - file output', () => {
     expect(contents).toContain('[REDACTED]');
   });
 
+  it('redacts legacy and canonical llm keys even with a stale redactPaths list', async () => {
+    const logFile = resolve(tempDir, 'stale-redaction.log');
+    const log = createLogger({
+      level: 'info',
+      redactPaths: ['config.llm.apiKey'],
+      file: logFile,
+    });
+    loggers.push(log);
+    log.info({ llm: { apiKey: 'root-legacy-secret', model: 'gpt-4o' } }, 'root legacy');
+    log.info(
+      { patch: { llm: { apiKey: 'wrapper-legacy-secret', model: 'gpt-4o' } } },
+      'wrapper legacy',
+    );
+    log.info({ llm: [{ apiKey: 'root-array-secret', model: 'gpt-4o' }] }, 'root array');
+    log.info(
+      { patch: { llm: [{ apiKey: 'wrapper-array-secret', model: 'gpt-4o' }] } },
+      'wrapper array',
+    );
+    log.flush();
+
+    const contents = await readFile(logFile, 'utf8');
+    expect(contents).not.toContain('root-legacy-secret');
+    expect(contents).not.toContain('wrapper-legacy-secret');
+    expect(contents).not.toContain('root-array-secret');
+    expect(contents).not.toContain('wrapper-array-secret');
+    expect(contents).toContain('[REDACTED]');
+  });
+
   it('creates parent directories automatically', () => {
     const logFile = resolve(tempDir, 'nested', 'deep', 'test.log');
     const log = createLogger({ level: 'info', redactPaths: [], file: logFile });

@@ -79,6 +79,84 @@ describe('config', () => {
     expect(config.logging.redactPaths).not.toContain('config.llm.apiKey');
   });
 
+  it('merges a legacy redactPaths list with LLM-aware paths', async () => {
+    const configHome = resolve(testHome, '.job-hunting-organizer');
+    await mkdir(configHome, { recursive: true });
+    await writeFile(
+      resolve(configHome, DEFAULT_CONFIG_FILENAME),
+      JSON.stringify({
+        version: 1,
+        dataRoot: '/tmp/data',
+        llm: [
+          {
+            baseUrl: 'http://old:11434/v1',
+            apiKey: 'legacy-key',
+            model: 'old-model',
+            timeoutMs: 60_000,
+          },
+        ],
+        logging: {
+          level: 'info',
+          disableFileLogging: false,
+          redactPaths: ['config.llm.apiKey', 'custom.path'],
+        },
+      }),
+      'utf8',
+    );
+    clearConfigCache();
+
+    const config = loadGlobalConfig();
+    const paths = config.logging.redactPaths;
+    expect(paths).toContain('llm[*].apiKey');
+    expect(paths).toContain('*.llm[*].apiKey');
+    expect(paths).toContain('llm.apiKey');
+    expect(paths).toContain('*.llm.apiKey');
+    expect(paths).toContain('custom.path');
+  });
+
+  it('persists merged redactPaths when updating a legacy config', async () => {
+    const configHome = resolve(testHome, '.job-hunting-organizer');
+    await mkdir(configHome, { recursive: true });
+    await writeFile(
+      resolve(configHome, DEFAULT_CONFIG_FILENAME),
+      JSON.stringify({
+        version: 1,
+        dataRoot: '/tmp/data',
+        llm: [
+          {
+            baseUrl: 'http://old:11434/v1',
+            apiKey: 'legacy-key',
+            model: 'old-model',
+            timeoutMs: 60_000,
+          },
+        ],
+        logging: {
+          level: 'info',
+          disableFileLogging: false,
+          redactPaths: ['config.llm.apiKey'],
+        },
+      }),
+      'utf8',
+    );
+    clearConfigCache();
+
+    updateGlobalConfig({
+      logging: {
+        level: 'info',
+        disableFileLogging: false,
+        redactPaths: ['config.llm.apiKey'],
+      },
+    });
+
+    const written = JSON.parse(
+      await readFile(resolve(configHome, DEFAULT_CONFIG_FILENAME), 'utf8'),
+    ) as { logging: { redactPaths: string[] } };
+    expect(written.logging.redactPaths).toContain('llm[*].apiKey');
+    expect(written.logging.redactPaths).toContain('*.llm[*].apiKey');
+    expect(written.logging.redactPaths).toContain('llm.apiKey');
+    expect(written.logging.redactPaths).toContain('*.llm.apiKey');
+  });
+
   it('respects JHO_DATA environment variable', () => {
     const customRoot = resolve(testHome, 'custom-jho-data');
     process.env.JHO_DATA = customRoot;

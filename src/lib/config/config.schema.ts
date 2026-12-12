@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LLM_API_KEY_REDACT_PATHS } from './redact-paths.js';
+import { LLM_API_KEY_REDACT_PATHS, withLlmRedactionPaths } from './redact-paths.js';
 import { resolveDataRoot } from '../paths.js';
 import { ALL_LOG_LEVELS, type LogLevel } from '../constants.js';
 
@@ -83,7 +83,8 @@ export const GlobalConfigSchema = z.object({
           '*.secret',
           ...LLM_API_KEY_REDACT_PATHS,
           'config.github.token',
-        ]),
+        ])
+        .transform((paths) => withLlmRedactionPaths(paths)),
     })
     .default({
       level: 'info',

@@ -196,10 +196,14 @@ export function updateGlobalConfig(update: Partial<GlobalConfig>): void {
   const current = loadGlobalConfig();
   const updated = { ...current, ...update };
   // Validate the merged object (and normalize the legacy single-object
-  // `llm` shape), then write it back with `llm` as an array while
-  // preserving every other key the caller supplied.
+  // `llm` shape and `logging.redactPaths`), then write it back with
+  // `llm` as an array while preserving every other key the caller supplied.
   const parsed = GlobalConfigSchema.parse(updated);
-  const normalized = { ...updated, llm: parsed.llm };
+  const normalized = {
+    ...updated,
+    llm: parsed.llm,
+    logging: { ...updated.logging, ...parsed.logging },
+  };
 
   const globalRoot = resolveConfigHome();
   const configPath = resolveConfigPath(globalRoot);
