@@ -38,6 +38,11 @@ const REDACTION_MARKER = '***';
 export function redactSecrets<T>(config: T): T {
   const out = structuredClone(config);
   for (const { keyPath, envVar } of SECRET_PATHS) {
+    // `llm` is canonical as an array; redact each entry below instead of
+    // trying to set `llm.apiKey` on the array itself.
+    if (keyPath[0] === 'llm' && Array.isArray((out as { llm?: unknown }).llm)) {
+      continue;
+    }
     setAtPath(out, keyPath, `${REDACTION_MARKER} (set ${envVar})`);
   }
   // Handle llm array fallback chain: redact apiKey in each entry.
