@@ -140,7 +140,7 @@ describe('promptLlm', () => {
     vi.mocked(text).mockResolvedValue('');
 
     await promptLlm(false, {
-      llm: { baseUrl: 'http://existing:11434/v1', model: 'existing-model' },
+      llm: [{ baseUrl: 'http://existing:11434/v1', model: 'existing-model' }],
     } as GlobalConfig);
 
     expect(text).toHaveBeenCalledWith(
@@ -156,7 +156,7 @@ describe('promptLlm', () => {
     vi.mocked(password).mockResolvedValue('key');
 
     await promptLlm(false, {
-      llm: { baseUrl: 'http://old:11434/v1', model: 'old-model' },
+      llm: [{ baseUrl: 'http://old:11434/v1', model: 'old-model' }],
     } as GlobalConfig);
 
     expect(text).toHaveBeenCalledWith(
@@ -172,7 +172,7 @@ describe('promptLlm', () => {
     vi.mocked(password).mockResolvedValue('new-key');
 
     await promptLlm(false, {
-      llm: { baseUrl: 'http://old:11434/v1', apiKey: 'existing-key', model: 'old-model' },
+      llm: [{ baseUrl: 'http://old:11434/v1', apiKey: 'existing-key', model: 'old-model' }],
     } as GlobalConfig);
 
     expect(password).toHaveBeenCalledWith(
@@ -187,7 +187,7 @@ describe('promptLlm', () => {
     vi.mocked(password).mockResolvedValue('my-key');
 
     await promptLlm(false, {
-      llm: { baseUrl: 'http://old:11434/v1', model: 'old-model' },
+      llm: [{ baseUrl: 'http://old:11434/v1', model: 'old-model' }],
     } as GlobalConfig);
 
     expect(password).toHaveBeenCalledWith(
@@ -202,7 +202,7 @@ describe('promptLlm', () => {
     vi.mocked(password).mockResolvedValue('');
 
     const result = await promptLlm(false, {
-      llm: { baseUrl: 'http://old:11434/v1', apiKey: 'existing-key', model: 'old-model' },
+      llm: [{ baseUrl: 'http://old:11434/v1', apiKey: 'existing-key', model: 'old-model' }],
     } as GlobalConfig);
 
     expect(result.apiKey).toBe('existing-key');
@@ -258,7 +258,7 @@ describe('promptLlm', () => {
     vi.mocked(text).mockResolvedValueOnce('http://localhost:11434/v1').mockResolvedValueOnce('');
 
     const result = await promptLlm(false, {
-      llm: { baseUrl: 'http://old:11434/v1', model: 'old-model' },
+      llm: [{ baseUrl: 'http://old:11434/v1', model: 'old-model' }],
     } as GlobalConfig);
 
     expect(text).toHaveBeenCalledWith(expect.objectContaining({ initialValue: 'old-model' }));
@@ -276,7 +276,7 @@ describe('promptLlm', () => {
     vi.mocked(password).mockResolvedValue('');
 
     const result = await promptLlm(false, {
-      llm: { baseUrl: 'http://old:11434/v1', model: 'old-model' },
+      llm: [{ baseUrl: 'http://old:11434/v1', model: 'old-model' }],
     } as GlobalConfig);
 
     expect(result.apiKey).toBeUndefined();
@@ -399,7 +399,7 @@ describe('promptLlm', () => {
     await promptLlm(
       false,
       {
-        llm: { baseUrl: 'http://old:11434/v1', model: 'old-model' },
+        llm: [{ baseUrl: 'http://old:11434/v1', model: 'old-model' }],
       } as GlobalConfig,
       {
         baseUrl: 'http://localhost:11434/v1',
@@ -489,7 +489,7 @@ describe('buildLlmConfig', () => {
   });
 
   it('preserves existing config timeout', () => {
-    const existing = { llm: { timeoutMs: 600_000 } } as unknown as GlobalConfig;
+    const existing = { llm: [{ timeoutMs: 600_000 }] } as unknown as GlobalConfig;
     const result = buildLlmConfig(
       { baseUrl: 'http://localhost:11434/v1', model: 'llama3' },
       existing,

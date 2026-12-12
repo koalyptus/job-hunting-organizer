@@ -1,4 +1,3 @@
-import type { LlmConfig } from '../../../core/types.js';
 import { describe, expect, it } from 'vitest';
 import { redactSecrets, setAtPath } from '../../config/config.view.js';
 import type { GlobalConfig } from '../../../core/types.js';
@@ -10,12 +9,14 @@ import type { GlobalConfig } from '../../../core/types.js';
 const SAMPLE_GLOBAL: GlobalConfig = {
   version: 1,
   dataRoot: '/somewhere/jho',
-  llm: {
-    baseUrl: 'https://api.example.com',
-    apiKey: 'sk-secret-abc',
-    model: 'gpt-x',
-    timeoutMs: 300_000,
-  },
+  llm: [
+    {
+      baseUrl: 'https://api.example.com',
+      apiKey: 'sk-test-key',
+      model: 'gpt-x',
+      timeoutMs: 300_000,
+    },
+  ],
   github: { user: 'me', token: 'ghp-secret-xyz', repos: ['me/repo'] },
   logging: { level: 'info', file: '/tmp/jho.log', redactPaths: [] },
   fetch: { timeoutMs: 30_000 },
@@ -24,8 +25,8 @@ const SAMPLE_GLOBAL: GlobalConfig = {
 describe('redactSecrets', () => {
   it('replaces the LLM API key', () => {
     const redacted = redactSecrets(SAMPLE_GLOBAL);
-    expect((redacted.llm as unknown as LlmConfig).apiKey).toContain('***');
-    expect((redacted.llm as unknown as LlmConfig).apiKey).toContain('LLM_API_KEY');
+    expect(redacted.llm[0]!.apiKey).toContain('***');
+    expect(redacted.llm[0]!.apiKey).toContain('LLM_API_KEY');
   });
 
   it('replaces the GitHub token', () => {
@@ -36,13 +37,13 @@ describe('redactSecrets', () => {
 
   it('preserves non-secret fields', () => {
     const redacted = redactSecrets(SAMPLE_GLOBAL);
-    expect((redacted.llm as unknown as LlmConfig).model).toBe('gpt-x');
+    expect(redacted.llm[0]!.model).toBe('gpt-x');
     expect(redacted.github.user).toBe('me');
   });
 
   it('does not mutate the input', () => {
     redactSecrets(SAMPLE_GLOBAL);
-    expect((SAMPLE_GLOBAL.llm as unknown as LlmConfig).apiKey).toBe('sk-secret-abc');
+    expect(SAMPLE_GLOBAL.llm[0]!.apiKey).toBe('sk-test-key');
     expect(SAMPLE_GLOBAL.github.token).toBe('ghp-secret-xyz');
   });
 

@@ -57,13 +57,10 @@ function normalizeBaseUrl(url: string): string {
 
 export function defaultLlmConfigs(global?: GlobalConfig): LlmConfig[] {
   const config = global ?? loadGlobalConfig();
-  const raw = Array.isArray(config.llm as unknown)
-    ? (config.llm as unknown as LlmConfig[])
-    : [config.llm as unknown as LlmConfig];
-  if (raw.length === 0) {
+  if (config.llm.length === 0) {
     return [];
   }
-  return raw.map((entry, i) => {
+  return config.llm.map((entry, i) => {
     const isFirst = i === 0;
     return {
       baseUrl: (isFirst ? process.env['LLM_BASE_URL'] : undefined) ?? entry.baseUrl,
@@ -73,6 +70,23 @@ export function defaultLlmConfigs(global?: GlobalConfig): LlmConfig[] {
       tags: resolveLlmTags(entry.tags),
     };
   });
+}
+
+/**
+ * Resolve the primary (first) {@link LlmConfig} from a global config.
+ * Returns `undefined` when no LLM is configured.
+ *
+ * Configs written by older versions stored a single object; the schema
+ * normalizes that to a one-item array on load, so this always reads the
+ * canonical array form.
+ * @param global - The global config, `null` for none, or undefined to load it from disk.
+ */
+export function firstLlmConfig(global?: GlobalConfig | null): LlmConfig | undefined {
+  if (global === null) {
+    return undefined;
+  }
+  const config = global ?? loadGlobalConfig();
+  return config.llm[0];
 }
 
 async function chatCompleteSingle(

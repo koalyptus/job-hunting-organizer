@@ -1,4 +1,3 @@
-import type { LlmConfig } from '../../../core/types.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -277,13 +276,15 @@ describe('writeInitGlobalConfig preserves existing fields', () => {
     await seedGlobalConfig({
       version: 1,
       dataRoot: join(testHome, 'data'),
-      llm: {
-        baseUrl: 'http://localhost:11434/v1',
-        apiKey: 'test-key',
-        model: 'test-model',
-        timeoutMs: 60000,
-        tags: ['user=jho'],
-      },
+      llm: [
+        {
+          baseUrl: 'http://localhost:11434/v1',
+          apiKey: 'test-key',
+          model: 'test-model',
+          timeoutMs: 60000,
+          tags: ['user=jho'],
+        },
+      ],
       github: { user: 'octocat', token: 'ghp_test123', repos: ['acme/widget'] },
       logging: { level: 'info', disableFileLogging: false, redactPaths: [] },
       fetch: { timeoutMs: 30000 },
@@ -295,7 +296,8 @@ describe('writeInitGlobalConfig preserves existing fields', () => {
     const config = loadGlobalConfig();
     expect(config.github.token).toBe('ghp_test123');
     expect(config.github.repos).toEqual(['acme/widget']);
-    expect((config.llm as unknown as LlmConfig).tags).toEqual(['user=jho']);
+    expect(config.llm).toHaveLength(1);
+    expect(config.llm[0]!.tags).toEqual(['user=jho']);
     expect(config.github.user).toBe('octocat');
   });
 
@@ -303,12 +305,14 @@ describe('writeInitGlobalConfig preserves existing fields', () => {
     await seedGlobalConfig({
       version: 1,
       dataRoot: join(testHome, 'data'),
-      llm: {
-        baseUrl: 'http://localhost:11434/v1',
-        apiKey: 'test-key',
-        model: 'test-model',
-        timeoutMs: 60000,
-      },
+      llm: [
+        {
+          baseUrl: 'http://localhost:11434/v1',
+          apiKey: 'test-key',
+          model: 'test-model',
+          timeoutMs: 60000,
+        },
+      ],
       github: { user: 'existing-user', token: 'ghp_existing', repos: [] },
       logging: { level: 'info', disableFileLogging: false, redactPaths: [] },
       fetch: { timeoutMs: 30000 },
@@ -326,13 +330,15 @@ describe('writeInitGlobalConfig preserves existing fields', () => {
     await seedGlobalConfig({
       version: 1,
       dataRoot: join(testHome, 'data'),
-      llm: {
-        baseUrl: 'http://localhost:11434/v1',
-        apiKey: 'test-key',
-        model: 'test-model',
-        timeoutMs: 60000,
-        tags: ['user=jho'],
-      },
+      llm: [
+        {
+          baseUrl: 'http://localhost:11434/v1',
+          apiKey: 'test-key',
+          model: 'test-model',
+          timeoutMs: 60000,
+          tags: ['user=jho'],
+        },
+      ],
       github: { user: 'old-user', token: 'ghp_old', repos: ['old/repo'] },
       logging: { level: 'info', disableFileLogging: false, redactPaths: [] },
       fetch: { timeoutMs: 30000 },
@@ -346,6 +352,45 @@ describe('writeInitGlobalConfig preserves existing fields', () => {
     expect(config.github.token).toBe('ghp_new');
     // repos and tags are still preserved from existing config
     expect(config.github.repos).toEqual(['old/repo']);
-    expect((config.llm as unknown as LlmConfig).tags).toEqual(['user=jho']);
+    expect(config.llm).toHaveLength(1);
+    expect(config.llm[0]!.tags).toEqual(['user=jho']);
+  });
+
+  it('writes llm as an array when seeding a legacy single-object config', async () => {
+    await seedGlobalConfig({
+      version: 1,
+      dataRoot: join(testHome, 'data'),
+      llm: {
+        baseUrl: 'http://old:11434/v1',
+        apiKey: 'old-key',
+        model: 'old-model',
+        timeoutMs: 60000,
+        tags: ['user=jho'],
+      },
+      github: { user: 'old-user', token: 'ghp_old', repos: ['old/repo'] },
+      logging: { level: 'info', disableFileLogging: false, redactPaths: [] },
+      fetch: { timeoutMs: 30000 },
+    });
+    clearConfigCache();
+
+    writeInitGlobalConfig(join(testHome, 'data'), {}, { user: 'new-user', token: 'ghp_new' });
+
+    const raw = JSON.parse(await readFile(join(testHome, '.jho', 'config.json'), 'utf8')) as {
+      llm: unknown;
+    };
+    expect(Array.isArray(raw.llm)).toBe(true);
+    expect(raw.llm).toEqual([
+      {
+        baseUrl: 'http://localhost:11434/v1',
+        apiKey: 'no-key',
+        model: 'llama3.1',
+        timeoutMs: 60000,
+        tags: ['user=jho'],
+      },
+    ]);
+
+    const config = loadGlobalConfig();
+    expect(config.github.user).toBe('new-user');
+    expect(config.github.token).toBe('ghp_new');
   });
 });

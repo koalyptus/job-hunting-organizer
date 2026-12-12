@@ -11,6 +11,7 @@ import {
 } from '../../lib/config/config.js';
 import { resolveProfilePath, resolveMyVoicePath } from '../../lib/paths.js';
 import { toDateKey } from '../../core/date.js';
+import { DEFAULT_LLM_TIMEOUT_MS, firstLlmConfig } from '../../core/llm.js';
 import { createDirectories } from '../../workflow/campaign/directories.js';
 import { ingestKnowledgeBase as ingestKbDocs } from '../../workflow/campaign/kb-ingest.js';
 import { handleProfile } from '../../workflow/campaign/profile-builder.js';
@@ -126,16 +127,19 @@ export async function scaffoldVoiceGuide(campaignRoot: string): Promise<void> {
  */
 export function writeInitGlobalConfig(dataRoot: string, llm: LlmPrefs, github: GithubPrefs): void {
   const currentConfig = loadGlobalConfig();
+  const activeLlm = firstLlmConfig(currentConfig);
   updateGlobalConfig({
     version: 1,
     dataRoot,
-    llm: {
-      baseUrl: llm.baseUrl || DEFAULT_LLM_BASE_URL,
-      apiKey: llm.apiKey || DEFAULT_LLM_API_KEY,
-      model: llm.model || DEFAULT_LLM_MODEL,
-      timeoutMs: (currentConfig.llm as unknown as LlmConfig).timeoutMs,
-      tags: (currentConfig.llm as unknown as LlmConfig).tags,
-    },
+    llm: [
+      {
+        baseUrl: llm.baseUrl || DEFAULT_LLM_BASE_URL,
+        apiKey: llm.apiKey || DEFAULT_LLM_API_KEY,
+        model: llm.model || DEFAULT_LLM_MODEL,
+        timeoutMs: activeLlm?.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS,
+        ...(activeLlm?.tags ? { tags: activeLlm.tags } : {}),
+      },
+    ],
     github: {
       user: github.user ?? currentConfig.github.user ?? '',
       token: github.token ?? currentConfig.github.token ?? '',

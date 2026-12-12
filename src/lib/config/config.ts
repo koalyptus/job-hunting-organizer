@@ -195,14 +195,18 @@ export function getConfig(campaignName: string = 'default'): {
 export function updateGlobalConfig(update: Partial<GlobalConfig>): void {
   const current = loadGlobalConfig();
   const updated = { ...current, ...update };
-  GlobalConfigSchema.parse(updated);
+  // Validate the merged object (and normalize the legacy single-object
+  // `llm` shape), then write it back with `llm` as an array while
+  // preserving every other key the caller supplied.
+  const parsed = GlobalConfigSchema.parse(updated);
+  const normalized = { ...updated, llm: parsed.llm };
 
   const globalRoot = resolveConfigHome();
   const configPath = resolveConfigPath(globalRoot);
 
   mkdirSync(dirname(configPath), { recursive: true });
 
-  writeFileSync(configPath, JSON.stringify(updated, null, 2), 'utf8');
+  writeFileSync(configPath, JSON.stringify(normalized, null, 2), 'utf8');
 
   _globalConfig = null;
   log.info({ path: configPath }, 'config.global.written');
