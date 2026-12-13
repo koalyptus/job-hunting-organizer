@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { X } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '@/src/components/ui/alert';
 import { Badge } from '@/src/components/ui/badge';
 import { Button } from '@/src/components/ui/button';
 import { OfflineBanner } from '@/src/components/OfflineBanner';
@@ -309,27 +311,24 @@ export function LLMProviderPanel({
             </div>
 
             {testResult ? (
-              <div
+              <Alert
                 data-testid="test-result"
-                className="flex items-start justify-between gap-2 rounded-md border border-border bg-muted/40 px-2 py-1.5"
+                variant={testResult.ok ? 'default' : 'destructive'}
+                className="pr-11 py-2"
               >
-                <p
-                  role="status"
-                  className={
-                    testResult.ok ? 'text-xs text-muted-foreground' : 'text-xs text-destructive'
-                  }
-                >
-                  {testResult.ok ? 'Connection ok' : `Test failed: ${testResult.error}`}
-                </p>
+                <AlertTitle>{testResult.ok ? 'Connection ok' : 'Test failed'}</AlertTitle>
+                {testResult.ok ? null : <AlertDescription>{testResult.error}</AlertDescription>}
                 <Button
                   type="button"
                   variant="ghost"
-                  size="sm"
+                  size="icon"
+                  className="absolute right-2 top-2 h-7 w-7"
                   onClick={() => dismissTest(draft.key)}
+                  aria-label="Dismiss connection test result"
                 >
-                  Dismiss
+                  <X className="h-4 w-4" aria-hidden="true" />
                 </Button>
-              </div>
+              </Alert>
             ) : null}
 
             <SettingsField

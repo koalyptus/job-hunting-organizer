@@ -445,7 +445,7 @@ describe('LLMProviderPanel', () => {
     expect(actions.nextElementSibling).toBe(result);
     expect(result.textContent).toContain('Connection ok');
 
-    fireEvent.click(within(result).getByRole('button', { name: 'Dismiss' }));
+    fireEvent.click(within(result).getByRole('button', { name: 'Dismiss connection test result' }));
     expect(screen.queryByTestId('test-result')).toBeNull();
     expect(screen.queryByText('Connection ok')).toBeNull();
   });
@@ -468,7 +468,8 @@ describe('LLMProviderPanel', () => {
     fireEvent.change(timeouts()[0]!, { target: { value: '0' } });
     fireEvent.click(screen.getByRole('button', { name: 'Test' }));
 
-    expect(await screen.findByText(/Test failed:/)).toBeTruthy();
+    expect(await screen.findByText('Test failed')).toBeTruthy();
+    expect(screen.getByText('Timeout (ms) must be at least 30000.')).toBeTruthy();
     expect(onTest).not.toHaveBeenCalled();
   });
 
@@ -481,7 +482,8 @@ describe('LLMProviderPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Test' }));
 
-    expect(await screen.findByText(/Test failed: boom/)).toBeTruthy();
+    expect(await screen.findByText('Test failed')).toBeTruthy();
+    expect(screen.getByText('boom')).toBeTruthy();
   });
 
   it('falls back to a generic error when the test rejects with a non-Error', async () => {
@@ -493,9 +495,8 @@ describe('LLMProviderPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Test' }));
 
-    expect(
-      await screen.findByText(/Test failed: Could not test the LLM connection\./),
-    ).toBeTruthy();
+    expect(await screen.findByText('Test failed')).toBeTruthy();
+    expect(screen.getByText('Could not test the LLM connection.')).toBeTruthy();
   });
 
   it('retests a row and replaces its result', async () => {
