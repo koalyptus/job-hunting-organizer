@@ -4,7 +4,7 @@ import { TestLlmInput } from '../schemas.js';
 import { handleToolError } from '../error-handler.js';
 import { loadGlobalConfig } from '../../lib/config/config.js';
 import { mcpLogger } from '../logger.js';
-import { testLlmConfig } from '../../core/llm-test.js';
+import { testLlmConfig } from '../../core/tests/llm-test.js';
 import { DEFAULT_LLM_TIMEOUT_MS } from '../../core/llm.js';
 
 const DEFAULT_LLM_BASE_URL = 'http://localhost:11434/v1';

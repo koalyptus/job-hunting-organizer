@@ -1,7 +1,7 @@
 import OpenAI from 'openai';
 import { performance } from 'node:perf_hooks';
-import { createLlmFetch } from './fetch.js';
-import type { LlmConfig } from './types.js';
+import { createLlmFetch } from '../fetch.js';
+import type { LlmConfig } from '../types.js';
 
 /** Default timeout for a connection test (20 seconds). */
 export const DEFAULT_LLM_TEST_TIMEOUT_MS = 20_000;

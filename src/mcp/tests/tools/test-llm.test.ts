@@ -24,13 +24,13 @@ vi.mock('../../../lib/config/config.js', () => ({
   loadGlobalConfig: vi.fn(),
 }));
 
-vi.mock('../../../core/llm-test.js', () => ({
+vi.mock('../../../core/tests/llm-test.js', () => ({
   testLlmConfig: vi.fn(),
 }));
 
 import { loadGlobalConfig } from '../../../lib/config/config.js';
 import { DEFAULT_LLM_TIMEOUT_MS } from '../../../core/llm.js';
-import { testLlmConfig } from '../../../core/llm-test.js';
+import { testLlmConfig } from '../../../core/tests/llm-test.js';
 import { handleToolError } from '../../error-handler.js';
 
 const entry = (overrides: Partial<GlobalConfig['llm'][number]> = {}) => ({

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_LLM_TEST_TIMEOUT_MS, testLlmConfig } from '../llm-test.js';
+import { DEFAULT_LLM_TEST_TIMEOUT_MS, testLlmConfig } from './llm-test.js';
 
 const openaiMock = vi.hoisted(() => ({
   create: vi.fn(),
