@@ -100,6 +100,14 @@ export function LLMProviderPanel({
     });
   }
 
+  function dismissTest(key: string): void {
+    setTestResults((current) => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  }
+
   function move(index: number, direction: -1 | 1): void {
     setDrafts((current) => {
       const target = index + direction;
@@ -261,7 +269,7 @@ export function LLMProviderPanel({
               </Badge>
             </legend>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2" data-testid="provider-actions">
               <Button
                 type="button"
                 variant="outline"
@@ -299,6 +307,30 @@ export function LLMProviderPanel({
                 {testingKey === draft.key ? 'Testing…' : 'Test'}
               </Button>
             </div>
+
+            {testResult ? (
+              <div
+                data-testid="test-result"
+                className="flex items-start justify-between gap-2 rounded-md border border-border bg-muted/40 px-2 py-1.5"
+              >
+                <p
+                  role="status"
+                  className={
+                    testResult.ok ? 'text-xs text-muted-foreground' : 'text-xs text-destructive'
+                  }
+                >
+                  {testResult.ok ? 'Connection ok' : `Test failed: ${testResult.error}`}
+                </p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => dismissTest(draft.key)}
+                >
+                  Dismiss
+                </Button>
+              </div>
+            ) : null}
 
             <SettingsField
               id={`${draft.key}-base-url`}
@@ -379,17 +411,6 @@ export function LLMProviderPanel({
                 spellCheck={false}
               />
             </SettingsField>
-
-            {testResult ? (
-              <p
-                role="status"
-                className={
-                  testResult.ok ? 'text-xs text-muted-foreground' : 'text-xs text-destructive'
-                }
-              >
-                {testResult.ok ? 'Connection ok' : `Test failed: ${testResult.error}`}
-              </p>
-            ) : null}
           </fieldset>
         );
       })}

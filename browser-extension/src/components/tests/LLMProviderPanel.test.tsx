@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LLMProviderPanel, type LLMProviderPanelProps } from '../LLMProviderPanel';
 import type { LlmEntryConfig, LlmTestResult } from '@/src/lib/settings/llm';
@@ -432,6 +432,22 @@ describe('LLMProviderPanel', () => {
       timeoutMs: 45_000,
       apiKey: 'sk-new-key',
     });
+  });
+
+  it('shows the test result under the provider actions and can dismiss it', async () => {
+    renderPanel();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+    await waitFor(() => expect(screen.getByText('Connection ok')).toBeTruthy());
+
+    const actions = screen.getByTestId('provider-actions');
+    const result = screen.getByTestId('test-result');
+    expect(actions.nextElementSibling).toBe(result);
+    expect(result.textContent).toContain('Connection ok');
+
+    fireEvent.click(within(result).getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByTestId('test-result')).toBeNull();
+    expect(screen.queryByText('Connection ok')).toBeNull();
   });
 
   it('omits cleared scalar fields from a test request', async () => {
