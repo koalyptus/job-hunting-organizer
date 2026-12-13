@@ -118,6 +118,7 @@ describe('draftsFromEntries', () => {
         model: 'one-model',
         timeoutMs: '60000',
         tags: 'user=jho',
+        initialTags: 'user=jho',
       },
       {
         key: 'existing-1',
@@ -128,6 +129,7 @@ describe('draftsFromEntries', () => {
         model: 'two-model',
         timeoutMs: '30000',
         tags: '',
+        initialTags: '',
       },
     ]);
   });
@@ -147,6 +149,7 @@ describe('createLlmDraft', () => {
       model: 'llama3.1',
       timeoutMs: '1200000',
       tags: '',
+      initialTags: '',
     });
   });
 });

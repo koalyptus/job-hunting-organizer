@@ -47,7 +47,8 @@ export interface LLMProviderPanelProps {
  * Reordering keeps each row's `previousIndex`, so keys stay attached to the
  * same provider. Empty entries keep their stored values (the validator omits
  * them); the API key is omitted when the draft is empty and sent only when the
- * user typed a new one.
+ * user typed a new one. Tags are omitted when the draft matches the row's
+ * initial tags; clearing the Tags field sends [] and clears the stored tags.
  *
  * @param props - Component props.
  * @returns The LLM provider panel JSX.
@@ -219,7 +220,7 @@ export function LLMProviderPanel({
       if (values['apiKey'] !== undefined) entry.apiKey = values['apiKey'];
       if (values['model'] !== undefined) entry.model = values['model'];
       if (values['timeoutMs'] !== undefined) entry.timeoutMs = Number(values['timeoutMs']);
-      entry.tags = parseTags(draft.tags);
+      if (draft.tags !== draft.initialTags) entry.tags = parseTags(draft.tags);
 
       patch.push(entry);
     }

@@ -85,12 +85,29 @@ describe('testLlmConfig', () => {
     expect(result.error).toContain('Bearer ***');
   });
 
-  it('does not redact a short key', async () => {
-    openaiMock.create.mockRejectedValue(new Error('bad short-key'));
+  it('redacts a short API key from errors', async () => {
+    openaiMock.create.mockRejectedValue(new Error('bad key: short'));
 
     const result = await testLlmConfig({ ...baseConfig, apiKey: 'short' });
 
-    expect(result.error).toBe('bad short-key');
+    expect(result.error).toBe('bad key: ***');
+  });
+
+  it('supports keyless providers with the no-key sentinel', async () => {
+    openaiMock.create.mockResolvedValue({ model: 'llama3.2' });
+
+    const result = await testLlmConfig({ ...baseConfig, apiKey: '' });
+
+    expect(result.ok).toBe(true);
+    expect(openaiMock.instances[0]).toMatchObject({ apiKey: 'no-key' });
+  });
+
+  it('includes configured tags in the test request', async () => {
+    openaiMock.create.mockResolvedValue({ model: 'llama3.2' });
+
+    await testLlmConfig({ ...baseConfig, tags: ['user=jho'] });
+
+    expect(openaiMock.create).toHaveBeenCalledWith(expect.objectContaining({ tags: ['user=jho'] }));
   });
 
   it('stringifies a non-Error rejection', async () => {

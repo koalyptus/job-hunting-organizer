@@ -365,7 +365,6 @@ describe('SettingsPage', () => {
             baseUrl: 'http://localhost:11434/v1',
             model: 'gpt-4o',
             timeoutMs: 1_200_000,
-            tags: ['user=jho'],
           },
         ],
       }),

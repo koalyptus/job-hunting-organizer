@@ -78,6 +78,8 @@ export interface LlmEntryDraft {
   timeoutMs: string;
   /** Tags as a comma-separated form string. */
   tags: string;
+  /** Tags the row started with; the save omits the field when unchanged. */
+  initialTags: string;
 }
 
 /** Schema default base URL for a new provider. */
@@ -121,6 +123,9 @@ function stringArrayField(record: Record<string, unknown>, key: string): string[
  * non-empty redacted value maps to `hasApiKey: true` with no key material.
  * Missing or malformed sections degrade to empty values rather than throwing,
  * so a changed tool shape shows an empty form instead of crashing the tab.
+ * Missing tags normalize to [] for the form; the draft keeps the original
+ * string so the save path can omit the field when unchanged, preserving the
+ * server's omitted-vs-empty distinction.
  *
  * @param config - Decoded `read_config` payload.
  * @returns The provider entries, in config order.
@@ -163,6 +168,7 @@ export function draftsFromEntries(entries: readonly LlmEntryConfig[]): LlmEntryD
     model: entry.model,
     timeoutMs: String(entry.timeoutMs),
     tags: entry.tags.join(', '),
+    initialTags: entry.tags.join(', '),
   }));
 }
 
@@ -181,6 +187,7 @@ export function createLlmDraft(key: string): LlmEntryDraft {
     model: DEFAULT_LLM_MODEL,
     timeoutMs: String(DEFAULT_LLM_TIMEOUT_MS),
     tags: '',
+    initialTags: '',
   };
 }
 

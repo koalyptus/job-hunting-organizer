@@ -25,7 +25,7 @@ function sanitizeTestError(error: unknown, apiKey: string): string {
   const raw = error instanceof Error ? error.message : String(error);
   let message = raw.slice(0, 500);
 
-  if (apiKey.length >= 8) {
+  if (apiKey.length > 0) {
     message = message.split(apiKey).join('***');
   }
   message = message.replace(/\bbearer\s+[^\s]+/gi, 'Bearer ***');
@@ -53,18 +53,25 @@ export async function testLlmConfig(
   const started = performance.now();
   const client = new OpenAI({
     baseURL: normalizeBaseUrl(config.baseUrl),
-    apiKey: config.apiKey,
+    apiKey: config.apiKey || 'no-key',
     maxRetries: 0,
     timeout,
     fetch: createLlmFetch(timeout),
   });
 
   try {
+    const tags = (config.tags ?? []).filter((tag) => tag !== '');
+    const extraBody: Record<string, unknown> = {};
+    if (tags.length > 0) {
+      extraBody.tags = tags;
+    }
+
     const response = await client.chat.completions.create({
       model: config.model,
       messages: [{ role: 'user', content: 'Reply with OK.' }],
       max_tokens: 1,
       temperature: 0,
+      ...extraBody,
     });
 
     return {
