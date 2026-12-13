@@ -10,6 +10,7 @@ import {
   setCampaign,
 } from '@/src/bridge/settings';
 import { extractCampaignConfigValues } from '@/src/lib/settings/sources';
+import { toLlmEntries, type LlmTestResult } from '@/src/lib/settings/llm';
 
 /**
  * Background service worker: owns the MCP bridge session and answers the popup
@@ -212,6 +213,67 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
         return { type: 'bridge/setting', ok: true };
       } catch (err) {
         return { type: 'bridge/error', ok: false, error: errorMessage(err) };
+      }
+    }
+
+    case 'bridge/globalLlmConfig': {
+      try {
+        const text = await callToolText(await getClient(), 'read_config', {});
+        const config = parsePayload(text);
+
+        if (
+          typeof config !== 'object' ||
+          config === null ||
+          !Array.isArray((config as { llm?: unknown }).llm)
+        ) {
+          return {
+            type: 'bridge/globalLlmConfig',
+            ok: false,
+            error: 'Failed to read LLM settings.',
+          };
+        }
+
+        return { type: 'bridge/globalLlmConfig', ok: true, llm: toLlmEntries(config) };
+      } catch (err) {
+        return { type: 'bridge/globalLlmConfig', ok: false, error: errorMessage(err) };
+      }
+    }
+
+    case 'bridge/setGlobalLlm': {
+      try {
+        await callToolText(await getClient(), 'update_config', {
+          patch: { llm: request.llm },
+        });
+
+        return { type: 'bridge/setting', ok: true };
+      } catch (err) {
+        return { type: 'bridge/error', ok: false, error: errorMessage(err) };
+      }
+    }
+
+    case 'bridge/testLlm': {
+      try {
+        const args: Record<string, unknown> = {};
+        if (request.index !== undefined) args.index = request.index;
+        if (request.baseUrl !== undefined) args.baseUrl = request.baseUrl;
+        if (request.model !== undefined) args.model = request.model;
+        if (request.timeoutMs !== undefined) args.timeoutMs = request.timeoutMs;
+        if (request.apiKey !== undefined) args.apiKey = request.apiKey;
+
+        const text = await callToolText(await getClient(), 'test_llm', args);
+        const result = parsePayload(text);
+
+        if (
+          typeof result !== 'object' ||
+          result === null ||
+          typeof (result as { ok?: unknown }).ok !== 'boolean'
+        ) {
+          return { type: 'bridge/testLlm', ok: false, error: 'Failed to test the LLM connection.' };
+        }
+
+        return { type: 'bridge/testLlm', ok: true, result: result as LlmTestResult };
+      } catch (err) {
+        return { type: 'bridge/testLlm', ok: false, error: errorMessage(err) };
       }
     }
   }

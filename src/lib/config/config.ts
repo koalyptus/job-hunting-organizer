@@ -6,7 +6,7 @@ import {
   resolveConfigPath,
   getDefaultCampaignName,
 } from '../paths.js';
-import type { GlobalConfig, CampaignConfig } from '../../core/types.js';
+import type { GlobalConfig, CampaignConfig, LlmConfig } from '../../core/types.js';
 import { moduleLogger } from '../logger/logger.js';
 import {
   GlobalConfigSchema,
@@ -182,11 +182,77 @@ export function getConfig(campaignName: string = 'default'): {
 }
 
 /**
+ * Merge one legacy single-object `llm` patch into the current first entry.
+ *
+ * @param current - The current first entry, if any.
+ * @param patch - The patch object.
+ * @returns The merged entry, or the patch when there is no current entry.
+ */
+function mergeLlmEntry(current: LlmConfig | undefined, patch: Record<string, unknown>): unknown {
+  return current === undefined ? patch : { ...current, ...patch };
+}
+
+/**
+ * Merge a partial `llm` list patch into the current list.
+ *
+ * A patch entry may carry `previousIndex`, the index of the current entry it
+ * edits. The merge keeps the fields that entry omits (notably `apiKey`, which
+ * the Settings UI never sends) and emits the entries in patch order, which is
+ * the new list order. Entries without `previousIndex` are new. An empty array
+ * clears the list. A single object is the legacy shape and patches the first
+ * entry.
+ *
+ * @param current - The current LLM entries, in order.
+ * @param patch - The patch: an array of entries, one legacy object, or invalid.
+ * @returns The merged entries, still carrying any `previousIndex` for the
+ * schema to strip.
+ * @throws {Error} When `previousIndex` is present but not an integer, when it
+ * does not reference a current entry exactly once, or the patch is neither an
+ * array nor an object.
+ */
+function mergeLlmListPatch(current: readonly LlmConfig[], patch: unknown): unknown[] {
+  if (!Array.isArray(patch)) {
+    if (patch === null || typeof patch !== 'object') {
+      throw new Error('Invalid LLM list patch: expected an array or an object.');
+    }
+
+    return [mergeLlmEntry(current[0], patch as Record<string, unknown>)];
+  }
+
+  const used = new Set<number>();
+
+  return patch.map((entry) => {
+    const record = isPlainObject(entry) ? entry : null;
+    const rawIndex = record?.['previousIndex'];
+
+    if (rawIndex === undefined) {
+      return entry;
+    }
+
+    if (typeof rawIndex !== 'number' || !Number.isInteger(rawIndex)) {
+      throw new Error('Invalid LLM list patch: previousIndex must be an integer.');
+    }
+
+    if (used.has(rawIndex) || current[rawIndex] === undefined) {
+      throw new Error(
+        'Invalid LLM list patch: previousIndex must reference a current entry exactly once.',
+      );
+    }
+
+    used.add(rawIndex);
+    return { ...current[rawIndex], ...record };
+  });
+}
+
+/**
  * Shallow-merge `update` into the current global config, validate the
  * result, ensure the parent directory exists, then write the new
  * config atomically via {@link writeFileSync} (overwrite-in-place;
  * the global config is small and lives outside the per-app lock
  * domain). The global cache is invalidated on success.
+ *
+ * An `llm` array patch is merged entry-by-entry (see
+ * {@link mergeLlmListPatch}) so a partial entry can keep the stored secret.
  *
  * Throws if the merged object fails `GlobalConfigSchema.parse` —
  * callers should let it bubble so `jho config` shows a clear error.
@@ -194,7 +260,13 @@ export function getConfig(campaignName: string = 'default'): {
  */
 export function updateGlobalConfig(update: Partial<GlobalConfig>): void {
   const current = loadGlobalConfig();
-  const updated = { ...current, ...update };
+  const patch: Record<string, unknown> = { ...update };
+
+  if (patch['llm'] !== undefined) {
+    patch['llm'] = mergeLlmListPatch(current.llm, patch['llm']);
+  }
+
+  const updated = { ...current, ...patch };
   // Validate the merged object (and normalize the legacy single-object
   // `llm` shape and `logging.redactPaths`), then write it back with
   // `llm` as an array while preserving every other key the caller supplied.

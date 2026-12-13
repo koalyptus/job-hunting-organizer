@@ -40,7 +40,7 @@ const INPUT_CLASS = 'border-input h-9 min-w-0 flex-1 rounded-md border bg-transp
 function hintFor(draft: string, hasSavedSecret: boolean): string {
   if (draft === '') {
     return hasSavedSecret
-      ? 'Leave empty to keep the saved value.'
+      ? 'Leave empty to keep the saved key.'
       : 'Not set. Enter a value to save it.';
   }
 

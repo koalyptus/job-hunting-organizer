@@ -49,7 +49,7 @@ describe('SecretField', () => {
     renderField({ hasSavedSecret: true });
 
     expect(screen.getByText('Kept')).toBeTruthy();
-    expect(screen.getByText('Leave empty to keep the saved value.')).toBeTruthy();
+    expect(screen.getByText('Leave empty to keep the saved key.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /reveal/i })).toBeNull();
   });
 

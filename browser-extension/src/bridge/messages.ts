@@ -1,4 +1,10 @@
 import type { CampaignConfigValues, CampaignSourcesPatch } from '@/src/lib/settings/sources';
+import type {
+  LlmEntryConfig,
+  LlmListPatchEntry,
+  LlmTestRequest,
+  LlmTestResult,
+} from '@/src/lib/settings/llm';
 
 /** Message sent from the popup or content script to the background worker. */
 export type BridgeRequest =
@@ -9,7 +15,10 @@ export type BridgeRequest =
   | { type: 'bridge/setBridgeUrl'; url: string }
   | { type: 'bridge/setCampaign'; campaign: string }
   | { type: 'bridge/campaignConfig' }
-  | { type: 'bridge/setCampaignConfig'; patch: CampaignSourcesPatch };
+  | { type: 'bridge/setCampaignConfig'; patch: CampaignSourcesPatch }
+  | { type: 'bridge/globalLlmConfig' }
+  | { type: 'bridge/setGlobalLlm'; llm: LlmListPatchEntry[] }
+  | ({ type: 'bridge/testLlm' } & LlmTestRequest);
 
 /** Message returned by the background worker. */
 export type BridgeResponse =
@@ -22,6 +31,10 @@ export type BridgeResponse =
   | { type: 'bridge/track'; ok: false; error: string }
   | ({ type: 'bridge/campaignConfig'; ok: true } & CampaignConfigValues)
   | { type: 'bridge/campaignConfig'; ok: false; error: string }
+  | { type: 'bridge/globalLlmConfig'; ok: true; llm: LlmEntryConfig[] }
+  | { type: 'bridge/globalLlmConfig'; ok: false; error: string }
+  | { type: 'bridge/testLlm'; ok: true; result: LlmTestResult }
+  | { type: 'bridge/testLlm'; ok: false; error: string }
   | { type: 'bridge/setting'; ok: true }
   | { type: 'bridge/error'; ok: false; error: string };
 
@@ -60,6 +73,15 @@ export function isBridgeRequest(message: unknown): message is BridgeRequest {
 
     case 'bridge/setCampaignConfig':
       return isCampaignSourcesPatch(candidate.patch);
+
+    case 'bridge/globalLlmConfig':
+      return true;
+
+    case 'bridge/testLlm':
+      return true;
+
+    case 'bridge/setGlobalLlm':
+      return Array.isArray(candidate.llm);
 
     default:
       return false;

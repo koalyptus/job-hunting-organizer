@@ -303,6 +303,7 @@ describe('validateSettingsValues: LLM entries', () => {
         apiKey: '',
         model: '',
         timeoutMs: '120000',
+        tags: 'existing-tag',
       },
       LLM_ENTRY_FIELDS,
     );
@@ -311,6 +312,7 @@ describe('validateSettingsValues: LLM entries', () => {
     expect(result.ok ? result.values : {}).toEqual({
       baseUrl: 'http://localhost:11434/v1',
       timeoutMs: '120000',
+      tags: 'existing-tag',
     });
   });
 
@@ -340,7 +342,13 @@ describe('validateSettingsValues: LLM entries', () => {
 
   it('treats an empty base URL as keep-existing, not as an error', () => {
     const result = validateSettingsValues(
-      { baseUrl: '', apiKey: 'key', model: 'llama3.1', timeoutMs: '120000' },
+      {
+        baseUrl: '',
+        apiKey: 'key',
+        model: 'llama3.1',
+        timeoutMs: '120000',
+        tags: 'existing-tag',
+      },
       LLM_ENTRY_FIELDS,
     );
 
@@ -349,6 +357,39 @@ describe('validateSettingsValues: LLM entries', () => {
       apiKey: 'key',
       model: 'llama3.1',
       timeoutMs: '120000',
+      tags: 'existing-tag',
+    });
+  });
+
+  it('includes non-empty tags and clears empty tags', () => {
+    const withTags = validateSettingsValues(
+      {
+        baseUrl: 'http://localhost:11434/v1',
+        model: 'llama3.1',
+        timeoutMs: '120000',
+        tags: 'user=jho, project=jho',
+      },
+      LLM_ENTRY_FIELDS,
+    );
+    expect(withTags.ok).toBe(true);
+    expect(withTags.ok ? withTags.values : {}).toEqual({
+      baseUrl: 'http://localhost:11434/v1',
+      model: 'llama3.1',
+      timeoutMs: '120000',
+      tags: 'user=jho, project=jho',
+    });
+
+    const withoutTags = validateSettingsValues(
+      { baseUrl: 'http://localhost:11434/v1', model: 'llama3.1', timeoutMs: '120000', tags: '  ' },
+      LLM_ENTRY_FIELDS,
+    );
+    expect(withoutTags.ok).toBe(true);
+    expect(withoutTags.ok ? withoutTags.values : {}).toEqual({
+      baseUrl: 'http://localhost:11434/v1',
+      model: 'llama3.1',
+      timeoutMs: '120000',
+      // The panel turns this empty string into [] so the server clears tags.
+      tags: '',
     });
   });
 });

@@ -131,6 +131,26 @@ export const UpdateProfileInput = z.object({
   content: z.string().describe('New profile markdown content'),
 });
 
+/** Zod schema for `test_llm` tool input. */
+export const TestLlmInput = z.object({
+  index: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe('LLM entry index (0-based); omits the stored entry when testing overrides'),
+  baseUrl: z.string().url().optional().describe('Override the endpoint base URL'),
+  model: z.string().min(1).optional().describe('Override the model'),
+  timeoutMs: z
+    .number()
+    .int()
+    .min(30_000)
+    .max(3_600_000)
+    .optional()
+    .describe('Override the request timeout in milliseconds'),
+  apiKey: z.string().optional().describe('Override the API key; omit to use the stored key'),
+});
+
 /** Zod schema for `update_config` tool input. */
 export const UpdateConfigInput = z.object({
   patch: z.record(z.string(), z.unknown()).describe('Partial config patch to merge'),

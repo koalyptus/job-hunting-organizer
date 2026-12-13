@@ -245,6 +245,7 @@ export const LLM_ENTRY_FIELDS: readonly FieldSpec[] = [
     integer: true,
     empty: 'omit',
   },
+  { key: 'tags', label: 'Tags', kind: 'text', empty: 'clear' },
 ];
 
 /** Fields for the global config outside the LLM list. */

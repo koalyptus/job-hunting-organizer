@@ -15,6 +15,19 @@ const bridgeSettings: BridgeSettingsState = {
   campaignConfig: { cvPath: '/cv/resume.pdf', linkedinUrl: 'https://www.linkedin.com/in/octocat' },
   campaignConfigLoading: false,
   campaignConfigError: undefined,
+  llmEntries: [
+    {
+      baseUrl: 'http://localhost:11434/v1',
+      model: 'llama3.1',
+      timeoutMs: 1_200_000,
+      tags: ['user=jho'],
+      hasApiKey: true,
+    },
+  ],
+  llmConfigLoading: false,
+  llmConfigError: undefined,
+  saveGlobalLlm: async () => {},
+  testLlm: async () => ({ ok: true }),
   loading: false,
   saveUrl: async () => {},
   switchCampaign: async () => {},
@@ -31,6 +44,11 @@ function openSources(): void {
   // Radix Tabs activates a trigger on mouse-down (and focus), not on click.
   fireEvent.mouseDown(screen.getByRole('tab', { name: 'Sources' }));
   fireEvent.click(screen.getByRole('tab', { name: 'Sources' }));
+}
+
+function openLlm(): void {
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'LLM' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'LLM' }));
 }
 
 function campaignSelect(): HTMLSelectElement {
@@ -273,5 +291,83 @@ describe('SettingsPage', () => {
 
     expect(await screen.findByText('LinkedIn URL must be a valid URL.')).toBeTruthy();
     expect(saveCampaignConfig).not.toHaveBeenCalled();
+  });
+
+  it('renders the LLM providers in the LLM tab', () => {
+    renderPage();
+
+    openLlm();
+
+    expect((screen.getByLabelText(/Base URL/i) as HTMLInputElement).value).toBe(
+      'http://localhost:11434/v1',
+    );
+    expect((screen.getByLabelText(/Model/i) as HTMLInputElement).value).toBe('llama3.1');
+    expect(screen.getByText('Active')).toBeTruthy();
+    expect(screen.queryByText('Fallback')).toBeNull();
+  });
+
+  it('marks the first LLM entry active and later entries fallbacks', () => {
+    renderPage({
+      llmEntries: [
+        {
+          baseUrl: 'http://one:11434/v1',
+          model: 'one-model',
+          timeoutMs: 60_000,
+          tags: [],
+          hasApiKey: false,
+        },
+        {
+          baseUrl: 'http://two:11434/v1',
+          model: 'two-model',
+          timeoutMs: 60_000,
+          tags: [],
+          hasApiKey: true,
+        },
+      ],
+    });
+
+    openLlm();
+
+    expect(screen.getAllByText('Active')).toHaveLength(1);
+    expect(screen.getAllByText('Fallback')).toHaveLength(1);
+  });
+
+  it('shows the empty LLM state when no providers are configured', () => {
+    renderPage({ llmEntries: [] });
+
+    openLlm();
+
+    expect(screen.getByText('No LLM providers configured.')).toBeTruthy();
+  });
+
+  it('disables Save and shows the read error when the LLM list failed', () => {
+    renderPage({ llmConfigError: 'Could not read LLM settings.' });
+
+    openLlm();
+
+    expect(screen.getByText('Could not read LLM settings.')).toBeTruthy();
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it('saves LLM edits through the hook', async () => {
+    const saveGlobalLlm = vi.fn(async () => {});
+    renderPage({ saveGlobalLlm });
+
+    openLlm();
+    fireEvent.change(screen.getByLabelText(/Model/i), { target: { value: 'gpt-4o' } });
+    fireEvent.click(saveButton());
+
+    await waitFor(() =>
+      expect(saveGlobalLlm).toHaveBeenCalledWith({
+        llm: [
+          {
+            previousIndex: 0,
+            baseUrl: 'http://localhost:11434/v1',
+            model: 'gpt-4o',
+            timeoutMs: 1_200_000,
+          },
+        ],
+      }),
+    );
   });
 });
