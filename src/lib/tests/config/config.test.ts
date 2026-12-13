@@ -350,12 +350,14 @@ describe('config', () => {
         apiKey: 'first-key',
         model: 'first-model',
         timeoutMs: 60_000,
+        tags: ['first-tag'],
       },
       {
         baseUrl: 'http://two:11434/v1',
         apiKey: 'second-key',
         model: 'second-model',
         timeoutMs: 60_000,
+        tags: ['second-tag'],
       },
     ]);
 
@@ -365,12 +367,19 @@ describe('config', () => {
 
     const config = loadGlobalConfig();
     expect(config.llm).toEqual([
-      { baseUrl: 'http://one:11434/v1', apiKey: 'first-key', model: 'renamed', timeoutMs: 60_000 },
+      {
+        baseUrl: 'http://one:11434/v1',
+        apiKey: 'first-key',
+        model: 'renamed',
+        timeoutMs: 60_000,
+        tags: ['first-tag'],
+      },
       {
         baseUrl: 'http://two:11434/v1',
         apiKey: 'second-key',
         model: 'second-model',
         timeoutMs: 60_000,
+        tags: ['second-tag'],
       },
     ]);
     expect(config.llm[0]).not.toHaveProperty('previousIndex');
@@ -510,6 +519,45 @@ describe('config', () => {
     expect(() =>
       updateGlobalConfig({ llm: [{ previousIndex: 5 }] as unknown as LlmConfig[] }),
     ).toThrow('exactly once');
+  });
+
+  it('clears llm tags when the patch sends an empty array', async () => {
+    await seedLlm([
+      {
+        baseUrl: 'http://one:11434/v1',
+        apiKey: 'first-key',
+        model: 'first-model',
+        timeoutMs: 60_000,
+        tags: ['first-tag'],
+      },
+    ]);
+
+    updateGlobalConfig({
+      llm: [{ previousIndex: 0, tags: [] }] as unknown as LlmConfig[],
+    });
+
+    expect(loadGlobalConfig().llm[0]?.tags).toEqual([]);
+  });
+
+  it('rejects a non-integer previousIndex instead of treating it as a new entry', async () => {
+    await seedLlm([
+      {
+        baseUrl: 'http://one:11434/v1',
+        apiKey: 'first-key',
+        model: 'first-model',
+        timeoutMs: 60_000,
+      },
+    ]);
+
+    for (const value of ['0', 1.5, null]) {
+      expect(() =>
+        updateGlobalConfig({
+          llm: [{ previousIndex: value }] as unknown as LlmConfig[],
+        }),
+      ).toThrow('must be an integer');
+    }
+
+    expect(loadGlobalConfig().llm).toHaveLength(1);
   });
 
   it('rejects an llm patch that is neither an array nor an object', async () => {

@@ -140,7 +140,7 @@ export function LLMProviderPanel({
       if (values['apiKey'] !== undefined) entry.apiKey = values['apiKey'];
       if (values['model'] !== undefined) entry.model = values['model'];
       if (values['timeoutMs'] !== undefined) entry.timeoutMs = Number(values['timeoutMs']);
-      if (values['tags'] !== undefined) entry.tags = parseTags(values['tags']);
+      entry.tags = parseTags(draft.tags);
 
       patch.push(entry);
     }

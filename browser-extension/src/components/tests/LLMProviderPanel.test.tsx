@@ -122,6 +122,7 @@ describe('LLMProviderPanel', () => {
             baseUrl: 'http://two:11434/v1',
             model: 'two-model',
             timeoutMs: 60_000,
+            tags: [],
           },
           {
             baseUrl: 'http://localhost:11434/v1',
@@ -134,7 +135,7 @@ describe('LLMProviderPanel', () => {
     );
   });
 
-  it('omits every cleared field so the stored values are kept', async () => {
+  it('omits cleared scalar fields but sends an empty tags array', async () => {
     const { onSave } = renderPanel();
 
     fireEvent.change(baseUrls()[0]!, { target: { value: '' } });
@@ -144,7 +145,9 @@ describe('LLMProviderPanel', () => {
     fireEvent.change(apiKeys()[0]!, { target: { value: '' } });
     fireEvent.click(saveButton());
 
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ llm: [{ previousIndex: 0 }] }));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith({ llm: [{ previousIndex: 0, tags: [] }] }),
+    );
   });
 
   it('shows field errors, saves nothing, then saves after the fixes', async () => {
@@ -312,6 +315,7 @@ describe('LLMProviderPanel', () => {
             baseUrl: 'http://two:11434/v1',
             model: 'two-model',
             timeoutMs: 60_000,
+            tags: [],
           },
         ],
       }),
@@ -338,6 +342,7 @@ describe('LLMProviderPanel', () => {
             baseUrl: 'http://two:11434/v1',
             model: 'two-model',
             timeoutMs: 60_000,
+            tags: [],
           },
           {
             previousIndex: 0,

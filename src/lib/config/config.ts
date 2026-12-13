@@ -206,8 +206,9 @@ function mergeLlmEntry(current: LlmConfig | undefined, patch: Record<string, unk
  * @param patch - The patch: an array of entries, one legacy object, or invalid.
  * @returns The merged entries, still carrying any `previousIndex` for the
  * schema to strip.
- * @throws {Error} When a numeric `previousIndex` does not reference a current
- * entry exactly once, or the patch is neither an array nor an object.
+ * @throws {Error} When `previousIndex` is present but not an integer, when it
+ * does not reference a current entry exactly once, or the patch is neither an
+ * array nor an object.
  */
 function mergeLlmListPatch(current: readonly LlmConfig[], patch: unknown): unknown[] {
   if (!Array.isArray(patch)) {
@@ -223,21 +224,23 @@ function mergeLlmListPatch(current: readonly LlmConfig[], patch: unknown): unkno
   return patch.map((entry) => {
     const record = isPlainObject(entry) ? entry : null;
     const rawIndex = record?.['previousIndex'];
-    const index = typeof rawIndex === 'number' ? rawIndex : undefined;
-    const existing = index === undefined ? undefined : current[index];
 
-    if (index !== undefined && existing !== undefined && !used.has(index)) {
-      used.add(index);
-      return { ...existing, ...record };
+    if (rawIndex === undefined) {
+      return entry;
     }
 
-    if (index !== undefined) {
+    if (typeof rawIndex !== 'number' || !Number.isInteger(rawIndex)) {
+      throw new Error('Invalid LLM list patch: previousIndex must be an integer.');
+    }
+
+    if (used.has(rawIndex) || current[rawIndex] === undefined) {
       throw new Error(
         'Invalid LLM list patch: previousIndex must reference a current entry exactly once.',
       );
     }
 
-    return entry;
+    used.add(rawIndex);
+    return { ...current[rawIndex], ...record };
   });
 }
 
