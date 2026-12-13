@@ -39,6 +39,7 @@ export function SettingsPage() {
     llmConfigLoading,
     llmConfigError,
     saveGlobalLlm,
+    testLlm,
   } = useBridgeSettings();
   const [actionError, setActionError] = useState<string | undefined>();
 
@@ -107,6 +108,7 @@ export function SettingsPage() {
           disabled={offline}
           onRefresh={refresh}
           onSave={saveGlobalLlm}
+          onTest={testLlm}
         />
       </TabsContent>
     </Tabs>

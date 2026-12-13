@@ -12,6 +12,8 @@ import {
   type LlmEntryDraft,
   type LlmListPatch,
   type LlmListPatchEntry,
+  type LlmTestRequest,
+  type LlmTestResult,
 } from '@/src/lib/settings/llm';
 import { LLM_ENTRY_FIELDS, validateSettingsValues } from '@/src/lib/settings/validation';
 
@@ -29,6 +31,8 @@ export interface LLMProviderPanelProps {
   onRefresh: () => Promise<void>;
   /** Save the full list patch through `update_config`. */
   onSave: (patch: LlmListPatch) => Promise<void>;
+  /** Test one provider connection without exposing the stored key. */
+  onTest: (request: LlmTestRequest) => Promise<LlmTestResult>;
 }
 
 /**
@@ -53,12 +57,15 @@ export function LLMProviderPanel({
   disabled = false,
   onRefresh,
   onSave,
+  onTest,
 }: LLMProviderPanelProps) {
   const [drafts, setDrafts] = useState<LlmEntryDraft[]>(() => draftsFromEntries(entries));
   const [dirty, setDirty] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, Record<string, string>>>({});
   const [saveError, setSaveError] = useState<string | undefined>();
+  const [testingKey, setTestingKey] = useState<string | null>(null);
+  const [testResults, setTestResults] = useState<Record<string, LlmTestResult>>({});
   const newKey = useRef(0);
   const readonly = loading || error !== undefined;
 
@@ -66,7 +73,10 @@ export function LLMProviderPanel({
   // dirty and the refreshed entries replace the drafts; a read error keeps the
   // last known drafts but blocks edits and saves.
   useEffect(() => {
-    if (!dirty) setDrafts(draftsFromEntries(entries));
+    if (!dirty) {
+      setDrafts(draftsFromEntries(entries));
+      setTestResults({});
+    }
   }, [entries, dirty]);
 
   function updateDraft(key: string, changes: Partial<LlmEntryDraft>): void {
@@ -75,6 +85,13 @@ export function LLMProviderPanel({
     );
     setDirty(true);
     setFieldErrors((current) => {
+      if (!(key in current)) return current;
+
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+    setTestResults((current) => {
       if (!(key in current)) return current;
 
       const next = { ...current };
@@ -105,6 +122,58 @@ export function LLMProviderPanel({
   function remove(position: number): void {
     setDrafts((current) => current.filter((_, index) => index !== position));
     setDirty(true);
+  }
+
+  async function handleTest(draft: LlmEntryDraft): Promise<void> {
+    setTestingKey(draft.key);
+    setTestResults((current) => {
+      if (!(draft.key in current)) return current;
+
+      const next = { ...current };
+      delete next[draft.key];
+      return next;
+    });
+
+    try {
+      const validation = validateSettingsValues(
+        {
+          baseUrl: draft.baseUrl,
+          apiKey: draft.apiKey,
+          model: draft.model,
+          timeoutMs: draft.timeoutMs,
+          tags: draft.tags,
+        },
+        LLM_ENTRY_FIELDS,
+      );
+
+      if (!validation.ok) {
+        const first = Object.values(validation.errors)[0]!;
+        setTestResults((current) => ({
+          ...current,
+          [draft.key]: { ok: false, error: first },
+        }));
+        return;
+      }
+
+      const request: LlmTestRequest = { index: draft.previousIndex };
+      if (draft.baseUrl !== '') request.baseUrl = draft.baseUrl;
+      if (draft.model !== '') request.model = draft.model;
+      if (draft.timeoutMs !== '') request.timeoutMs = Number(draft.timeoutMs);
+      if (draft.apiKey !== '') request.apiKey = draft.apiKey;
+
+      const result = await onTest(request);
+      setTestResults((current) => ({ ...current, [draft.key]: result }));
+    } catch (err) {
+      setTestResults((current) => ({
+        ...current,
+        [draft.key]: {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Could not test the LLM connection.',
+        },
+      }));
+    } finally {
+      setTestingKey(null);
+    }
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -178,6 +247,7 @@ export function LLMProviderPanel({
 
       {drafts.map((draft, index) => {
         const errors = fieldErrors[draft.key] ?? {};
+        const testResult = testResults[draft.key];
 
         return (
           <fieldset
@@ -218,6 +288,15 @@ export function LLMProviderPanel({
                 disabled={readonly || submitting}
               >
                 Remove
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void handleTest(draft)}
+                disabled={readonly || submitting || testingKey !== null}
+              >
+                {testingKey === draft.key ? 'Testing…' : 'Test'}
               </Button>
             </div>
 
@@ -300,6 +379,17 @@ export function LLMProviderPanel({
                 spellCheck={false}
               />
             </SettingsField>
+
+            {testResult ? (
+              <p
+                role="status"
+                className={
+                  testResult.ok ? 'text-xs text-muted-foreground' : 'text-xs text-destructive'
+                }
+              >
+                {testResult.ok ? 'Connection ok' : `Test failed: ${testResult.error}`}
+              </p>
+            ) : null}
           </fieldset>
         );
       })}

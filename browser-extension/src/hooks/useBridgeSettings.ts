@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { BridgeRequest, BridgeResponse } from '@/src/bridge/messages';
 import type { CampaignConfigValues, CampaignSourcesPatch } from '@/src/lib/settings/sources';
-import type { LlmEntryConfig, LlmListPatch } from '@/src/lib/settings/llm';
+import type {
+  LlmEntryConfig,
+  LlmListPatch,
+  LlmTestRequest,
+  LlmTestResult,
+} from '@/src/lib/settings/llm';
 import { BRIDGE_URL_ERROR, DEFAULT_CAMPAIGN, isValidBridgeUrl } from '@/src/bridge/settings';
 
 /** Campaign list read result: the names, plus why the read failed when it did. */
@@ -91,6 +96,13 @@ export interface BridgeSettingsState {
    * @throws {Error} When the bridge rejects the patch or the save fails.
    */
   saveGlobalLlm: (patch: LlmListPatch) => Promise<void>;
+  /**
+   * Test one provider connection without exposing the stored key.
+   *
+   * @param request - Entry index and/or overrides; omit `apiKey` to use the stored key.
+   * @returns The test result, or a sanitized error.
+   */
+  testLlm: (request: LlmTestRequest) => Promise<LlmTestResult>;
   /** Re-read the address, reachability and campaign list. */
   refresh: () => Promise<void>;
 }
@@ -299,6 +311,23 @@ export function useBridgeSettings(): BridgeSettingsState {
     [read],
   );
 
+  const testLlm = useCallback(async (request: LlmTestRequest) => {
+    try {
+      const response = await send({ type: 'bridge/testLlm', ...request });
+
+      if (response?.type === 'bridge/error') {
+        return { ok: false, error: response.error };
+      }
+      if (response?.type !== 'bridge/testLlm') {
+        return { ok: false, error: 'Could not test the LLM connection.' };
+      }
+
+      return response.ok ? response.result : { ok: false, error: response.error };
+    } catch {
+      return { ok: false, error: 'Could not test the LLM connection.' };
+    }
+  }, []);
+
   return {
     url,
     reachable,
@@ -316,6 +345,7 @@ export function useBridgeSettings(): BridgeSettingsState {
     switchCampaign,
     saveCampaignConfig,
     saveGlobalLlm,
+    testLlm,
     refresh: read,
   };
 }

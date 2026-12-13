@@ -47,6 +47,21 @@ export interface LlmListPatch {
   llm: LlmListPatchEntry[];
 }
 
+/** Arguments for a connection test. Omit `apiKey` to use the stored key. */
+export interface LlmTestRequest {
+  /** Existing entry index; omit to test a new entry with the supplied overrides. */
+  index?: number;
+  baseUrl?: string;
+  model?: string;
+  timeoutMs?: number;
+  /** A newly typed key; omit to use the stored key. */
+  apiKey?: string;
+}
+
+/** Result of a connection test. Never includes the API key. */
+export type LlmTestResult =
+  { ok: true; model?: string; durationMs?: number } | { ok: false; error: string };
+
 /** A form draft for one provider. */
 export interface LlmEntryDraft {
   /** Typed row key, used for React keys and field errors. */

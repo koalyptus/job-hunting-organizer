@@ -598,6 +598,157 @@ describe('LLM config', () => {
       );
     });
   });
+
+  it('tests a provider and returns the result', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: true,
+        cvPath: '',
+        linkedinUrl: '',
+      },
+      'bridge/globalLlmConfig': { type: 'bridge/globalLlmConfig', ok: true, llm: [] },
+      'bridge/testLlm': {
+        type: 'bridge/testLlm',
+        ok: true,
+        result: { ok: true, model: 'gpt', durationMs: 12 },
+      },
+    };
+    const { result } = await mount();
+
+    let value: Awaited<ReturnType<typeof result.current.testLlm>> | undefined;
+    await act(async () => {
+      value = await result.current.testLlm({ index: 0, apiKey: 'sk-new' });
+    });
+
+    expect(send).toHaveBeenCalledWith({
+      type: 'bridge/testLlm',
+      index: 0,
+      apiKey: 'sk-new',
+    });
+    expect(value).toEqual({ ok: true, model: 'gpt', durationMs: 12 });
+  });
+
+  it('passes through a failed test result', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: true,
+        cvPath: '',
+        linkedinUrl: '',
+      },
+      'bridge/globalLlmConfig': { type: 'bridge/globalLlmConfig', ok: true, llm: [] },
+      'bridge/testLlm': {
+        type: 'bridge/testLlm',
+        ok: true,
+        result: { ok: false, error: 'bad key' },
+      },
+    };
+    const { result } = await mount();
+
+    let value: Awaited<ReturnType<typeof result.current.testLlm>> | undefined;
+    await act(async () => {
+      value = await result.current.testLlm({ index: 0 });
+    });
+
+    expect(value).toEqual({ ok: false, error: 'bad key' });
+  });
+
+  it('surfaces the bridge error when it refuses the test', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: true,
+        cvPath: '',
+        linkedinUrl: '',
+      },
+      'bridge/globalLlmConfig': { type: 'bridge/globalLlmConfig', ok: true, llm: [] },
+      'bridge/testLlm': { type: 'bridge/error', ok: false, error: 'config locked' },
+    };
+    const { result } = await mount();
+
+    let value: Awaited<ReturnType<typeof result.current.testLlm>> | undefined;
+    await act(async () => {
+      value = await result.current.testLlm({ index: 0 });
+    });
+
+    expect(value).toEqual({ ok: false, error: 'config locked' });
+  });
+
+  it('returns the bridge error when a test reply reports failure', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: true,
+        cvPath: '',
+        linkedinUrl: '',
+      },
+      'bridge/globalLlmConfig': { type: 'bridge/globalLlmConfig', ok: true, llm: [] },
+      'bridge/testLlm': { type: 'bridge/testLlm', ok: false, error: 'nope' },
+    };
+    const { result } = await mount();
+
+    let value: Awaited<ReturnType<typeof result.current.testLlm>> | undefined;
+    await act(async () => {
+      value = await result.current.testLlm({ index: 0 });
+    });
+
+    expect(value).toEqual({ ok: false, error: 'nope' });
+  });
+
+  it('returns a generic error for an unexpected test reply', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: true,
+        cvPath: '',
+        linkedinUrl: '',
+      },
+      'bridge/globalLlmConfig': { type: 'bridge/globalLlmConfig', ok: true, llm: [] },
+      'bridge/testLlm': null,
+    };
+    const { result } = await mount();
+
+    let value: Awaited<ReturnType<typeof result.current.testLlm>> | undefined;
+    await act(async () => {
+      value = await result.current.testLlm({ index: 0 });
+    });
+
+    expect(value).toEqual({ ok: false, error: 'Could not test the LLM connection.' });
+  });
+
+  it('returns a generic error when the bridge transport fails during a test', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: true,
+        cvPath: '',
+        linkedinUrl: '',
+      },
+      'bridge/globalLlmConfig': { type: 'bridge/globalLlmConfig', ok: true, llm: [] },
+      'bridge/testLlm': () => Promise.reject(new Error('bridge gone')),
+    };
+    const { result } = await mount();
+
+    let value: Awaited<ReturnType<typeof result.current.testLlm>> | undefined;
+    await act(async () => {
+      value = await result.current.testLlm({ index: 0 });
+    });
+
+    expect(value).toEqual({ ok: false, error: 'Could not test the LLM connection.' });
+  });
 });
 
 describe('campaigns', () => {

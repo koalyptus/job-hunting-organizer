@@ -27,6 +27,7 @@ const bridgeSettings: BridgeSettingsState = {
   llmConfigLoading: false,
   llmConfigError: undefined,
   saveGlobalLlm: async () => {},
+  testLlm: async () => ({ ok: true }),
   loading: false,
   saveUrl: async () => {},
   switchCampaign: async () => {},

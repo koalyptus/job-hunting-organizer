@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LLMProviderPanel, type LLMProviderPanelProps } from '../LLMProviderPanel';
-import type { LlmEntryConfig } from '@/src/lib/settings/llm';
+import type { LlmEntryConfig, LlmTestResult } from '@/src/lib/settings/llm';
 
 function entry(overrides: Partial<LlmEntryConfig> = {}): LlmEntryConfig {
   return {
@@ -29,16 +29,24 @@ const okProps: LLMProviderPanelProps = {
   entries: [entry()],
   onRefresh: async () => {},
   onSave: async () => {},
+  onTest: async () => ({ ok: true }),
 };
 
 function renderPanel(overrides: Partial<LLMProviderPanelProps> = {}) {
   const onSave = vi.fn(okProps.onSave);
   const onRefresh = vi.fn(okProps.onRefresh);
+  const onTest = vi.fn(okProps.onTest);
   const utils = render(
-    <LLMProviderPanel {...okProps} onSave={onSave} onRefresh={onRefresh} {...overrides} />,
+    <LLMProviderPanel
+      {...okProps}
+      onSave={onSave}
+      onRefresh={onRefresh}
+      onTest={onTest}
+      {...overrides}
+    />,
   );
 
-  return { ...utils, onSave, onRefresh };
+  return { ...utils, onSave, onRefresh, onTest };
 }
 
 const baseUrls = () => screen.getAllByLabelText(/Base URL/i) as HTMLInputElement[];
@@ -267,6 +275,7 @@ describe('LLMProviderPanel', () => {
         entries={[entry({ model: 'server-model' })]}
         onRefresh={onRefresh}
         onSave={async () => {}}
+        onTest={async () => ({ ok: true })}
       />,
     );
 
@@ -284,6 +293,7 @@ describe('LLMProviderPanel', () => {
         entries={[entry({ model: 'server-model' })]}
         onRefresh={async () => {}}
         onSave={async () => {}}
+        onTest={async () => ({ ok: true })}
       />,
     );
 
@@ -298,6 +308,7 @@ describe('LLMProviderPanel', () => {
         entries={[entry({ model: 'server-model' })]}
         onRefresh={async () => {}}
         onSave={async () => {}}
+        onTest={async () => ({ ok: true })}
       />,
     );
 
@@ -387,6 +398,125 @@ describe('LLMProviderPanel', () => {
 
     expect(screen.queryByText('No LLM providers configured.')).toBeNull();
     expect(saveButton().disabled).toBe(true);
+  });
+
+  it('tests a provider without exposing the stored key', async () => {
+    const { onTest } = renderPanel();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+
+    await waitFor(() => expect(screen.getByText('Connection ok')).toBeTruthy());
+    expect(onTest).toHaveBeenCalledWith({
+      index: 0,
+      baseUrl: 'http://one:11434/v1',
+      model: 'one-model',
+      timeoutMs: 60_000,
+    });
+    expect(onTest.mock.calls[0]?.[0]).not.toHaveProperty('apiKey');
+  });
+
+  it('tests a row with a newly typed key and overrides', async () => {
+    const { onTest } = renderPanel();
+
+    fireEvent.change(apiKeys()[0]!, { target: { value: 'sk-new-key' } });
+    fireEvent.change(baseUrls()[0]!, { target: { value: 'http://new:11434/v1' } });
+    fireEvent.change(models()[0]!, { target: { value: 'new-model' } });
+    fireEvent.change(timeouts()[0]!, { target: { value: '45000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+
+    await waitFor(() => expect(screen.getByText('Connection ok')).toBeTruthy());
+    expect(onTest).toHaveBeenCalledWith({
+      index: 0,
+      baseUrl: 'http://new:11434/v1',
+      model: 'new-model',
+      timeoutMs: 45_000,
+      apiKey: 'sk-new-key',
+    });
+  });
+
+  it('omits cleared scalar fields from a test request', async () => {
+    const { onTest } = renderPanel();
+
+    fireEvent.change(baseUrls()[0]!, { target: { value: '' } });
+    fireEvent.change(models()[0]!, { target: { value: '' } });
+    fireEvent.change(timeouts()[0]!, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+
+    await waitFor(() => expect(screen.getByText('Connection ok')).toBeTruthy());
+    expect(onTest).toHaveBeenCalledWith({ index: 0 });
+  });
+
+  it('shows a validation error and does not test when the timeout is invalid', async () => {
+    const { onTest } = renderPanel();
+
+    fireEvent.change(timeouts()[0]!, { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+
+    expect(await screen.findByText(/Test failed:/)).toBeTruthy();
+    expect(onTest).not.toHaveBeenCalled();
+  });
+
+  it('shows the failure message when the test rejects', async () => {
+    renderPanel({
+      onTest: async () => {
+        throw new Error('boom');
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+
+    expect(await screen.findByText(/Test failed: boom/)).toBeTruthy();
+  });
+
+  it('falls back to a generic error when the test rejects with a non-Error', async () => {
+    renderPanel({
+      onTest: async () => {
+        throw 'nope';
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+
+    expect(
+      await screen.findByText(/Test failed: Could not test the LLM connection\./),
+    ).toBeTruthy();
+  });
+
+  it('retests a row and replaces its result', async () => {
+    const { onTest } = renderPanel();
+    const button = screen.getByRole('button', { name: 'Test' });
+
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getByText('Connection ok')).toBeTruthy());
+
+    fireEvent.click(button);
+    await waitFor(() => expect(onTest).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('Connection ok')).toBeTruthy();
+  });
+
+  it('clears a result when the row is edited', async () => {
+    renderPanel();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+    await waitFor(() => expect(screen.getByText('Connection ok')).toBeTruthy());
+
+    fireEvent.change(models()[0]!, { target: { value: 'changed-model' } });
+    expect(screen.queryByText('Connection ok')).toBeNull();
+  });
+
+  it('shows the testing state while the request is in flight', async () => {
+    let resolveTest: (value: LlmTestResult) => void = () => {};
+    const pending = new Promise<LlmTestResult>((resolve) => {
+      resolveTest = resolve;
+    });
+
+    renderPanel({ onTest: () => pending });
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+
+    expect(screen.getByRole('button', { name: 'Testing…' })).toBeTruthy();
+
+    resolveTest({ ok: true });
+    expect(await screen.findByText('Connection ok')).toBeTruthy();
   });
 
   it('shows the loading state and disables Save while loading', () => {
