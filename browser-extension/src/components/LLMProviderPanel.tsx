@@ -244,8 +244,7 @@ export function LLMProviderPanel({
               label="API key"
               draft={draft.apiKey}
               hasSavedSecret={draft.hasApiKey}
-              onChange={(value) => updateDraft(draft.key, { apiKey: value })}
-              description="Leave empty to keep the saved key."
+              onChange={(next) => updateDraft(draft.key, { apiKey: next })}
               error={errors['apiKey']}
               disabled={readonly || submitting}
             />

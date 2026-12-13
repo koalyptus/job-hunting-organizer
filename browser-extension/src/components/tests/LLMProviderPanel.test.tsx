@@ -68,6 +68,13 @@ describe('LLMProviderPanel', () => {
     expect(buttons('Remove')[0]!.disabled).toBe(false);
   });
 
+  it('shows one keep-empty hint for the API key', () => {
+    renderPanel();
+
+    expect(screen.getByText('Leave empty to keep the saved key.')).toBeTruthy();
+    expect(screen.queryByText('Leave empty to keep the saved value.')).toBeNull();
+  });
+
   it('renders multiple providers with the first active and the rest fallbacks', () => {
     renderPanel({ entries: twoEntries() });
 
