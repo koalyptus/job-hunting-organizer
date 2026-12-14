@@ -124,7 +124,6 @@ export function SettingsPage() {
             key={campaign}
             campaignName={campaign}
             appliedDir={campaignPaths.appliedDir}
-            profilePath={campaignPaths.profilePath}
             loading={campaignConfigLoading}
             error={campaignConfigError}
           />

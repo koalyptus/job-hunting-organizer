@@ -87,10 +87,6 @@ function appliedInput(): HTMLInputElement {
   return screen.getByLabelText(/Applied folder/i) as HTMLInputElement;
 }
 
-function profileInput(): HTMLInputElement {
-  return screen.getByLabelText(/Profile path/i) as HTMLInputElement;
-}
-
 function saveButton(): HTMLButtonElement {
   return screen.getByRole('button', { name: /save/i }) as HTMLButtonElement;
 }
@@ -440,7 +436,7 @@ describe('SettingsPage', () => {
   });
 
   describe('Campaign tab', () => {
-    it('renders the campaign name read-only and the advanced paths', () => {
+    it('renders the campaign name read-only and the applied folder', () => {
       renderPage();
       openCampaign();
 
@@ -449,9 +445,7 @@ describe('SettingsPage', () => {
       expect(campaignNameInput().disabled).toBe(true);
       expect(appliedInput().value).toBe('/applications');
       expect(appliedInput().readOnly).toBe(true);
-      expect(profileInput().value).toBe('/profile.md');
-      expect(profileInput().readOnly).toBe(true);
-      expect(screen.getAllByText('Set')).toHaveLength(2);
+      expect(screen.getAllByText('Set')).toHaveLength(1);
     });
 
     it('marks unset campaign paths as not set', () => {
@@ -459,8 +453,7 @@ describe('SettingsPage', () => {
       openCampaign();
 
       expect(appliedInput().value).toBe('default/applied');
-      expect(profileInput().value).toBe('default/profile.md');
-      expect(screen.getAllByText('Not set')).toHaveLength(2);
+      expect(screen.getAllByText('Not set')).toHaveLength(1);
     });
 
     it('renders the campaign picker in the Campaign tab', () => {
@@ -490,31 +483,11 @@ describe('SettingsPage', () => {
       expect(screen.queryByText(/Confirm/i)).toBeNull();
     });
 
-    it('shows the profile path of the selected campaign', () => {
-      const view = renderPage();
-      openCampaign();
-      expect(profileInput().value).toBe('/profile.md');
-
-      vi.mocked(useBridgeSettings).mockReturnValue({
-        ...bridgeSettings,
-        campaign: 'freelance',
-        campaignPaths: {
-          appliedDir: '/freelance/applications',
-          profilePath: '/freelance/profile.md',
-        },
-      });
-      view.rerender(<SettingsPage />);
-
-      expect(profileInput().value).toBe('/freelance/profile.md');
-      expect(appliedInput().value).toBe('/freelance/applications');
-    });
-
     it('shows the config read error', () => {
       renderPage({ campaignConfigError: 'Could not read campaign config.' });
       openCampaign();
 
       expect(screen.getByText('Could not read campaign config.')).toBeTruthy();
-      expect(profileInput().readOnly).toBe(true);
     });
 
     it('shows the loading message while the campaign config loads', () => {

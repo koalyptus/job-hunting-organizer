@@ -6,7 +6,6 @@ import { CampaignPanel, type CampaignPanelProps } from '../CampaignPanel';
 const okProps: CampaignPanelProps = {
   campaignName: 'default',
   appliedDir: '/applications',
-  profilePath: '/profile.md',
 };
 
 function renderPanel(overrides: Partial<CampaignPanelProps> = {}) {
@@ -15,7 +14,6 @@ function renderPanel(overrides: Partial<CampaignPanelProps> = {}) {
 
 const nameInput = () => screen.getByLabelText(/Campaign name/i) as HTMLInputElement;
 const appliedInput = () => screen.getByLabelText(/Applied folder/i) as HTMLInputElement;
-const profileInput = () => screen.getByLabelText(/Profile path/i) as HTMLInputElement;
 
 afterEach(cleanup);
 
@@ -28,19 +26,15 @@ describe('CampaignPanel', () => {
     expect(nameInput().disabled).toBe(true);
     expect(appliedInput().value).toBe('/applications');
     expect(appliedInput().readOnly).toBe(true);
-    expect(profileInput().value).toBe('/profile.md');
-    expect(profileInput().readOnly).toBe(true);
-    expect(screen.getAllByText('Set')).toHaveLength(2);
+    expect(screen.getAllByText('Set')).toHaveLength(1);
   });
 
   it('shows the defaults for unset paths', () => {
-    renderPanel({ appliedDir: '', profilePath: '' });
+    renderPanel({ appliedDir: '' });
 
     expect(appliedInput().value).toBe('default/applied');
-    expect(profileInput().value).toBe('default/profile.md');
     expect(appliedInput().readOnly).toBe(true);
-    expect(profileInput().readOnly).toBe(true);
-    expect(screen.getAllByText('Not set')).toHaveLength(2);
+    expect(screen.getAllByText('Not set')).toHaveLength(1);
   });
 
   it('does not render a save action or confirmation for the read-only paths', () => {
@@ -55,7 +49,6 @@ describe('CampaignPanel', () => {
     renderPanel({ error: 'Could not read campaign config.' });
 
     expect(screen.getByText('Could not read campaign config.')).toBeTruthy();
-    expect(profileInput().readOnly).toBe(true);
   });
 
   it('shows the loading message while the config loads', () => {
@@ -66,17 +59,10 @@ describe('CampaignPanel', () => {
 
   it('follows new props without local drafts', () => {
     const { rerender } = render(<CampaignPanel {...okProps} />);
-    expect(profileInput().value).toBe('/profile.md');
+    expect(appliedInput().value).toBe('/applications');
 
-    rerender(
-      <CampaignPanel
-        {...okProps}
-        profilePath="/other-profile.md"
-        appliedDir="/other-applications"
-      />,
-    );
+    rerender(<CampaignPanel {...okProps} appliedDir="/other-applications" />);
 
-    expect(profileInput().value).toBe('/other-profile.md');
     expect(appliedInput().value).toBe('/other-applications');
   });
 });
