@@ -245,6 +245,30 @@ function mergeLlmListPatch(current: readonly LlmConfig[], patch: unknown): unkno
 }
 
 /**
+ * Merge a partial `github` patch into the current github section.
+ *
+ * A shallow top-level merge would replace the whole section and drop the
+ * stored token when the patch omits it — the Settings UI sends `user` and
+ * `repos` and omits `token` to keep it. Merge key-by-key instead; an
+ * explicit `token`, including the empty string that clears it, replaces.
+ *
+ * @param current - The stored github section.
+ * @param patch - The patch object.
+ * @returns The merged github section.
+ * @throws {Error} When the patch is not a non-null object.
+ */
+function mergeGithubConfig(
+  current: GlobalConfig['github'],
+  patch: unknown,
+): GlobalConfig['github'] {
+  if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) {
+    throw new Error('Invalid github patch: expected an object.');
+  }
+
+  return { ...current, ...(patch as Record<string, unknown>) };
+}
+
+/**
  * Shallow-merge `update` into the current global config, validate the
  * result, ensure the parent directory exists, then write the new
  * config atomically via {@link writeFileSync} (overwrite-in-place;
@@ -264,6 +288,10 @@ export function updateGlobalConfig(update: Partial<GlobalConfig>): void {
 
   if (patch['llm'] !== undefined) {
     patch['llm'] = mergeLlmListPatch(current.llm, patch['llm']);
+  }
+
+  if (patch['github'] !== undefined) {
+    patch['github'] = mergeGithubConfig(current.github, patch['github']);
   }
 
   const updated = { ...current, ...patch };

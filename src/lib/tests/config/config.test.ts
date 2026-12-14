@@ -343,6 +343,17 @@ describe('config', () => {
     clearConfigCache();
   }
 
+  async function seedGithub(github: unknown): Promise<void> {
+    const configHome = resolve(testHome, '.job-hunting-organizer');
+    await mkdir(configHome, { recursive: true });
+    await writeFile(
+      resolve(configHome, DEFAULT_CONFIG_FILENAME),
+      JSON.stringify({ version: 1, dataRoot: '/tmp/data', github }),
+      'utf8',
+    );
+    clearConfigCache();
+  }
+
   it('merges a partial llm entry and keeps the omitted apiKey', async () => {
     await seedLlm([
       {
@@ -588,5 +599,41 @@ describe('config', () => {
     expect(() =>
       updateGlobalConfig({ llm: ['nope'] } as unknown as Partial<GlobalConfig>),
     ).toThrow();
+  });
+
+  it('merges a partial github patch and keeps the omitted token', async () => {
+    await seedGithub({ user: 'octocat', token: 'gh-secret', repos: ['octocat/repo'] });
+
+    updateGlobalConfig({
+      github: { user: 'new-user', repos: [] },
+    } as unknown as Partial<GlobalConfig>);
+
+    expect(loadGlobalConfig().github).toEqual({
+      user: 'new-user',
+      token: 'gh-secret',
+      repos: [],
+    });
+  });
+
+  it('replaces the github token when the patch supplies one', async () => {
+    await seedGithub({ user: 'octocat', token: 'gh-secret', repos: ['octocat/repo'] });
+
+    updateGlobalConfig({ github: { token: 'gh-new' } } as unknown as Partial<GlobalConfig>);
+
+    expect(loadGlobalConfig().github).toEqual({
+      user: 'octocat',
+      token: 'gh-new',
+      repos: ['octocat/repo'],
+    });
+  });
+
+  it('rejects a github patch that is not an object', async () => {
+    await seedGithub({ user: 'octocat', token: 'gh-secret', repos: [] });
+
+    expect(() =>
+      updateGlobalConfig({ github: 'nope' } as unknown as Partial<GlobalConfig>),
+    ).toThrow('expected an object');
+
+    expect(loadGlobalConfig().github.token).toBe('gh-secret');
   });
 });

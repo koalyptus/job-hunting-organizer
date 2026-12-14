@@ -17,7 +17,8 @@ export function registerUpdateConfig(server: McpServer, _store: FileStore): void
     { description: 'Update global configuration settings', inputSchema: UpdateConfigInput },
     async (args) => {
       try {
-        mcpLogger.debug({ patch: args.patch }, 'tool.update_config.start');
+        // Log keys only: patches can carry secrets (github.token, llm[].apiKey).
+        mcpLogger.debug({ patchKeys: Object.keys(args.patch) }, 'tool.update_config.start');
         updateGlobalConfig(args.patch as Record<string, unknown>);
         clearConfigCache();
         return {

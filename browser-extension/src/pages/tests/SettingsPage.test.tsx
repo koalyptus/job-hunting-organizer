@@ -27,6 +27,10 @@ const bridgeSettings: BridgeSettingsState = {
   llmConfigLoading: false,
   llmConfigError: undefined,
   saveGlobalLlm: async () => {},
+  githubValues: { user: 'octocat', repos: ['octocat/repo'], hasToken: true },
+  githubLoading: false,
+  githubError: undefined,
+  saveGlobalGithub: async () => {},
   testLlm: async () => ({ ok: true }),
   loading: false,
   saveUrl: async () => {},
@@ -49,6 +53,11 @@ function openSources(): void {
 function openLlm(): void {
   fireEvent.mouseDown(screen.getByRole('tab', { name: 'LLM' }));
   fireEvent.click(screen.getByRole('tab', { name: 'LLM' }));
+}
+
+function openGithub(): void {
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'GitHub' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'GitHub' }));
 }
 
 function campaignSelect(): HTMLSelectElement {
@@ -367,6 +376,46 @@ describe('SettingsPage', () => {
             timeoutMs: 1_200_000,
           },
         ],
+      }),
+    );
+  });
+
+  it('renders the GitHub user, repos and kept token in the GitHub tab', () => {
+    renderPage();
+    openGithub();
+
+    expect((screen.getByLabelText(/GitHub user/i) as HTMLInputElement).value).toBe('octocat');
+    expect(screen.getByText('Kept')).toBeTruthy();
+    expect(screen.getByText('octocat/repo')).toBeTruthy();
+  });
+
+  it('shows the not-set state when GitHub values are empty', () => {
+    renderPage({ githubValues: { user: '', repos: [], hasToken: false } });
+    openGithub();
+
+    expect(screen.getAllByText('Not set')).toHaveLength(2);
+  });
+
+  it('disables Save and shows the read error when the GitHub read failed', () => {
+    renderPage({ githubError: 'Could not read GitHub settings.' });
+    openGithub();
+
+    expect(screen.getByText('Could not read GitHub settings.')).toBeTruthy();
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it('saves GitHub edits through the hook', async () => {
+    const saveGlobalGithub = vi.fn(async () => {});
+    renderPage({ saveGlobalGithub });
+    openGithub();
+
+    fireEvent.change(screen.getByLabelText(/GitHub user/i), { target: { value: 'new-user' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove octocat/repo' }));
+    fireEvent.click(saveButton());
+
+    await waitFor(() =>
+      expect(saveGlobalGithub).toHaveBeenCalledWith({
+        github: { user: 'new-user', repos: [] },
       }),
     );
   });
