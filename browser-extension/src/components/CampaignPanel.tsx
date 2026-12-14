@@ -43,11 +43,7 @@ export function CampaignPanel({
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold">Campaign</h2>
-        <p className="text-xs text-muted-foreground">
-          The active campaign. Renaming is not available in the extension yet; it will be exposed
-          through a bridge endpoint (see #189). Until then use{' '}
-          <code className="rounded bg-muted px-1">jho rename-campaign</code>.
-        </p>
+        <p className="text-xs text-muted-foreground">The active campaign.</p>
 
         <SettingsField id="campaign-name" label="Campaign name">
           <input
