@@ -1,19 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '@/src/components/ui/button';
 import { SettingsField } from '@/src/components/SettingsField';
-import { toCampaignAdvancedPatch, type CampaignAdvancedPatch } from '@/src/lib/settings/sources';
-import { CAMPAIGN_ADVANCED_FIELDS } from '@/src/lib/settings/validation';
-import { validateSettingsValues } from '@/src/lib/settings/validation';
+import type { CampaignConfigPatch } from '@/src/lib/settings/sources';
+import { CAMPAIGN_PROFILE_FIELD, validateSettingsValues } from '@/src/lib/settings/validation';
 
 const INPUT_CLASS = 'border-input h-9 rounded-md border bg-transparent px-2 text-sm';
 
 /** Props for {@link CampaignPanel}. */
 export interface CampaignPanelProps {
-  /** Name of the active campaign, shown read-only. */
+  /** Name of the active campaign, shown read-only and disabled. */
   campaignName: string;
-  /** Current `applied.dir` of the active campaign, empty when unset. */
+  /** Current `applied.dir`, empty when unset; shown read-only with the default when empty. */
   appliedDir: string;
-  /** Current `profile.path` of the active campaign, empty when unset. */
+  /** Current `profile.path`, empty when unset. */
   profilePath: string;
   /** True while the campaign config read is in flight. */
   loading?: boolean;
@@ -21,20 +20,22 @@ export interface CampaignPanelProps {
   error?: string;
   /** Disable saving while the bridge is offline. */
   disabled?: boolean;
-  /** Merge the edited advanced paths into the active campaign. */
-  onSave: (patch: CampaignAdvancedPatch) => Promise<void>;
+  /** Merge the edited profile path into the active campaign. */
+  onSave: (patch: CampaignConfigPatch) => Promise<void>;
 }
 
 /**
- * Settings panel for the campaign: its read-only name and the advanced
- * `applied.dir` / `profile.path` paths.
+ * Settings panel for the campaign: its read-only/disabled name, the read-only
+ * applied folder, and the editable profile path.
  *
- * The name is displayed, never edited — renaming is `jho rename-campaign`.
- * The paths are saved as typed and may be empty to fall back to the campaign
- * defaults. Saving a path change always asks for explicit confirmation first
- * and states that nothing is moved: applications under the old folder and
- * profile.md at the old path stay where they are and won't be found at the
- * new paths unless they are moved.
+ * The name is displayed, never edited — renaming is exposed through a bridge
+ * endpoint (see #189); until then the CLI's `jho rename-campaign` is the
+ * supported path. The applied folder is shown read-only so the user can see
+ * where applications are read from; the profile path is saved as typed and may
+ * be empty to fall back to the campaign default. Saving a profile path change
+ * always asks for explicit confirmation first and states that nothing is
+ * moved: profile.md at the old path stays where it is and won't be found at
+ * the new path unless it is moved.
  *
  * @param props - Component props.
  * @returns The campaign panel JSX.
@@ -48,28 +49,21 @@ export function CampaignPanel({
   disabled = false,
   onSave,
 }: CampaignPanelProps) {
-  const [appliedDraft, setAppliedDraft] = useState(appliedDir);
   const [profileDraft, setProfileDraft] = useState(profilePath);
-  const [dirtyApplied, setDirtyApplied] = useState(false);
   const [dirtyProfile, setDirtyProfile] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [saveError, setSaveError] = useState<string | undefined>();
   const [confirming, setConfirming] = useState(false);
 
-  // Follow the saved values, but only while the user is not editing: the
+  // Follow the saved value, but only while the user is not editing: the
   // bridge reply is async and a save must not yank the text out from under
   // them.
-  useEffect(() => {
-    if (!dirtyApplied) setAppliedDraft(appliedDir);
-  }, [appliedDir, dirtyApplied]);
-
   useEffect(() => {
     if (!dirtyProfile) setProfileDraft(profilePath);
   }, [profilePath, dirtyProfile]);
 
-  const hasChanges =
-    appliedDraft.trim() !== appliedDir.trim() || profileDraft.trim() !== profilePath.trim();
+  const hasChanges = profileDraft.trim() !== profilePath.trim();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -78,10 +72,9 @@ export function CampaignPanel({
       return;
     }
 
-    const result = validateSettingsValues(
-      { 'applied.dir': appliedDraft, 'profile.path': profileDraft },
-      CAMPAIGN_ADVANCED_FIELDS,
-    );
+    const result = validateSettingsValues({ 'profile.path': profileDraft }, [
+      CAMPAIGN_PROFILE_FIELD,
+    ]);
 
     if (!result.ok) {
       setFieldErrors(result.errors);
@@ -102,8 +95,7 @@ export function CampaignPanel({
     setSubmitting(true);
 
     try {
-      await onSave(toCampaignAdvancedPatch(result.values));
-      setDirtyApplied(false);
+      await onSave({ profile: { path: result.values['profile.path']! } });
       setDirtyProfile(false);
       setConfirming(false);
     } catch (err) {
@@ -116,20 +108,18 @@ export function CampaignPanel({
 
   const message = saveError ?? error;
   const label = submitting ? 'Saving…' : confirming ? 'Confirm and save' : 'Save';
-
-  const oldApplied = appliedDir === '' ? 'the current default applied folder' : appliedDir;
   const oldProfile = profilePath === '' ? 'the current default profile path' : profilePath;
-  const newApplied =
-    appliedDraft.trim() === '' ? 'the current default applied folder' : appliedDraft.trim();
   const newProfile =
     profileDraft.trim() === '' ? 'the current default profile path' : profileDraft.trim();
+  const appliedDisplay = appliedDir === '' ? `${campaignName}/applied` : appliedDir;
 
   return (
     <form className="flex flex-col gap-6" onSubmit={handleSubmit}>
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold">Campaign</h2>
         <p className="text-xs text-muted-foreground">
-          The active campaign. Rename it with{' '}
+          The active campaign. Renaming is not available in the extension yet; it will be exposed
+          through a bridge endpoint. Until then use{' '}
           <code className="rounded bg-muted px-1">jho rename-campaign</code>.
         </p>
 
@@ -139,6 +129,7 @@ export function CampaignPanel({
             className={INPUT_CLASS}
             value={campaignName}
             readOnly
+            disabled
             spellCheck={false}
           />
         </SettingsField>
@@ -147,27 +138,21 @@ export function CampaignPanel({
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold">Advanced</h2>
         <p className="text-xs text-muted-foreground">
-          Where the campaign reads applications from and where profile.md lives. Saving these
-          rewrites the campaign config; existing files are not moved.
+          Configured paths this campaign uses. The applied folder is read-only; the profile path can
+          be edited. Saving rewrites the campaign config; existing files are not moved.
         </p>
 
         <SettingsField
           id="applied-dir"
           label="Applied folder"
-          description="Folder the campaign reads applications from. Saved as typed."
+          description={`Configured applied folder (read-only). When empty, the default is ${campaignName}/applied.`}
           status={appliedDir === '' ? 'not-set' : 'set'}
-          error={fieldErrors['applied.dir']}
         >
           <input
             id="applied-dir"
             className={INPUT_CLASS}
-            value={appliedDraft}
-            onChange={(event) => {
-              setDirtyApplied(true);
-              setAppliedDraft(event.target.value);
-            }}
-            placeholder="/path/to/applied"
-            disabled={submitting || confirming}
+            value={appliedDisplay}
+            readOnly
             spellCheck={false}
           />
         </SettingsField>
@@ -198,12 +183,11 @@ export function CampaignPanel({
 
       {confirming ? (
         <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-3">
-          <p className="text-sm font-medium">Confirm advanced settings change</p>
+          <p className="text-sm font-medium">Confirm profile path change</p>
           <p className="text-xs text-muted-foreground">
-            This changes the campaign&apos;s applied folder from {oldApplied} to {newApplied} and
-            its profile path from {oldProfile} to {newProfile}. It only rewrites config — nothing is
-            moved. Applications under {oldApplied} and profile.md at {oldProfile} stay where they
-            are and won&apos;t be found at the new paths unless you move them.
+            This changes the campaign&apos;s profile path from {oldProfile} to {newProfile}. It only
+            rewrites config — nothing is moved. profile.md at {oldProfile} stays where it is and
+            won&apos;t be found at the new path unless you move it.
           </p>
           <div className="flex gap-2">
             <Button type="button" size="sm" variant="outline" onClick={() => setConfirming(false)}>

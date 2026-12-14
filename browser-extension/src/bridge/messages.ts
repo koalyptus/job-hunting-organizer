@@ -3,6 +3,7 @@ import type {
   CampaignConfigPatch,
   CampaignConfigValues,
   CampaignPathsValues,
+  CampaignProfilePatch,
   CampaignSourcesPatch,
 } from '@/src/lib/settings/sources';
 import type { GithubConfigPatch, GithubConfigValues } from '@/src/lib/settings/github';
@@ -110,9 +111,24 @@ function isCampaignSourcesPatch(value: unknown): value is CampaignSourcesPatch {
   return isStringSection(value, 'cv', 'path') && isStringSection(value, 'linkedin', 'url');
 }
 
-/** Check the section form of a campaign config patch: sources or advanced paths. */
+/** Check the section form of a campaign config patch: sources, advanced paths, or profile only. */
 function isCampaignConfigPatch(value: unknown): value is CampaignConfigPatch {
-  return isCampaignSourcesPatch(value) || isCampaignAdvancedPatch(value);
+  return (
+    isCampaignSourcesPatch(value) || isCampaignAdvancedPatch(value) || isCampaignProfilePatch(value)
+  );
+}
+
+/** Check the profile-only section form of a campaign config patch. */
+function isCampaignProfilePatch(value: unknown): value is CampaignProfilePatch {
+  if (!isStringSection(value, 'profile', 'path')) {
+    return false;
+  }
+
+  const record = value as Record<string, unknown>;
+
+  // A profile-only patch must not smuggle in the other sections; an
+  // advanced patch is handled by its own guard instead.
+  return !('applied' in record) && !('cv' in record) && !('linkedin' in record);
 }
 
 /** Check the advanced path section form of a campaign config patch. */

@@ -43,8 +43,14 @@ export interface CampaignAdvancedPatch {
   profile: { path: string };
 }
 
+/** Profile path patch in the section form `update_campaign_config` merges. */
+export interface CampaignProfilePatch {
+  profile: { path: string };
+}
+
 /** Any campaign config section patch the bridge can send. */
-export type CampaignConfigPatch = CampaignSourcesPatch | CampaignAdvancedPatch;
+export type CampaignConfigPatch =
+  CampaignSourcesPatch | CampaignAdvancedPatch | CampaignProfilePatch;
 
 /**
  * Build the section patch the bridge sends for validated Sources values.

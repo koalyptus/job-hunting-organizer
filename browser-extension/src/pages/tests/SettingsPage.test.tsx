@@ -446,7 +446,9 @@ describe('SettingsPage', () => {
 
       expect(campaignNameInput().value).toBe('default');
       expect(campaignNameInput().readOnly).toBe(true);
+      expect(campaignNameInput().disabled).toBe(true);
       expect(appliedInput().value).toBe('/applications');
+      expect(appliedInput().readOnly).toBe(true);
       expect(profileInput().value).toBe('/profile.md');
       expect(screen.getAllByText('Set')).toHaveLength(2);
     });
@@ -455,7 +457,7 @@ describe('SettingsPage', () => {
       renderPage({ campaignPaths: { appliedDir: '', profilePath: '' } });
       openCampaign();
 
-      expect(appliedInput().value).toBe('');
+      expect(appliedInput().value).toBe('default/applied');
       expect(profileInput().value).toBe('');
       expect(screen.getAllByText('Not set')).toHaveLength(2);
     });
@@ -479,41 +481,39 @@ describe('SettingsPage', () => {
       expect(switchCampaign).toHaveBeenCalledWith('freelance');
     });
 
-    it('saves an advanced paths patch after confirmation', async () => {
+    it('saves the profile patch after confirmation', async () => {
       const saveCampaignConfig = vi.fn(async () => {});
       renderPage({ saveCampaignConfig });
       openCampaign();
 
-      fireEvent.change(appliedInput(), { target: { value: '/new/applications' } });
       fireEvent.change(profileInput(), { target: { value: '/new/profile.md' } });
       fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
       fireEvent.click(screen.getByRole('button', { name: /confirm and save/i }));
 
       await waitFor(() =>
         expect(saveCampaignConfig).toHaveBeenCalledWith({
-          applied: { dir: '/new/applications' },
           profile: { path: '/new/profile.md' },
         }),
       );
     });
 
-    it('does not save an advanced patch without confirmation', () => {
+    it('does not save a profile patch without confirmation', () => {
       const saveCampaignConfig = vi.fn(async () => {});
       renderPage({ saveCampaignConfig });
       openCampaign();
 
-      fireEvent.change(appliedInput(), { target: { value: '/new/applications' } });
+      fireEvent.change(profileInput(), { target: { value: '/new/profile.md' } });
       fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
       expect(saveCampaignConfig).not.toHaveBeenCalled();
-      expect(screen.getByText(/Confirm advanced settings change/)).toBeTruthy();
+      expect(screen.getByText(/Confirm profile path change/)).toBeTruthy();
     });
 
-    it('resets the advanced drafts when the campaign changes', () => {
+    it('resets the profile draft when the campaign changes', () => {
       const view = renderPage();
       openCampaign();
-      fireEvent.change(appliedInput(), { target: { value: '/draft/applications' } });
-      expect(appliedInput().value).toBe('/draft/applications');
+      fireEvent.change(profileInput(), { target: { value: '/draft/profile.md' } });
+      expect(profileInput().value).toBe('/draft/profile.md');
 
       vi.mocked(useBridgeSettings).mockReturnValue({
         ...bridgeSettings,
@@ -525,7 +525,7 @@ describe('SettingsPage', () => {
       });
       view.rerender(<SettingsPage />);
 
-      expect(appliedInput().value).toBe('/freelance/applications');
+      expect(profileInput().value).toBe('/freelance/profile.md');
     });
 
     it('disables Save and shows the read error when the campaign config read failed', () => {

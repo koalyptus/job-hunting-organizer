@@ -30,6 +30,12 @@ describe('isBridgeRequest', () => {
         patch: { applied: { dir: '/applications' }, profile: { path: '/profile.md' } },
       }),
     ).toBe(true);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { profile: { path: '/profile.md' } },
+      }),
+    ).toBe(true);
     expect(isBridgeRequest({ type: 'bridge/globalGithubConfig' })).toBe(true);
     expect(
       isBridgeRequest({
@@ -92,7 +98,25 @@ describe('isBridgeRequest', () => {
     expect(
       isBridgeRequest({
         type: 'bridge/setCampaignConfig',
-        patch: { profile: { path: '/profile.md' } },
+        patch: { profile: {} },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { profile: { path: 7 } },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { cv: { path: '/cv.pdf' }, profile: { path: '/profile.md' } },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { linkedin: { url: 'https://lnkd.in/y' }, profile: { path: '/profile.md' } },
       }),
     ).toBe(false);
     expect(

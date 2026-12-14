@@ -29,20 +29,30 @@ const form = () => document.querySelector('form') as HTMLFormElement;
 afterEach(cleanup);
 
 describe('CampaignPanel', () => {
-  it('shows the campaign name read-only and the current paths with their state', () => {
+  it('shows the name read-only and disabled and the current paths with their state', () => {
     renderPanel();
 
     expect(nameInput().value).toBe('default');
     expect(nameInput().readOnly).toBe(true);
+    expect(nameInput().disabled).toBe(true);
     expect(appliedInput().value).toBe('/applications');
+    expect(appliedInput().readOnly).toBe(true);
     expect(profileInput().value).toBe('/profile.md');
     expect(screen.getAllByText('Set')).toHaveLength(2);
+  });
+
+  it('shows the applied folder read-only with the default when it is not configured', () => {
+    renderPanel({ appliedDir: '', profilePath: '/profile.md' });
+
+    expect(appliedInput().value).toBe('default/applied');
+    expect(appliedInput().readOnly).toBe(true);
+    expect(screen.getByText('Not set')).toBeTruthy();
   });
 
   it('marks unset paths as not set', () => {
     renderPanel({ appliedDir: '', profilePath: '' });
 
-    expect(appliedInput().value).toBe('');
+    expect(appliedInput().value).toBe('default/applied');
     expect(profileInput().value).toBe('');
     expect(screen.getAllByText('Not set')).toHaveLength(2);
   });
@@ -59,30 +69,26 @@ describe('CampaignPanel', () => {
     fireEvent.submit(form());
 
     expect(onSave).not.toHaveBeenCalled();
-    expect(screen.queryByText(/Confirm advanced settings change/)).toBeNull();
+    expect(screen.queryByText(/Confirm profile path change/)).toBeNull();
   });
 
   it('asks for confirmation before saving and states that nothing is moved', () => {
     const { onSave } = renderPanel();
 
-    fireEvent.change(appliedInput(), { target: { value: '  /new/applied  ' } });
-    fireEvent.change(profileInput(), { target: { value: '/new/profile.md' } });
+    fireEvent.change(profileInput(), { target: { value: ' /new/profile.md ' } });
     fireEvent.click(saveButton());
 
     expect(onSave).not.toHaveBeenCalled();
-    expect(screen.getByText(/Confirm advanced settings change/)).toBeTruthy();
-    expect(screen.getByText(/applied folder from \/applications to \/new\/applied/)).toBeTruthy();
+    expect(screen.getByText(/Confirm profile path change/)).toBeTruthy();
     expect(screen.getByText(/profile path from \/profile\.md to \/new\/profile\.md/)).toBeTruthy();
     expect(screen.getByText(/nothing is moved/)).toBeTruthy();
-    expect(
-      screen.getByText(/Applications under \/applications and profile\.md at \/profile\.md/),
-    ).toBeTruthy();
+    expect(screen.getByText(/profile\.md at \/profile\.md/)).toBeTruthy();
   });
 
   it('shows the enabled confirm action while the confirmation is open', () => {
     renderPanel();
 
-    fireEvent.change(appliedInput(), { target: { value: '/new/applied' } });
+    fireEvent.change(profileInput(), { target: { value: '/new/profile.md' } });
     fireEvent.click(saveButton());
 
     const action = actionButton();
@@ -93,59 +99,52 @@ describe('CampaignPanel', () => {
   it('cancels the confirmation and saves nothing', () => {
     const { onSave } = renderPanel();
 
-    fireEvent.change(appliedInput(), { target: { value: '/new/applied' } });
+    fireEvent.change(profileInput(), { target: { value: '/new/profile.md' } });
     fireEvent.click(saveButton());
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     expect(onSave).not.toHaveBeenCalled();
-    expect(screen.queryByText(/Confirm advanced settings change/)).toBeNull();
-    expect(appliedInput().value).toBe('/new/applied');
+    expect(screen.queryByText(/Confirm profile path change/)).toBeNull();
+    expect(profileInput().value).toBe('/new/profile.md');
   });
 
-  it('saves the trimmed advanced patch after confirming', async () => {
+  it('saves the trimmed profile patch after confirming', async () => {
     const { onSave } = renderPanel();
 
-    fireEvent.change(appliedInput(), { target: { value: '  /new/applied  ' } });
     fireEvent.change(profileInput(), { target: { value: ' /new/profile.md ' } });
     fireEvent.click(saveButton());
     fireEvent.click(confirmButton());
 
     await waitFor(() =>
-      expect(onSave).toHaveBeenCalledWith({
-        applied: { dir: '/new/applied' },
-        profile: { path: '/new/profile.md' },
-      }),
+      expect(onSave).toHaveBeenCalledWith({ profile: { path: '/new/profile.md' } }),
     );
   });
 
-  it('saves empty paths to clear them after confirming', async () => {
+  it('saves an empty profile path to clear it after confirming', async () => {
     const { onSave } = renderPanel();
 
-    fireEvent.change(appliedInput(), { target: { value: '' } });
     fireEvent.change(profileInput(), { target: { value: '' } });
     fireEvent.click(saveButton());
     fireEvent.click(confirmButton());
 
-    await waitFor(() =>
-      expect(onSave).toHaveBeenCalledWith({ applied: { dir: '' }, profile: { path: '' } }),
-    );
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ profile: { path: '' } }));
   });
 
-  it('blocks a NUL character in a path with a field error and saves nothing', () => {
+  it('blocks a NUL character in the profile path with a field error and saves nothing', () => {
     const { onSave } = renderPanel();
 
-    fireEvent.change(appliedInput(), { target: { value: '/bad\0path' } });
+    fireEvent.change(profileInput(), { target: { value: '/bad\0path' } });
     fireEvent.click(saveButton());
 
-    expect(screen.getByText('Applied folder must not contain a null character.')).toBeTruthy();
+    expect(screen.getByText('Profile path must not contain a null character.')).toBeTruthy();
     expect(onSave).not.toHaveBeenCalled();
-    expect(screen.queryByText(/Confirm advanced settings change/)).toBeNull();
+    expect(screen.queryByText(/Confirm profile path change/)).toBeNull();
   });
 
   it('does not save while disabled, even when the form is submitted', () => {
     const { onSave } = renderPanel({ disabled: true });
 
-    fireEvent.change(appliedInput(), { target: { value: '/new/applied' } });
+    fireEvent.change(profileInput(), { target: { value: '/new/profile.md' } });
     fireEvent.submit(form());
 
     expect(onSave).not.toHaveBeenCalled();
@@ -154,7 +153,7 @@ describe('CampaignPanel', () => {
   it('does not save while the config is still loading', () => {
     const { onSave } = renderPanel({ loading: true });
 
-    fireEvent.change(appliedInput(), { target: { value: '/new/applied' } });
+    fireEvent.change(profileInput(), { target: { value: '/new/profile.md' } });
     fireEvent.submit(form());
 
     expect(onSave).not.toHaveBeenCalled();
@@ -166,7 +165,7 @@ describe('CampaignPanel', () => {
     expect(screen.getByText('Could not read campaign config.')).toBeTruthy();
     expect(saveButton().disabled).toBe(true);
 
-    fireEvent.change(appliedInput(), { target: { value: '/new/applied' } });
+    fireEvent.change(profileInput(), { target: { value: '/new/profile.md' } });
     fireEvent.submit(form());
 
     expect(onSave).not.toHaveBeenCalled();
@@ -182,7 +181,7 @@ describe('CampaignPanel', () => {
     );
     renderPanel({ onSave });
 
-    fireEvent.change(appliedInput(), { target: { value: '/new/applied' } });
+    fireEvent.change(profileInput(), { target: { value: '/new/profile.md' } });
     fireEvent.click(saveButton());
     fireEvent.click(confirmButton());
 
@@ -204,7 +203,7 @@ describe('CampaignPanel', () => {
       },
     });
 
-    fireEvent.change(appliedInput(), { target: { value: '/new/applied' } });
+    fireEvent.change(profileInput(), { target: { value: '/new/profile.md' } });
     fireEvent.click(saveButton());
     fireEvent.click(confirmButton());
 
@@ -219,7 +218,7 @@ describe('CampaignPanel', () => {
       },
     });
 
-    fireEvent.change(appliedInput(), { target: { value: '/new/applied' } });
+    fireEvent.change(profileInput(), { target: { value: '/new/profile.md' } });
     fireEvent.click(saveButton());
     fireEvent.click(confirmButton());
 
@@ -228,35 +227,19 @@ describe('CampaignPanel', () => {
 
   it('follows new saved values when the user is not editing', () => {
     const { rerender } = render(<CampaignPanel {...okProps} />);
-    expect(appliedInput().value).toBe('/applications');
     expect(profileInput().value).toBe('/profile.md');
 
-    rerender(
-      <CampaignPanel
-        {...okProps}
-        appliedDir="/other-applications"
-        profilePath="/other-profile.md"
-      />,
-    );
+    rerender(<CampaignPanel {...okProps} profilePath="/other-profile.md" />);
 
-    expect(appliedInput().value).toBe('/other-applications');
     expect(profileInput().value).toBe('/other-profile.md');
   });
 
   it('keeps the drafts when the user is editing', () => {
     const { rerender } = render(<CampaignPanel {...okProps} />);
 
-    fireEvent.change(appliedInput(), { target: { value: '/draft-applied' } });
     fireEvent.change(profileInput(), { target: { value: '/draft-profile.md' } });
-    rerender(
-      <CampaignPanel
-        {...okProps}
-        appliedDir="/other-applications"
-        profilePath="/other-profile.md"
-      />,
-    );
+    rerender(<CampaignPanel {...okProps} profilePath="/other-profile.md" />);
 
-    expect(appliedInput().value).toBe('/draft-applied');
     expect(profileInput().value).toBe('/draft-profile.md');
   });
 });
