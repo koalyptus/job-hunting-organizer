@@ -34,7 +34,6 @@ export function SettingsPage() {
     switchCampaign,
     refresh,
     campaignConfig,
-    campaignPaths,
     campaignConfigLoading,
     campaignConfigError,
     saveCampaignConfig,
@@ -123,7 +122,6 @@ export function SettingsPage() {
           <CampaignPanel
             key={campaign}
             campaignName={campaign}
-            appliedDir={campaignPaths.appliedDir}
             loading={campaignConfigLoading}
             error={campaignConfigError}
           />

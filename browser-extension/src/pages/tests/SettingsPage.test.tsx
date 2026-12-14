@@ -83,10 +83,6 @@ function campaignNameInput(): HTMLInputElement {
   return screen.getByLabelText(/Campaign name/i) as HTMLInputElement;
 }
 
-function appliedInput(): HTMLInputElement {
-  return screen.getByLabelText(/Applied folder/i) as HTMLInputElement;
-}
-
 function saveButton(): HTMLButtonElement {
   return screen.getByRole('button', { name: /save/i }) as HTMLButtonElement;
 }
@@ -436,24 +432,15 @@ describe('SettingsPage', () => {
   });
 
   describe('Campaign tab', () => {
-    it('renders the campaign name read-only and the applied folder', () => {
+    it('renders the campaign name read-only and disabled', () => {
       renderPage();
       openCampaign();
 
       expect(campaignNameInput().value).toBe('default');
       expect(campaignNameInput().readOnly).toBe(true);
       expect(campaignNameInput().disabled).toBe(true);
-      expect(appliedInput().value).toBe('/applications');
-      expect(appliedInput().readOnly).toBe(true);
-      expect(screen.getAllByText('Set')).toHaveLength(1);
-    });
-
-    it('marks unset campaign paths as not set', () => {
-      renderPage({ campaignPaths: { appliedDir: '', profilePath: '' } });
-      openCampaign();
-
-      expect(appliedInput().value).toBe('default/applied');
-      expect(screen.getAllByText('Not set')).toHaveLength(1);
+      expect(screen.queryByLabelText(/Applied folder/i)).toBeNull();
+      expect(screen.queryByText(/Advanced/i)).toBeNull();
     });
 
     it('renders the campaign picker in the Campaign tab', () => {

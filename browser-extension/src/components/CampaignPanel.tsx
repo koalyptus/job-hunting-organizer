@@ -6,8 +6,6 @@ const INPUT_CLASS = 'border-input h-9 rounded-md border bg-transparent px-2 text
 export interface CampaignPanelProps {
   /** Name of the active campaign, shown read-only and disabled. */
   campaignName: string;
-  /** Current `applied.dir`, empty when unset; shown read-only with the default when empty. */
-  appliedDir: string;
   /** True while the campaign config read is in flight. */
   loading?: boolean;
   /** Why the campaign config read failed, when it did. */
@@ -15,24 +13,15 @@ export interface CampaignPanelProps {
 }
 
 /**
- * Settings panel for the campaign: its disabled name and the configured
- * applied folder, shown read-only.
+ * Settings panel for the campaign: its disabled name.
  *
- * The applied folder is internal config that the CLI/MCP do not consume yet;
- * editing lands with backend wiring (see #190). An empty value displays the
- * `<campaign>/applied` default.
+ * The configured applied/profile paths are internal config that the CLI/MCP do
+ * not consume yet; they are not exposed here until backend wiring lands (#190).
  *
  * @param props - Component props.
  * @returns The campaign panel JSX.
  */
-export function CampaignPanel({
-  campaignName,
-  appliedDir,
-  loading = false,
-  error,
-}: CampaignPanelProps) {
-  const appliedDisplay = appliedDir === '' ? `${campaignName}/applied` : appliedDir;
-
+export function CampaignPanel({ campaignName, loading = false, error }: CampaignPanelProps) {
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-2">
@@ -46,24 +35,6 @@ export function CampaignPanel({
             value={campaignName}
             readOnly
             disabled
-            spellCheck={false}
-          />
-        </SettingsField>
-      </section>
-
-      <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-semibold">Advanced</h2>
-        <SettingsField
-          id="applied-dir"
-          label="Applied folder"
-          description={`Configured applied folder (read-only). When empty, the default is ${campaignName}/applied.`}
-          status={appliedDir === '' ? 'not-set' : 'set'}
-        >
-          <input
-            id="applied-dir"
-            className={INPUT_CLASS}
-            value={appliedDisplay}
-            readOnly
             spellCheck={false}
           />
         </SettingsField>
