@@ -82,6 +82,12 @@ describe('toGithubConfigPatch', () => {
     });
   });
 
+  it('treats a whitespace-only token as empty and keeps the stored token', () => {
+    expect(toGithubConfigPatch({ user: 'octocat', token: '   ', repos: ['octocat/repo'] })).toEqual(
+      { github: { user: 'octocat', repos: ['octocat/repo'] } },
+    );
+  });
+
   it('always sends user and repos, even when empty', () => {
     expect(toGithubConfigPatch({ user: '', token: '', repos: [] })).toEqual({
       github: { user: '', repos: [] },

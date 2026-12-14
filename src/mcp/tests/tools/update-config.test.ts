@@ -3,6 +3,7 @@ import { createTestServer, getTextContent } from './helpers.js';
 import { z } from 'zod';
 import { registerUpdateConfig } from '../../tools/update-config.js';
 import { createStore } from '../../../storage/index.js';
+import { mcpLogger } from '../../logger.js';
 
 vi.mock('../../../lib/logger/logger.js', () => ({
   moduleLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
@@ -49,6 +50,23 @@ describe('update_config tool', () => {
     expect(vi.mocked(clearConfigCache)).toHaveBeenCalledOnce();
     const parsed = JSON.parse(getTextContent(result));
     expect(parsed.status).toBe('ok');
+  });
+
+  it('logs patch keys, not secret values', async () => {
+    const { client } = await createTestServer((srv) => registerUpdateConfig(srv, createStore()));
+
+    await client.callTool({
+      name: 'update_config',
+      arguments: {
+        patch: { github: { user: 'octocat', token: 'gh-secret', repos: [] } },
+      },
+    });
+
+    expect(vi.mocked(mcpLogger.debug)).toHaveBeenCalledWith(
+      { patchKeys: ['github'] },
+      'tool.update_config.start',
+    );
+    expect(JSON.stringify(vi.mocked(mcpLogger.debug).mock.calls)).not.toContain('gh-secret');
   });
 
   it('returns error when core function fails', async () => {

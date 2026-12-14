@@ -109,6 +109,7 @@ export function GithubPanel({
 
     try {
       await onSave(toGithubConfigPatch({ user: userDraft, token: tokenDraft, repos: reposDraft }));
+      setTokenDraft('');
       setDirtyUser(false);
       setDirtyRepos(false);
     } catch (err) {
@@ -152,7 +153,7 @@ export function GithubPanel({
         draft={tokenDraft}
         hasSavedSecret={hasToken}
         onChange={(value) => {
-          setTokenDraft(value);
+          setTokenDraft(value.trim());
         }}
         disabled={readonly || submitting}
       />

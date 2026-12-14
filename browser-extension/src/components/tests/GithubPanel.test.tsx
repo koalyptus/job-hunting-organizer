@@ -83,11 +83,53 @@ describe('GithubPanel', () => {
     const { onSave } = renderPanel();
 
     fireEvent.change(tokenInput(), { target: { value: '  gh-new  ' } });
+    expect(tokenInput().value).toBe('gh-new');
     fireEvent.click(saveButton());
 
     await waitFor(() =>
       expect(onSave).toHaveBeenCalledWith({
         github: { user: 'octocat', repos: ['octocat/repo', 'octocat/other'], token: 'gh-new' },
+      }),
+    );
+  });
+
+  it('treats a whitespace-only token as empty and keeps the stored token', async () => {
+    const { onSave } = renderPanel();
+
+    fireEvent.change(tokenInput(), { target: { value: '   ' } });
+    expect(tokenInput().value).toBe('');
+    fireEvent.click(saveButton());
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith({
+        github: { user: 'octocat', repos: ['octocat/repo', 'octocat/other'] },
+      }),
+    );
+  });
+
+  it('clears a saved token so later saves keep the stored value', async () => {
+    const { onSave } = renderPanel();
+
+    fireEvent.change(tokenInput(), { target: { value: 'gh-new' } });
+    fireEvent.click(saveButton());
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith({
+        github: {
+          user: 'octocat',
+          repos: ['octocat/repo', 'octocat/other'],
+          token: 'gh-new',
+        },
+      }),
+    );
+    await waitFor(() => expect(tokenInput().value).toBe(''));
+
+    fireEvent.change(userInput(), { target: { value: 'new-user' } });
+    fireEvent.click(saveButton());
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenLastCalledWith({
+        github: { user: 'new-user', repos: ['octocat/repo', 'octocat/other'] },
       }),
     );
   });

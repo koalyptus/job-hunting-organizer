@@ -29,8 +29,9 @@ export interface GithubConfigPatch {
 /**
  * Build the github patch for validated form values.
  *
- * The user and repos are always sent; the token is sent only when the draft
- * is non-empty. Empty repos entries are dropped and every value is trimmed.
+ * The user and repos are always sent; the token is sent only when the
+ * trimmed draft is non-empty, so a whitespace-only draft keeps the stored
+ * token. Empty repos entries are dropped and every value is trimmed.
  *
  * @param values - Form values, including the untyped token draft.
  * @returns The patch in the shape `update_config` expects.
@@ -40,11 +41,13 @@ export function toGithubConfigPatch(values: {
   token: string;
   repos: readonly string[];
 }): GithubConfigPatch {
+  const token = values.token.trim();
+
   return {
     github: {
       user: values.user.trim(),
       repos: values.repos.map((repo) => repo.trim()).filter((repo) => repo !== ''),
-      ...(values.token !== '' ? { token: values.token.trim() } : {}),
+      ...(token !== '' ? { token } : {}),
     },
   };
 }
