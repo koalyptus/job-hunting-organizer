@@ -453,6 +453,101 @@ describe('background worker', () => {
     });
   });
 
+  it('reads github settings through read_config without the token', async () => {
+    mocks.callTool.mockResolvedValue(
+      okResult(
+        JSON.stringify({
+          github: {
+            user: 'octocat',
+            token: '*** (set GITHUB_TOKEN)',
+            repos: ['octocat/repo'],
+          },
+        }),
+      ),
+    );
+    const fn = await loadBackground();
+
+    expect(await fn({ type: 'bridge/globalGithubConfig' })).toEqual({
+      type: 'bridge/globalGithubConfig',
+      ok: true,
+      user: 'octocat',
+      repos: ['octocat/repo'],
+      hasToken: true,
+    });
+    expect(mocks.callTool).toHaveBeenCalledWith('read_config', {});
+  });
+
+  it('reports an empty github token as unset', async () => {
+    mocks.callTool.mockResolvedValue(
+      okResult(JSON.stringify({ github: { user: 'octocat', token: '', repos: [] } })),
+    );
+    const fn = await loadBackground();
+
+    expect(await fn({ type: 'bridge/globalGithubConfig' })).toEqual({
+      type: 'bridge/globalGithubConfig',
+      ok: true,
+      user: 'octocat',
+      repos: [],
+      hasToken: false,
+    });
+  });
+
+  it('returns bridge/error when the github read payload is not an object', async () => {
+    mocks.callTool.mockResolvedValue(okResult('nope'));
+    const fn = await loadBackground();
+
+    expect(await fn({ type: 'bridge/globalGithubConfig' })).toEqual({
+      type: 'bridge/globalGithubConfig',
+      ok: false,
+      error: 'Failed to read GitHub settings.',
+    });
+  });
+
+  it('returns bridge/error when the github read tool fails', async () => {
+    mocks.callTool.mockResolvedValue({ isError: true, text: ['boom'] });
+    const fn = await loadBackground();
+
+    expect(await fn({ type: 'bridge/globalGithubConfig' })).toEqual({
+      type: 'bridge/globalGithubConfig',
+      ok: false,
+      error: 'boom',
+    });
+  });
+
+  it('saves a github patch through update_config', async () => {
+    const fn = await loadBackground();
+    const patch = { github: { user: 'new-user', repos: ['new/repo'] } };
+
+    expect(await fn({ type: 'bridge/setGlobalGithub', patch })).toEqual({
+      type: 'bridge/setting',
+      ok: true,
+    });
+    expect(mocks.callTool).toHaveBeenCalledWith('update_config', { patch });
+  });
+
+  it('returns bridge/error when the github save rejects', async () => {
+    mocks.callTool.mockRejectedValue(new Error('config locked'));
+    const fn = await loadBackground();
+
+    expect(
+      await fn({
+        type: 'bridge/setGlobalGithub',
+        patch: { github: { user: 'octocat', repos: [] } },
+      }),
+    ).toEqual({ type: 'bridge/error', ok: false, error: 'config locked' });
+  });
+
+  it('rejects a setGlobalGithub message whose patch is invalid', async () => {
+    const fn = await loadBackground();
+
+    expect(
+      await fn({
+        type: 'bridge/setGlobalGithub',
+        patch: { github: { user: 'octocat', repos: 'nope' } },
+      }),
+    ).toEqual({ type: 'bridge/error', ok: false, error: 'invalid bridge message' });
+  });
+
   it('tests an LLM entry with the stored key', async () => {
     mocks.callTool.mockResolvedValue(okResult(JSON.stringify({ ok: true, model: 'gpt' })));
     const fn = await loadBackground();

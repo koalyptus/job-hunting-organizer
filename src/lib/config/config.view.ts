@@ -43,7 +43,11 @@ const REDACTION_MARKER = '***';
 export function redactSecrets<T>(config: T): T {
   const out = structuredClone(config);
   for (const { keyPath, envVar } of SECRET_PATHS) {
-    setAtPath(out, keyPath, `${REDACTION_MARKER} (set ${envVar})`);
+    // An empty string carries no secret; masking it would falsely signal
+    // "set" to readers that only see the redacted payload.
+    if (readStringAtPath(out, keyPath) !== '') {
+      setAtPath(out, keyPath, `${REDACTION_MARKER} (set ${envVar})`);
+    }
   }
   // LLM secrets live in either the legacy single-object shape or the
   // canonical array shape; handle both here instead of in SECRET_PATHS,
@@ -52,12 +56,40 @@ export function redactSecrets<T>(config: T): T {
   const llmMarker = `${REDACTION_MARKER} (set LLM_API_KEY)`;
   if (Array.isArray(llm)) {
     for (let i = 0; i < llm.length; i++) {
-      setAtPath(out, ['llm', String(i), 'apiKey'], llmMarker);
+      const entry = (llm as unknown[])[i];
+      if (isRecord(entry) && typeof entry.apiKey === 'string' && entry.apiKey !== '') {
+        setAtPath(out, ['llm', String(i), 'apiKey'], llmMarker);
+      }
     }
-  } else if (llm !== null && typeof llm === 'object') {
+  } else if (isRecord(llm) && typeof llm.apiKey === 'string' && llm.apiKey !== '') {
     setAtPath(out, ['llm', 'apiKey'], llmMarker);
   }
   return out;
+}
+
+/**
+ * Read a string value at a path, or '' when a branch is missing or the
+ * value is not a string.
+ * @param obj - Value to read from.
+ * @param path - Key path to the value.
+ * @returns The string value, or ''.
+ */
+function readStringAtPath(obj: unknown, path: readonly string[]): string {
+  let cur: unknown = obj;
+
+  for (const key of path) {
+    if (typeof cur !== 'object' || cur === null) {
+      return '';
+    }
+    cur = (cur as Record<string, unknown>)[key];
+  }
+
+  return typeof cur === 'string' ? cur : '';
+}
+
+/** Narrow an unknown value to a string record, or false. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**

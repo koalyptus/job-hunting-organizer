@@ -24,6 +24,19 @@ describe('isBridgeRequest', () => {
         patch: { cv: { path: '/cv.pdf' }, linkedin: { url: 'https://lnkd.in/y' } },
       }),
     ).toBe(true);
+    expect(isBridgeRequest({ type: 'bridge/globalGithubConfig' })).toBe(true);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setGlobalGithub',
+        patch: { github: { user: 'octocat', repos: ['octocat/repo'] } },
+      }),
+    ).toBe(true);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setGlobalGithub',
+        patch: { github: { user: 'octocat', repos: [], token: 'gh-new' } },
+      }),
+    ).toBe(true);
   });
 
   it('rejects non-objects, unknown types and malformed fields', () => {
@@ -62,6 +75,42 @@ describe('isBridgeRequest', () => {
       isBridgeRequest({
         type: 'bridge/setCampaignConfig',
         patch: { cv: { path: '' }, linkedin: 'nope' },
+      }),
+    ).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/setGlobalGithub' })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/setGlobalGithub', patch: null })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/setGlobalGithub', patch: [] })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/setGlobalGithub', patch: 'nope' })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/setGlobalGithub', patch: {} })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/setGlobalGithub', patch: { github: null } })).toBe(
+      false,
+    );
+    expect(isBridgeRequest({ type: 'bridge/setGlobalGithub', patch: { github: [] } })).toBe(false);
+    expect(
+      isBridgeRequest({ type: 'bridge/setGlobalGithub', patch: { github: { repos: [] } } }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setGlobalGithub',
+        patch: { github: { user: 1, repos: [] } },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setGlobalGithub',
+        patch: { github: { user: 'octocat', repos: 'nope' } },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setGlobalGithub',
+        patch: { github: { user: 'octocat', repos: [1] } },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setGlobalGithub',
+        patch: { github: { user: 'octocat', repos: [], token: 1 } },
       }),
     ).toBe(false);
   });

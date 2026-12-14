@@ -55,6 +55,22 @@ describe('redactSecrets', () => {
     expect(redacted.github.token).toContain('GITHUB_TOKEN');
   });
 
+  it('leaves an empty github token empty instead of redacting it', () => {
+    const config = {
+      ...SAMPLE_GLOBAL,
+      github: { user: 'me', token: '', repos: ['me/repo'] },
+    };
+    expect(redactSecrets(config).github.token).toBe('');
+  });
+
+  it('leaves an empty LLM api key empty instead of redacting it', () => {
+    const config = {
+      ...SAMPLE_GLOBAL,
+      llm: [{ ...SAMPLE_GLOBAL.llm[0]!, apiKey: '' }],
+    };
+    expect(redactSecrets(config).llm[0]!.apiKey).toBe('');
+  });
+
   it('preserves non-secret fields', () => {
     const redacted = redactSecrets(SAMPLE_GLOBAL);
     expect(redacted.llm[0]!.model).toBe('gpt-x');

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { BridgeRequest, BridgeResponse } from '@/src/bridge/messages';
 import type { CampaignConfigValues, CampaignSourcesPatch } from '@/src/lib/settings/sources';
+import type { GithubConfigPatch, GithubConfigValues } from '@/src/lib/settings/github';
 import type {
   LlmEntryConfig,
   LlmListPatch,
@@ -66,6 +67,12 @@ export interface BridgeSettingsState {
   llmConfigLoading: boolean;
   /** Why the LLM list read failed, when it did. */
   llmConfigError?: string;
+  /** Current GitHub user, repos, and whether a token is stored. */
+  githubValues: GithubConfigValues;
+  /** True while the GitHub read is in flight. */
+  githubLoading: boolean;
+  /** Why the GitHub read failed, when it did. */
+  githubError?: string;
   /** True while the initial bridge read is in flight. */
   loading: boolean;
   /**
@@ -96,6 +103,13 @@ export interface BridgeSettingsState {
    * @throws {Error} When the bridge rejects the patch or the save fails.
    */
   saveGlobalLlm: (patch: LlmListPatch) => Promise<void>;
+  /**
+   * Merge a github patch and refresh the bridge state.
+   *
+   * @param patch - The github patch in the form `update_config` expects.
+   * @throws {Error} When the bridge rejects the patch or the save fails.
+   */
+  saveGlobalGithub: (patch: GithubConfigPatch) => Promise<void>;
   /**
    * Test one provider connection without exposing the stored key.
    *
@@ -143,11 +157,19 @@ export function useBridgeSettings(): BridgeSettingsState {
   const [llmEntries, setLlmEntries] = useState<LlmEntryConfig[]>([]);
   const [llmConfigLoading, setLlmConfigLoading] = useState(true);
   const [llmConfigError, setLlmConfigError] = useState<string | undefined>();
+  const [githubValues, setGithubValues] = useState<GithubConfigValues>({
+    user: '',
+    repos: [],
+    hasToken: false,
+  });
+  const [githubLoading, setGithubLoading] = useState(true);
+  const [githubError, setGithubError] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
 
   const read = useCallback(async () => {
     setLoading(true);
     setCampaignConfigLoading(true);
+    setGithubLoading(true);
 
     let statusResponse: BridgeResponse | undefined;
 
@@ -160,6 +182,7 @@ export function useBridgeSettings(): BridgeSettingsState {
       setCampaignsError('Could not read campaigns.');
       setCampaignConfigLoading(false);
       setLlmConfigLoading(false);
+      setGithubLoading(false);
       setLoading(false);
       return;
     }
@@ -225,6 +248,30 @@ export function useBridgeSettings(): BridgeSettingsState {
       setLlmConfigError('Failed to read LLM settings.');
     }
     setLlmConfigLoading(false);
+
+    let githubResponse: BridgeResponse | undefined;
+
+    try {
+      githubResponse = await send({ type: 'bridge/globalGithubConfig' });
+    } catch {
+      githubResponse = undefined;
+    }
+
+    if (githubResponse?.type === 'bridge/globalGithubConfig') {
+      if (githubResponse.ok) {
+        setGithubValues({
+          user: githubResponse.user,
+          repos: githubResponse.repos,
+          hasToken: githubResponse.hasToken,
+        });
+        setGithubError(undefined);
+      } else {
+        setGithubError(githubResponse.error);
+      }
+    } else {
+      setGithubError('Failed to read GitHub settings.');
+    }
+    setGithubLoading(false);
 
     setCampaign(
       statusResponse?.type === 'bridge/status' ? statusResponse.campaign : DEFAULT_CAMPAIGN,
@@ -311,6 +358,23 @@ export function useBridgeSettings(): BridgeSettingsState {
     [read],
   );
 
+  const saveGlobalGithub = useCallback(
+    async (patch: GithubConfigPatch) => {
+      const response = await send({ type: 'bridge/setGlobalGithub', patch });
+
+      if (response?.type === 'bridge/error') {
+        throw new Error(response.error);
+      }
+
+      if (response?.type !== 'bridge/setting') {
+        throw new Error('Could not save the GitHub settings.');
+      }
+
+      await read();
+    },
+    [read],
+  );
+
   const testLlm = useCallback(async (request: LlmTestRequest) => {
     try {
       const response = await send({ type: 'bridge/testLlm', ...request });
@@ -340,11 +404,15 @@ export function useBridgeSettings(): BridgeSettingsState {
     llmEntries,
     llmConfigLoading,
     llmConfigError,
+    githubValues,
+    githubLoading,
+    githubError,
     loading,
     saveUrl,
     switchCampaign,
     saveCampaignConfig,
     saveGlobalLlm,
+    saveGlobalGithub,
     testLlm,
     refresh: read,
   };

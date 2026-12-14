@@ -1,4 +1,5 @@
 import type { CampaignConfigValues, CampaignSourcesPatch } from '@/src/lib/settings/sources';
+import type { GithubConfigPatch, GithubConfigValues } from '@/src/lib/settings/github';
 import type {
   LlmEntryConfig,
   LlmListPatchEntry,
@@ -18,6 +19,8 @@ export type BridgeRequest =
   | { type: 'bridge/setCampaignConfig'; patch: CampaignSourcesPatch }
   | { type: 'bridge/globalLlmConfig' }
   | { type: 'bridge/setGlobalLlm'; llm: LlmListPatchEntry[] }
+  | { type: 'bridge/globalGithubConfig' }
+  | { type: 'bridge/setGlobalGithub'; patch: GithubConfigPatch }
   | ({ type: 'bridge/testLlm' } & LlmTestRequest);
 
 /** Message returned by the background worker. */
@@ -33,6 +36,8 @@ export type BridgeResponse =
   | { type: 'bridge/campaignConfig'; ok: false; error: string }
   | { type: 'bridge/globalLlmConfig'; ok: true; llm: LlmEntryConfig[] }
   | { type: 'bridge/globalLlmConfig'; ok: false; error: string }
+  | ({ type: 'bridge/globalGithubConfig'; ok: true } & GithubConfigValues)
+  | { type: 'bridge/globalGithubConfig'; ok: false; error: string }
   | { type: 'bridge/testLlm'; ok: true; result: LlmTestResult }
   | { type: 'bridge/testLlm'; ok: false; error: string }
   | { type: 'bridge/setting'; ok: true }
@@ -77,11 +82,17 @@ export function isBridgeRequest(message: unknown): message is BridgeRequest {
     case 'bridge/globalLlmConfig':
       return true;
 
+    case 'bridge/globalGithubConfig':
+      return true;
+
     case 'bridge/testLlm':
       return true;
 
     case 'bridge/setGlobalLlm':
       return Array.isArray(candidate.llm);
+
+    case 'bridge/setGlobalGithub':
+      return isGithubPatch(candidate.patch);
 
     default:
       return false;
@@ -91,6 +102,29 @@ export function isBridgeRequest(message: unknown): message is BridgeRequest {
 /** Check the section form of a campaign config patch. */
 function isCampaignSourcesPatch(value: unknown): value is CampaignSourcesPatch {
   return isStringSection(value, 'cv', 'path') && isStringSection(value, 'linkedin', 'url');
+}
+
+/** Check a github patch: a `github` object with a string user, string repos, and an optional string token. */
+function isGithubPatch(value: unknown): value is GithubConfigPatch {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+
+  const github = (value as Record<string, unknown>)['github'];
+
+  if (typeof github !== 'object' || github === null || Array.isArray(github)) {
+    return false;
+  }
+
+  const section = github as Record<string, unknown>;
+  const token = section['token'];
+
+  return (
+    typeof section['user'] === 'string' &&
+    Array.isArray(section['repos']) &&
+    section['repos'].every((repo) => typeof repo === 'string') &&
+    (token === undefined || typeof token === 'string')
+  );
 }
 
 /** Check one string field of a patch section. */

@@ -10,6 +10,7 @@ import {
   setCampaign,
 } from '@/src/bridge/settings';
 import { extractCampaignConfigValues } from '@/src/lib/settings/sources';
+import { extractGithubConfigValues } from '@/src/lib/settings/github';
 import { toLlmEntries, type LlmTestResult } from '@/src/lib/settings/llm';
 
 /**
@@ -243,6 +244,41 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
       try {
         await callToolText(await getClient(), 'update_config', {
           patch: { llm: request.llm },
+        });
+
+        return { type: 'bridge/setting', ok: true };
+      } catch (err) {
+        return { type: 'bridge/error', ok: false, error: errorMessage(err) };
+      }
+    }
+
+    case 'bridge/globalGithubConfig': {
+      try {
+        const text = await callToolText(await getClient(), 'read_config', {});
+        const config = parsePayload(text);
+
+        if (typeof config !== 'object' || config === null) {
+          return {
+            type: 'bridge/globalGithubConfig',
+            ok: false,
+            error: 'Failed to read GitHub settings.',
+          };
+        }
+
+        return {
+          type: 'bridge/globalGithubConfig',
+          ok: true,
+          ...extractGithubConfigValues(config),
+        };
+      } catch (err) {
+        return { type: 'bridge/globalGithubConfig', ok: false, error: errorMessage(err) };
+      }
+    }
+
+    case 'bridge/setGlobalGithub': {
+      try {
+        await callToolText(await getClient(), 'update_config', {
+          patch: request.patch,
         });
 
         return { type: 'bridge/setting', ok: true };

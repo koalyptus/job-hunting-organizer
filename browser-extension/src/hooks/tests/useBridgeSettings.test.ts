@@ -751,6 +751,137 @@ describe('LLM config', () => {
   });
 });
 
+describe('GitHub config', () => {
+  const baseResponses = (github: unknown) => ({
+    'bridge/status': status('http://a/mcp'),
+    'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+    'bridge/campaignConfig': {
+      type: 'bridge/campaignConfig',
+      ok: true,
+      cvPath: '',
+      linkedinUrl: '',
+    },
+    'bridge/globalLlmConfig': { type: 'bridge/globalLlmConfig', ok: true, llm: [] },
+    'bridge/globalGithubConfig': github,
+  });
+
+  const githubRead = (user: string, repos: string[], hasToken: boolean) => ({
+    type: 'bridge/globalGithubConfig',
+    ok: true as const,
+    user,
+    repos,
+    hasToken,
+  });
+
+  it('loads github values without the token', async () => {
+    responses = baseResponses(githubRead('octocat', ['octocat/repo'], true));
+    const { result } = await mount();
+
+    expect(result.current.githubValues).toEqual({
+      user: 'octocat',
+      repos: ['octocat/repo'],
+      hasToken: true,
+    });
+    expect(result.current.githubLoading).toBe(false);
+    expect(result.current.githubError).toBeUndefined();
+  });
+
+  it('reports the bridge error when the github read fails', async () => {
+    responses = baseResponses({
+      type: 'bridge/globalGithubConfig',
+      ok: false,
+      error: 'config exploded',
+    });
+    const { result } = await mount();
+
+    expect(result.current.githubValues).toEqual({ user: '', repos: [], hasToken: false });
+    expect(result.current.githubError).toBe('config exploded');
+    expect(result.current.githubLoading).toBe(false);
+  });
+
+  it('falls back to a generic error for an unexpected github reply', async () => {
+    responses = baseResponses(status('http://a/mcp'));
+    const { result } = await mount();
+
+    expect(result.current.githubError).toBe('Failed to read GitHub settings.');
+  });
+
+  it('treats a rejected github request as a failed read', async () => {
+    responses = baseResponses(() => Promise.reject(new Error('bridge exploded')));
+    const { result } = await mount();
+
+    expect(result.current.githubError).toBe('Failed to read GitHub settings.');
+  });
+
+  it('saves a github patch and refreshes the values', async () => {
+    let calls = 0;
+    responses = {
+      ...baseResponses(() => {
+        calls += 1;
+        return calls === 1 ? githubRead('old', [], false) : githubRead('new', ['new/repo'], true);
+      }),
+      'bridge/setGlobalGithub': { type: 'bridge/setting', ok: true },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await result.current.saveGlobalGithub({ github: { user: 'new', repos: ['new/repo'] } });
+    });
+
+    expect(send).toHaveBeenCalledWith({
+      type: 'bridge/setGlobalGithub',
+      patch: { github: { user: 'new', repos: ['new/repo'] } },
+    });
+    expect(result.current.githubValues).toEqual({
+      user: 'new',
+      repos: ['new/repo'],
+      hasToken: true,
+    });
+  });
+
+  it('surfaces the bridge error when it refuses the github save', async () => {
+    responses = {
+      ...baseResponses(githubRead('octocat', [], false)),
+      'bridge/setGlobalGithub': { type: 'bridge/error', ok: false, error: 'config locked' },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(
+        result.current.saveGlobalGithub({ github: { user: 'octocat', repos: [] } }),
+      ).rejects.toThrow('config locked');
+    });
+  });
+
+  it('falls back to a generic error for an unexpected github save reply', async () => {
+    responses = {
+      ...baseResponses(githubRead('octocat', [], false)),
+      'bridge/setGlobalGithub': status('http://a/mcp'),
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(
+        result.current.saveGlobalGithub({ github: { user: 'octocat', repos: [] } }),
+      ).rejects.toThrow('Could not save the GitHub settings.');
+    });
+  });
+
+  it('falls back to a generic error when the bridge sends no github save reply', async () => {
+    responses = {
+      ...baseResponses(githubRead('octocat', [], false)),
+      'bridge/setGlobalGithub': null,
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(
+        result.current.saveGlobalGithub({ github: { user: 'octocat', repos: [] } }),
+      ).rejects.toThrow('Could not save the GitHub settings.');
+    });
+  });
+});
+
 describe('campaigns', () => {
   it('lists the campaigns and tracks the active campaign', async () => {
     responses = {

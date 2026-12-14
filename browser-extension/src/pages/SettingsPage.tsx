@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CampaignSelector } from '@/src/components/CampaignSelector';
+import { GithubPanel } from '@/src/components/GithubPanel';
 import { LLMProviderPanel } from '@/src/components/LLMProviderPanel';
 import { OfflineBanner } from '@/src/components/OfflineBanner';
 import { SettingsPanel } from '@/src/components/SettingsPanel';
@@ -39,6 +40,10 @@ export function SettingsPage() {
     llmConfigLoading,
     llmConfigError,
     saveGlobalLlm,
+    githubValues,
+    githubLoading,
+    githubError,
+    saveGlobalGithub,
     testLlm,
   } = useBridgeSettings();
   const [actionError, setActionError] = useState<string | undefined>();
@@ -65,6 +70,7 @@ export function SettingsPage() {
         <TabsTrigger value="bridge">Bridge</TabsTrigger>
         <TabsTrigger value="sources">Sources</TabsTrigger>
         <TabsTrigger value="llm">LLM</TabsTrigger>
+        <TabsTrigger value="github">GitHub</TabsTrigger>
       </TabsList>
 
       <TabsContent value="bridge">
@@ -109,6 +115,19 @@ export function SettingsPage() {
           onRefresh={refresh}
           onSave={saveGlobalLlm}
           onTest={testLlm}
+        />
+      </TabsContent>
+
+      <TabsContent value="github">
+        <GithubPanel
+          user={githubValues.user}
+          repos={githubValues.repos}
+          hasToken={githubValues.hasToken}
+          loading={githubLoading}
+          error={githubError}
+          disabled={offline}
+          onRefresh={refresh}
+          onSave={saveGlobalGithub}
         />
       </TabsContent>
     </Tabs>
