@@ -127,8 +127,6 @@ export function SettingsPage() {
             profilePath={campaignPaths.profilePath}
             loading={campaignConfigLoading}
             error={campaignConfigError}
-            disabled={offline || campaignConfigError !== undefined}
-            onSave={saveCampaignConfig}
           />
         </div>
       </TabsContent>

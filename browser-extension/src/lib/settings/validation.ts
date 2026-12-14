@@ -303,10 +303,3 @@ export const CAMPAIGN_ADVANCED_FIELDS: readonly FieldSpec[] = [
   { key: 'applied.dir', label: 'Applied folder', kind: 'path' },
   { key: 'profile.path', label: 'Profile path', kind: 'path' },
 ];
-
-/** The profile path field the Campaign tab edits (issue #162). */
-export const CAMPAIGN_PROFILE_FIELD: FieldSpec = {
-  key: 'profile.path',
-  label: 'Profile path',
-  kind: 'path',
-};
