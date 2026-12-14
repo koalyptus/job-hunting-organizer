@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BRIDGE_URL_ERROR, isValidBridgeUrl } from '@/src/bridge/settings';
 import {
+  CAMPAIGN_ADVANCED_FIELDS,
   CAMPAIGN_SETTINGS_FIELDS,
   GLOBAL_SETTINGS_FIELDS,
   LLM_ENTRY_FIELDS,
@@ -19,6 +20,14 @@ describe('LOG_LEVELS', () => {
 });
 
 describe('validateField: text and path', () => {
+  it('rejects a NUL character in a path', () => {
+    const pathSpec: FieldSpec = { key: 'path', label: 'Applied folder', kind: 'path' };
+
+    expect(validateField(pathSpec, '/bad\0path')).toBe(
+      'Applied folder must not contain a null character.',
+    );
+    expect(validateField(pathSpec, '/good/path')).toBeNull();
+  });
   it('accepts non-empty text', () => {
     expect(validateField(textSpec, 'octocat')).toBeNull();
   });
@@ -448,6 +457,43 @@ describe('validateSettingsValues: campaign settings', () => {
 
   it('accepts an all-empty campaign form', () => {
     expect(validateSettingsValues({}, CAMPAIGN_SETTINGS_FIELDS).ok).toBe(true);
+  });
+});
+
+describe('CAMPAIGN_ADVANCED_FIELDS', () => {
+  it('accepts trimmed paths and clears empty ones', () => {
+    const result = validateSettingsValues(
+      { 'applied.dir': '  /new/applied  ', 'profile.path': '  /new/profile.md  ' },
+      CAMPAIGN_ADVANCED_FIELDS,
+    );
+
+    expect(result.ok).toBe(true);
+    expect(result.ok ? result.values : {}).toEqual({
+      'applied.dir': '/new/applied',
+      'profile.path': '/new/profile.md',
+    });
+  });
+
+  it('accepts empty paths and clears them', () => {
+    const result = validateSettingsValues(
+      { 'applied.dir': '', 'profile.path': '' },
+      CAMPAIGN_ADVANCED_FIELDS,
+    );
+
+    expect(result.ok).toBe(true);
+    expect(result.ok ? result.values : {}).toEqual({ 'applied.dir': '', 'profile.path': '' });
+  });
+
+  it('rejects a NUL character in either path with a field-level error', () => {
+    expect(
+      validateSettingsValues(
+        { 'applied.dir': '/bad\0path', 'profile.path': '/profile.md' },
+        CAMPAIGN_ADVANCED_FIELDS,
+      ),
+    ).toEqual({
+      ok: false,
+      errors: { 'applied.dir': 'Applied folder must not contain a null character.' },
+    });
   });
 });
 

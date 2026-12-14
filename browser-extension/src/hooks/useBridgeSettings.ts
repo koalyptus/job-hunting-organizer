@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { BridgeRequest, BridgeResponse } from '@/src/bridge/messages';
-import type { CampaignConfigValues, CampaignSourcesPatch } from '@/src/lib/settings/sources';
+import type {
+  CampaignConfigPatch,
+  CampaignConfigValues,
+  CampaignPathsValues,
+} from '@/src/lib/settings/sources';
 import type { GithubConfigPatch, GithubConfigValues } from '@/src/lib/settings/github';
 import type {
   LlmEntryConfig,
@@ -57,6 +61,8 @@ export interface BridgeSettingsState {
   campaignsError?: string;
   /** Current CV path and LinkedIn URL of the active campaign. */
   campaignConfig: CampaignConfigValues;
+  /** Current applied folder and profile path of the active campaign. */
+  campaignPaths: CampaignPathsValues;
   /** True while the campaign config read is in flight. */
   campaignConfigLoading: boolean;
   /** Why the campaign config read failed, when it did. */
@@ -90,12 +96,13 @@ export interface BridgeSettingsState {
    */
   switchCampaign: (campaign: string) => Promise<void>;
   /**
-   * Merge a campaign config patch and refresh the bridge state.
+   * Merge a campaign config patch (sources or advanced paths) and refresh
+   * the bridge state.
    *
    * @param patch - Section patch in the form `update_campaign_config` expects.
    * @throws {Error} When the bridge rejects the patch or the save fails.
    */
-  saveCampaignConfig: (patch: CampaignSourcesPatch) => Promise<void>;
+  saveCampaignConfig: (patch: CampaignConfigPatch) => Promise<void>;
   /**
    * Merge a full LLM list patch and refresh the bridge state.
    *
@@ -151,6 +158,10 @@ export function useBridgeSettings(): BridgeSettingsState {
   const [campaignConfig, setCampaignConfig] = useState<CampaignConfigValues>({
     cvPath: '',
     linkedinUrl: '',
+  });
+  const [campaignPaths, setCampaignPaths] = useState<CampaignPathsValues>({
+    appliedDir: '',
+    profilePath: '',
   });
   const [campaignConfigLoading, setCampaignConfigLoading] = useState(true);
   const [campaignConfigError, setCampaignConfigError] = useState<string | undefined>();
@@ -219,6 +230,10 @@ export function useBridgeSettings(): BridgeSettingsState {
         setCampaignConfig({
           cvPath: configResponse.cvPath,
           linkedinUrl: configResponse.linkedinUrl,
+        });
+        setCampaignPaths({
+          appliedDir: configResponse.appliedDir,
+          profilePath: configResponse.profilePath,
         });
         setCampaignConfigError(undefined);
       } else {
@@ -325,7 +340,7 @@ export function useBridgeSettings(): BridgeSettingsState {
   );
 
   const saveCampaignConfig = useCallback(
-    async (patch: CampaignSourcesPatch) => {
+    async (patch: CampaignConfigPatch) => {
       const response = await send({ type: 'bridge/setCampaignConfig', patch });
 
       if (response?.type === 'bridge/error') {
@@ -401,6 +416,7 @@ export function useBridgeSettings(): BridgeSettingsState {
     campaignConfig,
     campaignConfigLoading,
     campaignConfigError,
+    campaignPaths,
     llmEntries,
     llmConfigLoading,
     llmConfigError,

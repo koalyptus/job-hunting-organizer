@@ -9,7 +9,10 @@ import {
   setBridgeUrl,
   setCampaign,
 } from '@/src/bridge/settings';
-import { extractCampaignConfigValues } from '@/src/lib/settings/sources';
+import {
+  extractCampaignConfigValues,
+  extractCampaignPathsValues,
+} from '@/src/lib/settings/sources';
 import { extractGithubConfigValues } from '@/src/lib/settings/github';
 import { toLlmEntries, type LlmTestResult } from '@/src/lib/settings/llm';
 
@@ -198,7 +201,12 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
           };
         }
 
-        return { type: 'bridge/campaignConfig', ok: true, ...extractCampaignConfigValues(config) };
+        return {
+          type: 'bridge/campaignConfig',
+          ok: true,
+          ...extractCampaignConfigValues(config),
+          ...extractCampaignPathsValues(config),
+        };
       } catch (err) {
         return { type: 'bridge/campaignConfig', ok: false, error: errorMessage(err) };
       }

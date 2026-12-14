@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CampaignPanel } from '@/src/components/CampaignPanel';
 import { CampaignSelector } from '@/src/components/CampaignSelector';
 import { GithubPanel } from '@/src/components/GithubPanel';
 import { LLMProviderPanel } from '@/src/components/LLMProviderPanel';
@@ -33,6 +34,7 @@ export function SettingsPage() {
     switchCampaign,
     refresh,
     campaignConfig,
+    campaignPaths,
     campaignConfigLoading,
     campaignConfigError,
     saveCampaignConfig,
@@ -69,6 +71,7 @@ export function SettingsPage() {
       <TabsList>
         <TabsTrigger value="bridge">Bridge</TabsTrigger>
         <TabsTrigger value="sources">Sources</TabsTrigger>
+        <TabsTrigger value="campaign">Campaign</TabsTrigger>
         <TabsTrigger value="llm">LLM</TabsTrigger>
         <TabsTrigger value="github">GitHub</TabsTrigger>
       </TabsList>
@@ -98,6 +101,30 @@ export function SettingsPage() {
             key={campaign}
             cvPath={campaignConfig.cvPath}
             linkedinUrl={campaignConfig.linkedinUrl}
+            loading={campaignConfigLoading}
+            error={campaignConfigError}
+            disabled={offline || campaignConfigError !== undefined}
+            onSave={saveCampaignConfig}
+          />
+        </div>
+      </TabsContent>
+
+      <TabsContent value="campaign">
+        <div className="flex flex-col gap-6">
+          <CampaignSelector
+            campaigns={campaigns}
+            campaign={campaign}
+            disabled={offline || loading || campaigns.length === 0}
+            loading={loading}
+            error={campaignError}
+            onChange={handleCampaignChange}
+          />
+
+          <CampaignPanel
+            key={campaign}
+            campaignName={campaign}
+            appliedDir={campaignPaths.appliedDir}
+            profilePath={campaignPaths.profilePath}
             loading={campaignConfigLoading}
             error={campaignConfigError}
             disabled={offline || campaignConfigError !== undefined}

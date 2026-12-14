@@ -158,9 +158,23 @@ function validateEnum(spec: FieldSpec, value: string): string | null {
     : invalid(spec, `${spec.label} must be one of: ${options.join(', ')}.`);
 }
 
+/**
+ * Reject a NUL character in a path.
+ *
+ * A path cannot contain NUL on any supported platform, so it is a format
+ * error rather than an existence or permission question. Everything else
+ * about a path (existence, permissions, separators) is left to the user and
+ * the server.
+ */
+function validatePath(spec: FieldSpec, value: string): string | null {
+  return value.includes('\0')
+    ? invalid(spec, `${spec.label} must not contain a null character.`)
+    : null;
+}
+
 const validators: Record<FieldKind, FieldValidator> = {
   text: (_spec, _value) => null,
-  path: (_spec, _value) => null,
+  path: validatePath,
   secret: (_spec, _value) => null,
   url: validateUrl,
   number: validateNumber,
@@ -282,4 +296,10 @@ export const CAMPAIGN_SETTINGS_FIELDS: readonly FieldSpec[] = [
     integer: true,
     empty: 'omit',
   },
+];
+
+/** Advanced campaign paths the Campaign tab edits (issue #162). */
+export const CAMPAIGN_ADVANCED_FIELDS: readonly FieldSpec[] = [
+  { key: 'applied.dir', label: 'Applied folder', kind: 'path' },
+  { key: 'profile.path', label: 'Profile path', kind: 'path' },
 ];
