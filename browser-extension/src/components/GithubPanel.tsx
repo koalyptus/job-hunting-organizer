@@ -7,6 +7,10 @@ import { toGithubConfigPatch, type GithubConfigPatch } from '@/src/lib/settings/
 
 const INPUT_CLASS = 'border-input h-9 min-w-0 flex-1 rounded-md border bg-transparent px-2 text-sm';
 
+// A plain field input: no flex utilities, so the column layout gives it the
+// standard full width and h-9 height instead of letting flex-basis resize it.
+const FIELD_INPUT_CLASS = 'border-input h-9 rounded-md border bg-transparent px-2 text-sm';
+
 /** Props for {@link GithubPanel}. */
 export interface GithubPanelProps {
   /** Current GitHub username, empty when unset. */
@@ -130,7 +134,7 @@ export function GithubPanel({
       >
         <input
           id="github-user"
-          className={INPUT_CLASS}
+          className={FIELD_INPUT_CLASS}
           value={userDraft}
           onChange={(event) => {
             setUserDraft(event.target.value);

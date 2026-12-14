@@ -283,4 +283,12 @@ describe('GithubPanel', () => {
 
     expect(await screen.findByText('new/repo')).toBeTruthy();
   });
+
+  it('gives the GitHub user input the standard field height class', () => {
+    renderPanel();
+
+    expect(userInput().className).toContain('h-9');
+    expect(userInput().className).not.toContain('flex-1');
+    expect(tokenInput().className).toContain('h-9');
+  });
 });
