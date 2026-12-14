@@ -263,4 +263,24 @@ describe('GithubPanel', () => {
     expect(screen.queryByText('octocat/repo')).toBeNull();
     expect(screen.getByText('octocat/other')).toBeTruthy();
   });
+
+  it('puts Save after the Repositories section', () => {
+    renderPanel();
+
+    const repositories = screen.getByRole('region', { name: 'Repositories' });
+    // 4 === Node.DOCUMENT_POSITION_FOLLOWING
+    expect((repositories.compareDocumentPosition(saveButton()) & 4) !== 0).toBe(true);
+  });
+
+  it('adds a repo when Enter is pressed in the repo input', async () => {
+    renderPanel();
+
+    fireEvent.keyDown(repoInput(), { key: 'a' });
+    expect(screen.queryByText('new/repo')).toBeNull();
+
+    fireEvent.change(repoInput(), { target: { value: 'new/repo' } });
+    fireEvent.keyDown(repoInput(), { key: 'Enter' });
+
+    expect(await screen.findByText('new/repo')).toBeTruthy();
+  });
 });

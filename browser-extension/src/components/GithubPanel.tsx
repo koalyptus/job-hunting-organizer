@@ -29,7 +29,7 @@ export interface GithubPanelProps {
 
 /**
  * Settings panel for the GitHub account: username, masked token and the
- * repositories to mine.
+ * repositories to mine, with Save at the bottom.
  *
  * The token draft is always empty; an empty draft keeps the stored token, so
  * the patch omits `token` and the server merges it into the current github
@@ -115,57 +115,43 @@ export function GithubPanel({
   }
 
   return (
-    <>
-      <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
-        {error !== undefined ? (
-          <OfflineBanner message={error} onRetry={() => void onRefresh()} />
-        ) : null}
+    <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+      {error !== undefined ? (
+        <OfflineBanner message={error} onRetry={() => void onRefresh()} />
+      ) : null}
 
-        {loading ? <p className="text-xs text-muted-foreground">Loading GitHub settings…</p> : null}
+      {loading ? <p className="text-xs text-muted-foreground">Loading GitHub settings…</p> : null}
 
-        <SettingsField
+      <SettingsField
+        id="github-user"
+        label="GitHub user"
+        description="GitHub username used for profile mining."
+        status={userDraft === '' ? 'not-set' : 'set'}
+      >
+        <input
           id="github-user"
-          label="GitHub user"
-          description="GitHub username used for profile mining."
-          status={userDraft === '' ? 'not-set' : 'set'}
-        >
-          <input
-            id="github-user"
-            className={INPUT_CLASS}
-            value={userDraft}
-            onChange={(event) => {
-              setUserDraft(event.target.value);
-              setDirtyUser(true);
-            }}
-            placeholder="octocat"
-            disabled={readonly || submitting}
-            spellCheck={false}
-          />
-        </SettingsField>
-
-        <SecretField
-          id="github-token"
-          label="GitHub token"
-          draft={tokenDraft}
-          hasSavedSecret={hasToken}
-          onChange={(value) => {
-            setTokenDraft(value);
+          className={INPUT_CLASS}
+          value={userDraft}
+          onChange={(event) => {
+            setUserDraft(event.target.value);
+            setDirtyUser(true);
           }}
+          placeholder="octocat"
           disabled={readonly || submitting}
+          spellCheck={false}
         />
+      </SettingsField>
 
-        {saveError !== undefined ? (
-          <p role="alert" className="text-xs text-destructive">
-            {saveError}
-          </p>
-        ) : null}
-
-        <div>
-          <Button type="submit" size="sm" disabled={readonly || disabled || submitting}>
-            {submitting ? 'Saving…' : 'Save'}
-          </Button>
-        </div>
-      </form>
+      <SecretField
+        id="github-token"
+        label="GitHub token"
+        draft={tokenDraft}
+        hasSavedSecret={hasToken}
+        onChange={(value) => {
+          setTokenDraft(value);
+        }}
+        disabled={readonly || submitting}
+      />
 
       <section className="flex flex-col gap-2" aria-label="Repositories">
         <h2 className="text-sm font-semibold">Repositories</h2>
@@ -203,6 +189,12 @@ export function GithubPanel({
               setRepoInput(event.target.value);
               setRepoError(undefined);
             }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                addRepo();
+              }
+            }}
             placeholder="owner/repo"
             disabled={readonly || submitting}
             spellCheck={false}
@@ -224,6 +216,18 @@ export function GithubPanel({
           </p>
         ) : null}
       </section>
-    </>
+
+      {saveError !== undefined ? (
+        <p role="alert" className="text-xs text-destructive">
+          {saveError}
+        </p>
+      ) : null}
+
+      <div>
+        <Button type="submit" size="sm" disabled={readonly || disabled || submitting}>
+          {submitting ? 'Saving…' : 'Save'}
+        </Button>
+      </div>
+    </form>
   );
 }
