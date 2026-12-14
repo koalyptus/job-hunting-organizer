@@ -240,6 +240,29 @@ describe('campaign config', () => {
     expect(result.current.campaignConfigError).toBeUndefined();
   });
 
+  it('loads the applied folder and profile path of the active campaign', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp', true, 'default'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: true,
+        cvPath: '/cv/resume.pdf',
+        linkedinUrl: 'https://www.linkedin.com/in/octocat',
+        appliedDir: '/applications',
+        profilePath: '/profile.md',
+      },
+    };
+    const { result } = await mount();
+
+    expect(result.current.campaignPaths).toEqual({
+      appliedDir: '/applications',
+      profilePath: '/profile.md',
+    });
+    expect(result.current.campaignConfigLoading).toBe(false);
+    expect(result.current.campaignConfigError).toBeUndefined();
+  });
+
   it('reports the bridge error when the campaign config read fails', async () => {
     responses = {
       'bridge/status': status('http://a/mcp'),
@@ -313,6 +336,52 @@ describe('campaign config', () => {
     expect(result.current.campaignConfig).toEqual({
       cvPath: '/new.pdf',
       linkedinUrl: 'https://lnkd.in/y',
+    });
+  });
+
+  it('saves an advanced paths patch and refreshes the values', async () => {
+    let configCalls = 0;
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': () => {
+        configCalls += 1;
+        return configCalls === 1
+          ? {
+              type: 'bridge/campaignConfig',
+              ok: true,
+              cvPath: '',
+              linkedinUrl: '',
+              appliedDir: '/old-applications',
+              profilePath: '/old-profile.md',
+            }
+          : {
+              type: 'bridge/campaignConfig',
+              ok: true,
+              cvPath: '',
+              linkedinUrl: '',
+              appliedDir: '/new-applications',
+              profilePath: '/new-profile.md',
+            };
+      },
+      'bridge/setCampaignConfig': { type: 'bridge/setting', ok: true },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await result.current.saveCampaignConfig({
+        applied: { dir: '/new-applications' },
+        profile: { path: '/new-profile.md' },
+      });
+    });
+
+    expect(send).toHaveBeenCalledWith({
+      type: 'bridge/setCampaignConfig',
+      patch: { applied: { dir: '/new-applications' }, profile: { path: '/new-profile.md' } },
+    });
+    expect(result.current.campaignPaths).toEqual({
+      appliedDir: '/new-applications',
+      profilePath: '/new-profile.md',
     });
   });
 

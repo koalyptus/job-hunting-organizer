@@ -1,4 +1,11 @@
-import type { CampaignConfigValues, CampaignSourcesPatch } from '@/src/lib/settings/sources';
+import type {
+  CampaignAdvancedPatch,
+  CampaignConfigPatch,
+  CampaignConfigValues,
+  CampaignPathsValues,
+  CampaignProfilePatch,
+  CampaignSourcesPatch,
+} from '@/src/lib/settings/sources';
 import type { GithubConfigPatch, GithubConfigValues } from '@/src/lib/settings/github';
 import type {
   LlmEntryConfig,
@@ -16,7 +23,7 @@ export type BridgeRequest =
   | { type: 'bridge/setBridgeUrl'; url: string }
   | { type: 'bridge/setCampaign'; campaign: string }
   | { type: 'bridge/campaignConfig' }
-  | { type: 'bridge/setCampaignConfig'; patch: CampaignSourcesPatch }
+  | { type: 'bridge/setCampaignConfig'; patch: CampaignConfigPatch }
   | { type: 'bridge/globalLlmConfig' }
   | { type: 'bridge/setGlobalLlm'; llm: LlmListPatchEntry[] }
   | { type: 'bridge/globalGithubConfig' }
@@ -32,7 +39,7 @@ export type BridgeResponse =
   | { type: 'bridge/applications'; ok: false; error: string }
   | { type: 'bridge/track'; ok: true; slug: string }
   | { type: 'bridge/track'; ok: false; error: string }
-  | ({ type: 'bridge/campaignConfig'; ok: true } & CampaignConfigValues)
+  | ({ type: 'bridge/campaignConfig'; ok: true } & CampaignConfigValues & CampaignPathsValues)
   | { type: 'bridge/campaignConfig'; ok: false; error: string }
   | { type: 'bridge/globalLlmConfig'; ok: true; llm: LlmEntryConfig[] }
   | { type: 'bridge/globalLlmConfig'; ok: false; error: string }
@@ -77,7 +84,7 @@ export function isBridgeRequest(message: unknown): message is BridgeRequest {
       return true;
 
     case 'bridge/setCampaignConfig':
-      return isCampaignSourcesPatch(candidate.patch);
+      return isCampaignConfigPatch(candidate.patch);
 
     case 'bridge/globalLlmConfig':
       return true;
@@ -99,9 +106,34 @@ export function isBridgeRequest(message: unknown): message is BridgeRequest {
   }
 }
 
-/** Check the section form of a campaign config patch. */
+/** Check the section form of the Sources tab patch. */
 function isCampaignSourcesPatch(value: unknown): value is CampaignSourcesPatch {
   return isStringSection(value, 'cv', 'path') && isStringSection(value, 'linkedin', 'url');
+}
+
+/** Check the section form of a campaign config patch: sources, advanced paths, or profile only. */
+function isCampaignConfigPatch(value: unknown): value is CampaignConfigPatch {
+  return (
+    isCampaignSourcesPatch(value) || isCampaignAdvancedPatch(value) || isCampaignProfilePatch(value)
+  );
+}
+
+/** Check the profile-only section form of a campaign config patch. */
+function isCampaignProfilePatch(value: unknown): value is CampaignProfilePatch {
+  if (!isStringSection(value, 'profile', 'path')) {
+    return false;
+  }
+
+  const record = value as Record<string, unknown>;
+
+  // A profile-only patch must not smuggle in the other sections; an
+  // advanced patch is handled by its own guard instead.
+  return !('applied' in record) && !('cv' in record) && !('linkedin' in record);
+}
+
+/** Check the advanced path section form of a campaign config patch. */
+function isCampaignAdvancedPatch(value: unknown): value is CampaignAdvancedPatch {
+  return isStringSection(value, 'applied', 'dir') && isStringSection(value, 'profile', 'path');
 }
 
 /** Check a github patch: a `github` object with a string user, string repos, and an optional string token. */

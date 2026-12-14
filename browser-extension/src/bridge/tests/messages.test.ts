@@ -24,6 +24,18 @@ describe('isBridgeRequest', () => {
         patch: { cv: { path: '/cv.pdf' }, linkedin: { url: 'https://lnkd.in/y' } },
       }),
     ).toBe(true);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { applied: { dir: '/applications' }, profile: { path: '/profile.md' } },
+      }),
+    ).toBe(true);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { profile: { path: '/profile.md' } },
+      }),
+    ).toBe(true);
     expect(isBridgeRequest({ type: 'bridge/globalGithubConfig' })).toBe(true);
     expect(
       isBridgeRequest({
@@ -75,6 +87,48 @@ describe('isBridgeRequest', () => {
       isBridgeRequest({
         type: 'bridge/setCampaignConfig',
         patch: { cv: { path: '' }, linkedin: 'nope' },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { applied: { dir: '/applications' } },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { profile: {} },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { profile: { path: 7 } },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { cv: { path: '/cv.pdf' }, profile: { path: '/profile.md' } },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { linkedin: { url: 'https://lnkd.in/y' }, profile: { path: '/profile.md' } },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { applied: { dir: 1 }, profile: { path: '/profile.md' } },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { applied: { dir: '/applications' }, profile: { path: 7 } },
       }),
     ).toBe(false);
     expect(isBridgeRequest({ type: 'bridge/setGlobalGithub' })).toBe(false);

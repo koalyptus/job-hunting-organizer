@@ -589,6 +589,65 @@ describe('MCP tool handlers: campaign and config tools (real core)', () => {
     });
   });
 
+  it('update_campaign_config merges advanced paths and a following read shows them', async () => {
+    await writeCampaignConfig(baseCampaignConfig);
+
+    const { client } = await createTestServer((srv) => {
+      registerUpdateCampaignConfig(srv, createStore());
+      registerReadCampaignConfig(srv, createStore());
+    });
+
+    const patch = { applied: { dir: '/applications/new' }, profile: { path: '/profiles/new.md' } };
+    const result = await client.callTool({
+      name: 'update_campaign_config',
+      arguments: { campaign: 'default', patch },
+    });
+
+    expect(result.isError ?? false).toBe(false);
+    expect(JSON.parse(getTextContent(result)).status).toBe('ok');
+
+    const readResult = await client.callTool({
+      name: 'read_campaign_config',
+      arguments: { campaign: 'default' },
+    });
+    const config = JSON.parse(getTextContent(readResult));
+    expect(config.applied).toEqual({ dir: '/applications/new' });
+    expect(config.profile).toEqual({ path: '/profiles/new.md' });
+
+    const onDisk = JSON.parse(await readFile(campaignConfigPath(), 'utf8'));
+    expect(onDisk.applied).toEqual({ dir: '/applications/new' });
+    expect(onDisk.profile).toEqual({ path: '/profiles/new.md' });
+  });
+
+  it('update_campaign_config merges a profile-only patch and preserves applied', async () => {
+    await writeCampaignConfig(baseCampaignConfig);
+
+    const { client } = await createTestServer((srv) => {
+      registerUpdateCampaignConfig(srv, createStore());
+      registerReadCampaignConfig(srv, createStore());
+    });
+
+    const result = await client.callTool({
+      name: 'update_campaign_config',
+      arguments: { campaign: 'default', patch: { profile: { path: '/profiles/new.md' } } },
+    });
+
+    expect(result.isError ?? false).toBe(false);
+    expect(JSON.parse(getTextContent(result)).status).toBe('ok');
+
+    const readResult = await client.callTool({
+      name: 'read_campaign_config',
+      arguments: { campaign: 'default' },
+    });
+    const config = JSON.parse(getTextContent(readResult));
+    expect(config.profile).toEqual({ path: '/profiles/new.md' });
+    expect(config.applied).toEqual({ dir: '' });
+
+    const onDisk = JSON.parse(await readFile(campaignConfigPath(), 'utf8'));
+    expect(onDisk.profile).toEqual({ path: '/profiles/new.md' });
+    expect(onDisk.applied).toEqual({ dir: '' });
+  });
+
   it('update_campaign_config rejects an unknown top-level key without writing', async () => {
     const path = await writeCampaignConfig(baseCampaignConfig);
     const { client } = await createTestServer((srv) =>

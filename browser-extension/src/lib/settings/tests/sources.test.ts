@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { SOURCES_FIELDS, extractCampaignConfigValues, toCampaignConfigPatch } from '../sources';
+import {
+  SOURCES_FIELDS,
+  extractCampaignConfigValues,
+  extractCampaignPathsValues,
+  toCampaignAdvancedPatch,
+  toCampaignConfigPatch,
+} from '../sources';
 import { validateSettingsValues } from '../validation';
 
 describe('SOURCES_FIELDS', () => {
@@ -54,6 +60,53 @@ describe('toCampaignConfigPatch', () => {
 
   it('defaults missing values to empty strings', () => {
     expect(toCampaignConfigPatch({})).toEqual({ cv: { path: '' }, linkedin: { url: '' } });
+  });
+});
+
+describe('extractCampaignPathsValues', () => {
+  it('reads the applied folder and profile path from a config payload', () => {
+    expect(
+      extractCampaignPathsValues({
+        cv: { path: '/cv/resume.pdf' },
+        applied: { dir: '/applications' },
+        profile: { path: '/profile.md' },
+      }),
+    ).toEqual({ appliedDir: '/applications', profilePath: '/profile.md' });
+  });
+
+  it('degrades missing or malformed sections to empty strings', () => {
+    expect(extractCampaignPathsValues({})).toEqual({ appliedDir: '', profilePath: '' });
+    expect(extractCampaignPathsValues({ applied: {}, profile: { path: 7 } })).toEqual({
+      appliedDir: '',
+      profilePath: '',
+    });
+    expect(extractCampaignPathsValues({ applied: null, profile: 'nope' })).toEqual({
+      appliedDir: '',
+      profilePath: '',
+    });
+  });
+
+  it('returns empty values for a non-object payload', () => {
+    expect(extractCampaignPathsValues(null)).toEqual({ appliedDir: '', profilePath: '' });
+    expect(extractCampaignPathsValues('nope')).toEqual({ appliedDir: '', profilePath: '' });
+  });
+});
+
+describe('toCampaignAdvancedPatch', () => {
+  it('maps config paths to the advanced section patch the MCP tool merges', () => {
+    expect(
+      toCampaignAdvancedPatch({
+        'applied.dir': '/applications/new',
+        'profile.path': '/profiles/new.md',
+      }),
+    ).toEqual({
+      applied: { dir: '/applications/new' },
+      profile: { path: '/profiles/new.md' },
+    });
+  });
+
+  it('defaults missing values to empty strings', () => {
+    expect(toCampaignAdvancedPatch({})).toEqual({ applied: { dir: '' }, profile: { path: '' } });
   });
 });
 

@@ -13,6 +13,7 @@ const bridgeSettings: BridgeSettingsState = {
   campaign: 'default',
   campaignsError: undefined,
   campaignConfig: { cvPath: '/cv/resume.pdf', linkedinUrl: 'https://www.linkedin.com/in/octocat' },
+  campaignPaths: { appliedDir: '/applications', profilePath: '/profile.md' },
   campaignConfigLoading: false,
   campaignConfigError: undefined,
   llmEntries: [
@@ -50,6 +51,11 @@ function openSources(): void {
   fireEvent.click(screen.getByRole('tab', { name: 'Sources' }));
 }
 
+function openCampaign(): void {
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Campaign' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Campaign' }));
+}
+
 function openLlm(): void {
   fireEvent.mouseDown(screen.getByRole('tab', { name: 'LLM' }));
   fireEvent.click(screen.getByRole('tab', { name: 'LLM' }));
@@ -71,6 +77,10 @@ function cvInput(): HTMLInputElement {
 
 function linkedinInput(): HTMLInputElement {
   return screen.getByLabelText(/LinkedIn URL/i) as HTMLInputElement;
+}
+
+function campaignNameInput(): HTMLInputElement {
+  return screen.getByLabelText(/Campaign name/i) as HTMLInputElement;
 }
 
 function saveButton(): HTMLButtonElement {
@@ -245,6 +255,7 @@ describe('SettingsPage', () => {
       ...bridgeSettings,
       campaign: 'freelance',
       campaignConfig: { cvPath: '/cv/other.pdf', linkedinUrl: '' },
+      campaignPaths: { appliedDir: '/other-applications', profilePath: '/other-profile.md' },
     });
     view.rerender(<SettingsPage />);
 
@@ -418,5 +429,59 @@ describe('SettingsPage', () => {
         github: { user: 'new-user', repos: [] },
       }),
     );
+  });
+
+  describe('Campaign tab', () => {
+    it('renders the campaign name read-only and disabled', () => {
+      renderPage();
+      openCampaign();
+
+      expect(campaignNameInput().value).toBe('default');
+      expect(campaignNameInput().readOnly).toBe(true);
+      expect(campaignNameInput().disabled).toBe(true);
+      expect(screen.queryByLabelText(/Applied folder/i)).toBeNull();
+      expect(screen.queryByText(/Advanced/i)).toBeNull();
+    });
+
+    it('renders the campaign picker in the Campaign tab', () => {
+      renderPage();
+      openCampaign();
+
+      expect(screen.getByRole('combobox', { name: /campaign/i })).toBeTruthy();
+    });
+
+    it('asks the hook to switch when the Campaign tab picker changes', async () => {
+      const switchCampaign = vi.fn(async () => {});
+      renderPage({ switchCampaign });
+      openCampaign();
+
+      fireEvent.change(screen.getByRole('combobox', { name: /campaign/i }), {
+        target: { value: 'freelance' },
+      });
+
+      expect(switchCampaign).toHaveBeenCalledWith('freelance');
+    });
+
+    it('does not render a save action or confirmation for the read-only paths', () => {
+      renderPage();
+      openCampaign();
+
+      expect(screen.queryByRole('button', { name: /^save$/i })).toBeNull();
+      expect(screen.queryByText(/Confirm/i)).toBeNull();
+    });
+
+    it('shows the config read error', () => {
+      renderPage({ campaignConfigError: 'Could not read campaign config.' });
+      openCampaign();
+
+      expect(screen.getByText('Could not read campaign config.')).toBeTruthy();
+    });
+
+    it('shows the loading message while the campaign config loads', () => {
+      renderPage({ campaignConfigLoading: true });
+      openCampaign();
+
+      expect(screen.getByText('Loading campaign settings…')).toBeTruthy();
+    });
   });
 });
