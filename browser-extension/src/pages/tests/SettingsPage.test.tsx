@@ -455,7 +455,7 @@ describe('SettingsPage', () => {
 
       fireEvent.change(campaignNameInput(), { target: { value: 'renamed' } });
       fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
 
       await waitFor(() => expect(renameCampaign).toHaveBeenCalledWith('default', 'renamed'));
     });

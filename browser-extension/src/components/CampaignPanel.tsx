@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Button } from '@/src/components/ui/button';
 import { SettingsField } from '@/src/components/SettingsField';
 import { validateCampaignName } from '@/src/lib/settings/campaign-name';
@@ -20,15 +20,20 @@ export interface CampaignPanelProps {
 }
 
 /**
- * Settings panel for the campaign: its editable name behind an explicit
+ * Settings panel for the campaign: its editable name behind an inline
  * confirmation.
  *
  * The input is blocked while the campaign config is loading or has failed, or
- * while the bridge is offline, and the Rename action is disabled while the
- * name is unchanged or invalid. Submitting opens an inline confirmation that
- * names the old and new name; confirming calls `onRename` and keeps the
- * controls disabled until it settles, showing any backend error without
- * switching campaigns. Cancel (or Escape) restores the old name.
+ * while the bridge is offline, and Rename is disabled while the name is
+ * unchanged or invalid. Clicking Rename opens a confirmation directly below
+ * the button asking whether to rename the campaign from the old name to the
+ * new one; No restores the old name and Yes calls `onRename`. The
+ * confirmation keeps the input locked so the names in the question cannot go
+ * stale, disables Rename while it is open, and moves focus to the question
+ * (and back to the name field when it is cancelled, or to Rename after a
+ * successful rename). A failed rename keeps the confirmation
+ * open with the error so the user can retry or choose No; a successful one
+ * closes it. Cancel (or Escape) restores the old name.
  *
  * @param props - Component props.
  * @returns The campaign panel JSX.
@@ -44,6 +49,10 @@ export function CampaignPanel({
   const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [renameError, setRenameError] = useState<string | undefined>();
+  const renameButtonRef = useRef<HTMLButtonElement>(null);
+  const questionRef = useRef<HTMLParagraphElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const wasConfirming = useRef(false);
 
   const blocked = disabled || loading || error !== undefined;
   const unchanged = draft === campaignName;
@@ -51,6 +60,24 @@ export function CampaignPanel({
   const validationError =
     validationReason === undefined ? undefined : `Campaign name ${validationReason}.`;
   const renameDisabled = blocked || submitting || unchanged || validationError !== undefined;
+
+  // Focus the question when the confirmation opens and return focus to Rename
+  // when it closes; the initial mount must not steal focus.
+  useEffect(() => {
+    if (confirming === wasConfirming.current) {
+      return;
+    }
+    wasConfirming.current = confirming;
+    if (confirming) {
+      questionRef.current?.focus();
+    } else if (draft === campaignName) {
+      // Cancelling restores the old name, which Rename is disabled for, so
+      // focus the field the user can edit.
+      nameInputRef.current?.focus();
+    } else {
+      renameButtonRef.current?.focus();
+    }
+  }, [confirming]);
 
   function handleCancel(): void {
     setConfirming(false);
@@ -77,7 +104,6 @@ export function CampaignPanel({
       await onRename(campaignName, draft);
       setConfirming(false);
     } catch (err) {
-      setConfirming(false);
       setRenameError(err instanceof Error ? err.message : 'Could not rename the campaign.');
     } finally {
       setSubmitting(false);
@@ -109,6 +135,7 @@ export function CampaignPanel({
             className={INPUT_CLASS}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
+            ref={nameInputRef}
             disabled={blocked || submitting || confirming}
             aria-invalid={validationError !== undefined}
             aria-describedby={validationError !== undefined ? 'campaign-name-error' : undefined}
@@ -120,25 +147,40 @@ export function CampaignPanel({
       {loading ? <p className="text-xs text-muted-foreground">Loading campaign settings…</p> : null}
       {error !== undefined ? <p className="text-xs text-destructive">{error}</p> : null}
 
-      {renameError !== undefined ? (
-        <p role="alert" className="text-xs text-destructive">
-          {renameError}
-        </p>
-      ) : null}
+      <div className="flex items-center gap-2">
+        <Button
+          ref={renameButtonRef}
+          type="submit"
+          size="sm"
+          disabled={renameDisabled || confirming}
+        >
+          Rename
+        </Button>
+      </div>
 
       {confirming ? (
         <div
           role="group"
-          aria-label="Confirm campaign rename"
+          aria-labelledby="rename-confirm-question"
           className="flex flex-col gap-2 rounded-md border border-border p-3"
         >
-          <p className="text-sm font-medium">
+          <p
+            id="rename-confirm-question"
+            ref={questionRef}
+            tabIndex={-1}
+            className="text-sm font-medium"
+          >
             Rename campaign "{campaignName}" to "{draft}"?
           </p>
           <p className="text-xs text-muted-foreground">
             The campaign folder and its settings move under the new name; applications inside the
             campaign keep their paths.
           </p>
+          {renameError !== undefined ? (
+            <p role="alert" className="text-xs text-destructive">
+              {renameError}
+            </p>
+          ) : null}
           <div className="flex gap-2">
             <Button
               type="button"
@@ -147,7 +189,7 @@ export function CampaignPanel({
               onClick={handleCancel}
               disabled={submitting}
             >
-              Cancel
+              No
             </Button>
             <Button
               type="button"
@@ -155,17 +197,11 @@ export function CampaignPanel({
               onClick={() => void handleConfirm()}
               disabled={submitting}
             >
-              {submitting ? 'Renaming…' : 'Rename'}
+              {submitting ? 'Renaming…' : 'Yes'}
             </Button>
           </div>
         </div>
-      ) : (
-        <div>
-          <Button type="submit" size="sm" disabled={renameDisabled}>
-            Rename
-          </Button>
-        </div>
-      )}
+      ) : null}
     </form>
   );
 }

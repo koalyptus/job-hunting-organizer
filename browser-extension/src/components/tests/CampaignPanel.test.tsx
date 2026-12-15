@@ -25,15 +25,22 @@ function renderPanel(overrides: Partial<CampaignPanelProps> = {}) {
 
 const nameInput = () => screen.getByLabelText(/Campaign name/i) as HTMLInputElement;
 const renameButton = () => screen.getByRole('button', { name: 'Rename' }) as HTMLButtonElement;
+const noButton = () => screen.getByRole('button', { name: 'No' }) as HTMLButtonElement;
+const yesButton = () => screen.getByRole('button', { name: 'Yes' }) as HTMLButtonElement;
+const question = () => screen.getByText(/^Rename campaign "/) as HTMLElement;
 const form = () => document.querySelector('form') as HTMLFormElement;
 
 function editTo(name: string): void {
   fireEvent.change(nameInput(), { target: { value: name } });
 }
 
+function openConfirmation(): void {
+  fireEvent.click(renameButton());
+}
+
 function confirmRename(): void {
-  fireEvent.click(screen.getByRole('button', { name: 'Rename' })); // open confirmation
-  fireEvent.click(screen.getByRole('button', { name: 'Rename' })); // confirm
+  openConfirmation();
+  fireEvent.click(yesButton());
 }
 
 afterEach(cleanup);
@@ -58,16 +65,24 @@ describe('CampaignPanel', () => {
     expect(renameButton().disabled).toBe(false);
   });
 
-  it('opens a confirmation naming the old and new name', () => {
+  it('opens the confirmation beneath Rename and focuses the question', () => {
     renderPanel();
 
     editTo('renamed');
-    fireEvent.click(renameButton());
+    openConfirmation();
 
     expect(screen.getByText('Rename campaign "default" to "renamed"?')).toBeTruthy();
-    // The input locks while the confirmation is open.
+    expect(
+      screen.getByRole('group', { name: 'Rename campaign "default" to "renamed"?' }),
+    ).toBeTruthy();
+    // The button stays in place and is disabled while the block is open.
+    expect(renameButton().disabled).toBe(true);
     expect(nameInput().disabled).toBe(true);
-    expect(screen.getByRole('group', { name: 'Confirm campaign rename' })).toBeTruthy();
+    expect(document.activeElement).toBe(question());
+    // The confirmation appears after the button, not instead of it.
+    expect(
+      renameButton().compareDocumentPosition(question()) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it('blocks an invalid name with a field error and no confirmation', () => {
@@ -115,19 +130,23 @@ describe('CampaignPanel', () => {
     confirmRename();
 
     await waitFor(() => expect(rename).toHaveBeenCalledWith('default', 'renamed'));
-    expect(screen.queryByText(/Rename campaign/)).toBeNull();
+    await waitFor(() => expect(screen.queryByText(/Rename campaign/)).toBeNull());
+    expect(document.activeElement).toBe(renameButton());
   });
 
-  it('disables the controls while the rename is pending and shows the busy label', async () => {
+  it('disables the answers while the rename is pending and shows the busy label', async () => {
     const pending = deferred();
     const { rename } = renderPanel();
     rename.mockReturnValue(pending.promise);
 
     editTo('renamed');
-    confirmRename();
+    openConfirmation();
+    fireEvent.click(yesButton());
 
     const busy = screen.getByRole('button', { name: 'Renaming…' }) as HTMLButtonElement;
     expect(busy.disabled).toBe(true);
+    expect(noButton().disabled).toBe(true);
+    expect(renameButton().disabled).toBe(true);
     expect(nameInput().disabled).toBe(true);
 
     await act(async () => {
@@ -135,53 +154,66 @@ describe('CampaignPanel', () => {
     });
 
     await waitFor(() => expect(screen.queryByText(/Rename campaign/)).toBeNull());
+    expect(document.activeElement).toBe(renameButton());
   });
 
-  it('shows a backend error, keeps the draft and allows a retry', async () => {
+  it('keeps the confirmation open with the error and allows a retry', async () => {
     const { rename } = renderPanel();
-    rename.mockRejectedValue(new Error('campaign "renamed" already exists'));
+    rename
+      .mockRejectedValueOnce(new Error('campaign "renamed" already exists'))
+      .mockResolvedValueOnce(undefined);
 
     editTo('renamed');
-    confirmRename();
+    openConfirmation();
+    fireEvent.click(yesButton());
 
     expect(await screen.findByText('campaign "renamed" already exists')).toBeTruthy();
-    expect(screen.queryByText(/Rename campaign/)).toBeNull();
+    expect(question()).toBeTruthy();
+    expect(renameButton().disabled).toBe(true);
     expect(nameInput().value).toBe('renamed');
-    expect(renameButton().disabled).toBe(false);
+
+    fireEvent.click(yesButton());
+
+    await waitFor(() => expect(rename).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(/Rename campaign/)).toBeNull();
   });
 
-  it('falls back to a generic message when the rename fails without an Error', async () => {
+  it('falls back to a generic message and keeps the confirmation open without an Error', async () => {
     const { rename } = renderPanel();
     rename.mockRejectedValue('nope');
 
     editTo('renamed');
-    confirmRename();
+    openConfirmation();
+    fireEvent.click(yesButton());
 
     expect(await screen.findByText('Could not rename the campaign.')).toBeTruthy();
+    expect(question()).toBeTruthy();
   });
 
-  it('Cancel restores the old name and closes the confirmation', () => {
+  it('No restores the old name, closes the confirmation and returns focus', () => {
     const { rename } = renderPanel();
 
     editTo('renamed');
-    fireEvent.click(renameButton());
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    openConfirmation();
+    fireEvent.click(noButton());
 
     expect(screen.queryByText(/Rename campaign/)).toBeNull();
     expect(nameInput().value).toBe('default');
     expect(rename).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(nameInput());
   });
 
-  it('Escape cancels the confirmation and restores the old name', () => {
+  it('Escape cancels the confirmation, restores the old name and returns focus', () => {
     const { rename } = renderPanel();
 
     editTo('renamed');
-    fireEvent.click(renameButton());
+    openConfirmation();
     fireEvent.keyDown(form(), { key: 'Escape' });
 
     expect(screen.queryByText(/Rename campaign/)).toBeNull();
     expect(nameInput().value).toBe('default');
     expect(rename).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(nameInput());
   });
 
   it('ignores other keys and Escape when the confirmation is closed', () => {
