@@ -15,6 +15,7 @@ import {
 } from '@/src/lib/settings/sources';
 import { extractGithubConfigValues } from '@/src/lib/settings/github';
 import { toLlmEntries, type LlmTestResult } from '@/src/lib/settings/llm';
+import type { CampaignSummary } from '@/src/mcp/types';
 
 /**
  * Background service worker: owns the MCP bridge session and answers the popup
@@ -186,6 +187,56 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
       }
     }
 
+    case 'bridge/renameCampaign': {
+      try {
+        // The extension's stored active campaign is authoritative: the MCP
+        // self-rename guard inspects the server process cwd, which says
+        // nothing about which campaign this extension is showing. A stale
+        // `from` is refused instead of renaming a campaign the UI is not
+        // displaying.
+        const active = await getCampaign();
+
+        if (request.from !== active) {
+          return {
+            type: 'bridge/renameCampaign',
+            ok: false,
+            error: `the extension's active campaign is "${active}", not "${request.from}"`,
+          };
+        }
+
+        const mcp = await getClient();
+        await callToolText(mcp, 'rename_campaign', { from: active, to: request.to });
+
+        try {
+          await setCampaign(request.to);
+        } catch (err) {
+          return {
+            type: 'bridge/renameCampaign',
+            ok: false,
+            error: `renamed to "${request.to}" but the extension's active campaign could not be updated: ${errorMessage(err)}`,
+          };
+        }
+
+        const response: Extract<BridgeResponse, { type: 'bridge/renameCampaign'; ok: true }> = {
+          type: 'bridge/renameCampaign',
+          ok: true,
+          from: active,
+          to: request.to,
+        };
+
+        // Best-effort: the rename and the stored campaign already succeeded,
+        // so a failed list refresh must not report the rename as failed.
+        const campaigns = await refreshCampaigns(mcp);
+        if (campaigns !== undefined) {
+          response.campaigns = campaigns;
+        }
+
+        return response;
+      } catch (err) {
+        return { type: 'bridge/renameCampaign', ok: false, error: errorMessage(err) };
+      }
+    }
+
     case 'bridge/campaignConfig': {
       try {
         const text = await callToolText(await getClient(), 'read_campaign_config', {
@@ -320,6 +371,24 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
         return { type: 'bridge/testLlm', ok: false, error: errorMessage(err) };
       }
     }
+  }
+}
+
+/**
+ * Read the campaign list after a rename, best-effort.
+ *
+ * @param mcp - Connected client.
+ * @returns The refreshed list, or `undefined` when the read failed.
+ */
+async function refreshCampaigns(mcp: McpBridgeClient): Promise<CampaignSummary[] | undefined> {
+  try {
+    const text = await callToolText(mcp, 'list_campaigns', {});
+    // `list_campaigns` is the server-typed row shape; the bridge keeps the
+    // same loose handling as `bridge/campaigns` and narrows here for the
+    // typed success response.
+    return asArray(parsePayload(text), 'campaigns') as CampaignSummary[];
+  } catch {
+    return undefined;
   }
 }
 

@@ -17,6 +17,9 @@ describe('isBridgeRequest', () => {
       true,
     );
     expect(isBridgeRequest({ type: 'bridge/setCampaign', campaign: 'freelance' })).toBe(true);
+    expect(isBridgeRequest({ type: 'bridge/renameCampaign', from: 'default', to: 'new' })).toBe(
+      true,
+    );
     expect(isBridgeRequest({ type: 'bridge/campaignConfig' })).toBe(true);
     expect(
       isBridgeRequest({
@@ -62,6 +65,16 @@ describe('isBridgeRequest', () => {
     expect(isBridgeRequest({ type: 'bridge/track', campaign: 'default', url: 7 })).toBe(false);
     expect(isBridgeRequest({ type: 'bridge/setBridgeUrl' })).toBe(false);
     expect(isBridgeRequest({ type: 'bridge/setCampaign' })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/renameCampaign', from: 'default', to: 'new' })).toBe(
+      true,
+    );
+    expect(isBridgeRequest({ type: 'bridge/renameCampaign' })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/renameCampaign', to: 'new' })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/renameCampaign', from: 'default' })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/renameCampaign', from: '', to: 'new' })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/renameCampaign', from: 'default', to: '' })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/renameCampaign', from: 1, to: 'new' })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/renameCampaign', from: 'default', to: 1 })).toBe(false);
     expect(isBridgeRequest({ type: 'bridge/setCampaignConfig' })).toBe(false);
     expect(isBridgeRequest({ type: 'bridge/setCampaignConfig', patch: null })).toBe(false);
     expect(isBridgeRequest({ type: 'bridge/setCampaignConfig', patch: [] })).toBe(false);

@@ -7,6 +7,7 @@ import type {
   CampaignSourcesPatch,
 } from '@/src/lib/settings/sources';
 import type { GithubConfigPatch, GithubConfigValues } from '@/src/lib/settings/github';
+import type { CampaignSummary } from '@/src/mcp/types';
 import type {
   LlmEntryConfig,
   LlmListPatchEntry,
@@ -24,6 +25,7 @@ export type BridgeRequest =
   | { type: 'bridge/setCampaign'; campaign: string }
   | { type: 'bridge/campaignConfig' }
   | { type: 'bridge/setCampaignConfig'; patch: CampaignConfigPatch }
+  | { type: 'bridge/renameCampaign'; from: string; to: string }
   | { type: 'bridge/globalLlmConfig' }
   | { type: 'bridge/setGlobalLlm'; llm: LlmListPatchEntry[] }
   | { type: 'bridge/globalGithubConfig' }
@@ -41,6 +43,15 @@ export type BridgeResponse =
   | { type: 'bridge/track'; ok: false; error: string }
   | ({ type: 'bridge/campaignConfig'; ok: true } & CampaignConfigValues & CampaignPathsValues)
   | { type: 'bridge/campaignConfig'; ok: false; error: string }
+  | {
+      type: 'bridge/renameCampaign';
+      ok: true;
+      from: string;
+      to: string;
+      /** Campaign list after the rename; omitted when the refresh read failed. */
+      campaigns?: CampaignSummary[];
+    }
+  | { type: 'bridge/renameCampaign'; ok: false; error: string }
   | { type: 'bridge/globalLlmConfig'; ok: true; llm: LlmEntryConfig[] }
   | { type: 'bridge/globalLlmConfig'; ok: false; error: string }
   | ({ type: 'bridge/globalGithubConfig'; ok: true } & GithubConfigValues)
@@ -85,6 +96,14 @@ export function isBridgeRequest(message: unknown): message is BridgeRequest {
 
     case 'bridge/setCampaignConfig':
       return isCampaignConfigPatch(candidate.patch);
+
+    case 'bridge/renameCampaign':
+      return (
+        typeof candidate.from === 'string' &&
+        candidate.from.length > 0 &&
+        typeof candidate.to === 'string' &&
+        candidate.to.length > 0
+      );
 
     case 'bridge/globalLlmConfig':
       return true;
