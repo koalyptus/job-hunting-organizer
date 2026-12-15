@@ -17,7 +17,7 @@ M1 — configuration only (no MD/file editing, no Profile tab):
 - **Sources** — LinkedIn URL and CV path. Config only; no KB file add/ingest/re-sync yet (M2).
 - **LLM** — manage the LLM list: per-entry `baseUrl`, `apiKey`, `model`, `timeoutMs`, plus add/remove. Empty allowed.
 - **GitHub** — user, token, repos. Token redacted in the UI; empty means unset.
-- **Campaign** — campaign selector, applied dir, name, profile path.
+- **Campaign** — campaign selector, applied dir, name, profile path. The name is read-only until the editable UI lands (#193); renaming is bridge-backed (#189).
 - **Knowledge base** — directory, `maxChars`, sources (config only; no file UI in M1).
 - **General** — logging level/file, fetch timeout, data root.
 
@@ -58,7 +58,16 @@ M2 — milestone [#3], files and MD editing:
 - [#173] Settings Knowledge base: add files UI and re-sync
 - [#174] M2 integration, e2e and docs
 
+### Extension bridge messages
+
+The options page talks to the background worker, which translates messages into
+MCP tool calls so the CLI/MCP writers stay the single source of truth. [#189]
+adds `bridge/renameCampaign` with `{ from, to }`; the editable rename UI is
+[#193], blocked by this bridge.
+
 ## Decisions recorded
+
+- **The extension's active campaign is authoritative for renames.** `bridge/renameCampaign` carries `{ from, to }`, but the background handler refuses when `from` differs from the stored active campaign: the MCP self-rename guard only inspects the server process cwd. On success the handler stores the new name and refreshes the campaign list (returned in the response); a failed list refresh still reports success because the rename itself already landed.
 
 - **All values may be empty, with one exception.** Settings must not require a valid or complete setup; most values are format-only, and init keeps its stricter validation. The Bridge address is the exception: it must be non-empty and loopback-only, mirroring the bridge validation.
 - **The LLM list is an array.** The schema temporarily accepts a single object, but writes must emit the array; [#160] fixes the write path. A single object in storage is legacy input, not the canonical shape.

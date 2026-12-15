@@ -273,6 +273,120 @@ describe('background worker', () => {
     expect(store.get('campaign')).toBe('default');
   });
 
+  it('renames the active campaign, stores the new name and refreshes the list', async () => {
+    const fn = await loadBackground();
+    mocks.callTool
+      .mockResolvedValueOnce(
+        okResult(JSON.stringify({ from: 'default', to: 'new', renamed: true })),
+      )
+      .mockResolvedValueOnce(
+        okResult(JSON.stringify({ campaigns: [{ name: 'new' }, { name: 'other' }] })),
+      );
+
+    expect(await fn({ type: 'bridge/renameCampaign', from: 'default', to: 'new' })).toEqual({
+      type: 'bridge/renameCampaign',
+      ok: true,
+      from: 'default',
+      to: 'new',
+      campaigns: [{ name: 'new' }, { name: 'other' }],
+    });
+    expect(mocks.callTool).toHaveBeenCalledWith('rename_campaign', { from: 'default', to: 'new' });
+    expect(store.get('campaign')).toBe('new');
+  });
+
+  it('refuses a rename whose source is not the active campaign', async () => {
+    const fn = await loadBackground();
+
+    expect(await fn({ type: 'bridge/renameCampaign', from: 'other', to: 'new' })).toEqual({
+      type: 'bridge/renameCampaign',
+      ok: false,
+      error: 'the extension\'s active campaign is "default", not "other"',
+    });
+    expect(mocks.callTool).not.toHaveBeenCalled();
+    expect(store.get('campaign')).toBe('default');
+  });
+
+  it('surfaces a rename MCP error without touching the stored campaign', async () => {
+    const fn = await loadBackground();
+    store.set('campaign', 'ghost');
+    mocks.callTool.mockResolvedValue({
+      isError: true,
+      text: ['Rename campaign error: campaign "ghost" not found'],
+    });
+
+    expect(await fn({ type: 'bridge/renameCampaign', from: 'ghost', to: 'new' })).toEqual({
+      type: 'bridge/renameCampaign',
+      ok: false,
+      error: 'Rename campaign error: campaign "ghost" not found',
+    });
+    expect(mocks.callTool).toHaveBeenCalledWith('rename_campaign', { from: 'ghost', to: 'new' });
+    expect(store.get('campaign')).toBe('ghost');
+  });
+
+  it('reports that the rename completed when the storage update fails', async () => {
+    const fn = await loadBackground();
+    mocks.callTool.mockResolvedValueOnce(
+      okResult(JSON.stringify({ from: 'default', to: 'new', renamed: true })),
+    );
+    failSet = true;
+
+    expect(await fn({ type: 'bridge/renameCampaign', from: 'default', to: 'new' })).toEqual({
+      type: 'bridge/renameCampaign',
+      ok: false,
+      error:
+        'renamed to "new" but the extension\'s active campaign could not be updated: storage full',
+    });
+    expect(mocks.callTool).toHaveBeenCalledWith('rename_campaign', { from: 'default', to: 'new' });
+  });
+
+  it('still reports success when the post-rename list refresh fails', async () => {
+    const fn = await loadBackground();
+    mocks.callTool
+      .mockResolvedValueOnce(
+        okResult(JSON.stringify({ from: 'default', to: 'new', renamed: true })),
+      )
+      .mockResolvedValueOnce({ isError: true, text: ['list_campaigns failed'] });
+
+    expect(await fn({ type: 'bridge/renameCampaign', from: 'default', to: 'new' })).toEqual({
+      type: 'bridge/renameCampaign',
+      ok: true,
+      from: 'default',
+      to: 'new',
+    });
+    expect(store.get('campaign')).toBe('new');
+  });
+
+  it('serializes a switch that arrives while a rename is in flight', async () => {
+    const fn = await loadBackground();
+
+    let releaseRename: () => void = () => {};
+    const renameGate = new Promise<void>((resolve) => {
+      releaseRename = resolve;
+    });
+    mocks.callTool
+      .mockReturnValueOnce(
+        renameGate.then(() =>
+          okResult(JSON.stringify({ from: 'default', to: 'new', renamed: true })),
+        ),
+      )
+      .mockResolvedValueOnce(okResult(JSON.stringify({ campaigns: [{ name: 'new' }] })));
+
+    const rename = fn({ type: 'bridge/renameCampaign', from: 'default', to: 'new' });
+    const switchCampaign = fn({ type: 'bridge/setCampaign', campaign: 'other' });
+
+    releaseRename();
+
+    expect(await switchCampaign).toEqual({ type: 'bridge/setting', ok: true });
+    expect(await rename).toEqual({
+      type: 'bridge/renameCampaign',
+      ok: true,
+      from: 'default',
+      to: 'new',
+      campaigns: [{ name: 'new' }],
+    });
+    expect(store.get('campaign')).toBe('other');
+  });
+
   it('reads the campaign sources', async () => {
     mocks.callTool.mockResolvedValue(
       okResult(

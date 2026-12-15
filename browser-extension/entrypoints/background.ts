@@ -15,6 +15,8 @@ import {
 } from '@/src/lib/settings/sources';
 import { extractGithubConfigValues } from '@/src/lib/settings/github';
 import { toLlmEntries, type LlmTestResult } from '@/src/lib/settings/llm';
+import type { CampaignSummary } from '@/src/mcp/types';
+import { createCampaignMutationQueue } from '@/src/bridge/queue';
 
 /**
  * Background service worker: owns the MCP bridge session and answers the popup
@@ -29,6 +31,9 @@ import { toLlmEntries, type LlmTestResult } from '@/src/lib/settings/llm';
 /** One live MCP client per bridge URL; rebuilt when the configured URL changes. */
 let client: McpBridgeClient | undefined;
 let clientUrl: string | undefined;
+
+/** Serializes campaign-mutating messages so they apply in arrival order. */
+const enqueueCampaignMutation = createCampaignMutationQueue((request) => handleMessage(request));
 
 /**
  * Return a connected client for the configured bridge URL, connecting on first
@@ -85,6 +90,11 @@ function parsePayload(text: string): unknown {
   } catch {
     return undefined;
   }
+}
+
+/** True for messages that change which campaign is active. */
+function isCampaignMutation(request: BridgeRequest): boolean {
+  return request.type === 'bridge/setCampaign' || request.type === 'bridge/renameCampaign';
 }
 
 /**
@@ -183,6 +193,56 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
         return { type: 'bridge/setting', ok: true };
       } catch (err) {
         return { type: 'bridge/error', ok: false, error: errorMessage(err) };
+      }
+    }
+
+    case 'bridge/renameCampaign': {
+      try {
+        // The extension's stored active campaign is authoritative: the MCP
+        // self-rename guard inspects the server process cwd, which says
+        // nothing about which campaign this extension is showing. A stale
+        // `from` is refused instead of renaming a campaign the UI is not
+        // displaying.
+        const active = await getCampaign();
+
+        if (request.from !== active) {
+          return {
+            type: 'bridge/renameCampaign',
+            ok: false,
+            error: `the extension's active campaign is "${active}", not "${request.from}"`,
+          };
+        }
+
+        const mcp = await getClient();
+        await callToolText(mcp, 'rename_campaign', { from: active, to: request.to });
+
+        try {
+          await setCampaign(request.to);
+        } catch (err) {
+          return {
+            type: 'bridge/renameCampaign',
+            ok: false,
+            error: `renamed to "${request.to}" but the extension's active campaign could not be updated: ${errorMessage(err)}`,
+          };
+        }
+
+        const response: Extract<BridgeResponse, { type: 'bridge/renameCampaign'; ok: true }> = {
+          type: 'bridge/renameCampaign',
+          ok: true,
+          from: active,
+          to: request.to,
+        };
+
+        // Best-effort: the rename and the stored campaign already succeeded,
+        // so a failed list refresh must not report the rename as failed.
+        const campaigns = await refreshCampaigns(mcp);
+        if (campaigns !== undefined) {
+          response.campaigns = campaigns;
+        }
+
+        return response;
+      } catch (err) {
+        return { type: 'bridge/renameCampaign', ok: false, error: errorMessage(err) };
       }
     }
 
@@ -324,6 +384,24 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
 }
 
 /**
+ * Read the campaign list after a rename, best-effort.
+ *
+ * @param mcp - Connected client.
+ * @returns The refreshed list, or `undefined` when the read failed.
+ */
+async function refreshCampaigns(mcp: McpBridgeClient): Promise<CampaignSummary[] | undefined> {
+  try {
+    const text = await callToolText(mcp, 'list_campaigns', {});
+    // `list_campaigns` is the server-typed row shape; the bridge keeps the
+    // same loose handling as `bridge/campaigns` and narrows here for the
+    // typed success response.
+    return asArray(parsePayload(text), 'campaigns') as CampaignSummary[];
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Coerce a decoded tool payload into an array of rows.
  *
  * `list_applications` returns `{ entries: [...] }` and `list_campaigns` returns
@@ -365,6 +443,6 @@ export default defineBackground(() => {
       });
     }
 
-    return handleMessage(message) as Promise<BridgeResponse>;
+    return isCampaignMutation(message) ? enqueueCampaignMutation(message) : handleMessage(message);
   });
 });
