@@ -1122,3 +1122,124 @@ describe('campaigns', () => {
     });
   });
 });
+
+describe('campaign rename', () => {
+  it('renames the campaign and reloads the bridge state', async () => {
+    let statusCalls = 0;
+    responses = {
+      'bridge/status': () => {
+        statusCalls += 1;
+        return status('http://a/mcp', true, statusCalls === 1 ? 'default' : 'renamed');
+      },
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [{ name: 'default' }, { name: 'renamed' }],
+      },
+      'bridge/renameCampaign': {
+        type: 'bridge/renameCampaign',
+        ok: true,
+        from: 'default',
+        to: 'renamed',
+        campaigns: [{ name: 'renamed' }],
+      },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await result.current.renameCampaign('default', 'renamed');
+    });
+
+    expect(send).toHaveBeenCalledWith({
+      type: 'bridge/renameCampaign',
+      from: 'default',
+      to: 'renamed',
+    });
+    expect(result.current.campaign).toBe('renamed');
+    expect(result.current.campaigns).toEqual(['default', 'renamed']);
+    expect(statusCalls).toBe(2);
+  });
+
+  it('surfaces the bridge error when it refuses the rename', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/renameCampaign': {
+        type: 'bridge/renameCampaign',
+        ok: false,
+        error: 'campaign "renamed" already exists',
+      },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.renameCampaign('default', 'renamed')).rejects.toThrow(
+        'campaign "renamed" already exists',
+      );
+    });
+
+    expect(result.current.campaign).toBe('default');
+  });
+
+  it('falls back to a generic error for an unexpected rename reply', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/renameCampaign': status('http://a/mcp'),
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.renameCampaign('default', 'renamed')).rejects.toThrow(
+        'Could not rename the campaign.',
+      );
+    });
+  });
+
+  it('falls back to a generic error when the bridge sends no reply', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/renameCampaign': null,
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.renameCampaign('default', 'renamed')).rejects.toThrow(
+        'Could not rename the campaign.',
+      );
+    });
+  });
+
+  it('falls back to a generic error when the bridge transport fails', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/renameCampaign': () => Promise.reject(new Error('extension gone')),
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.renameCampaign('default', 'renamed')).rejects.toThrow(
+        'Could not reach the extension.',
+      );
+    });
+  });
+});
+
+describe('campaign rename bridge error reply', () => {
+  it('surfaces a generic bridge error reply', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/renameCampaign': { type: 'bridge/error', ok: false, error: 'extension is busy' },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.renameCampaign('default', 'renamed')).rejects.toThrow(
+        'extension is busy',
+      );
+    });
+  });
+});

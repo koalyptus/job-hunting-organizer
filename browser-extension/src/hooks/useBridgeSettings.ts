@@ -96,6 +96,14 @@ export interface BridgeSettingsState {
    */
   switchCampaign: (campaign: string) => Promise<void>;
   /**
+   * Rename the active campaign through the bridge and reload the bridge state.
+   *
+   * @param from - Current campaign name; the bridge refuses a stale one.
+   * @param to - New campaign name; the bridge validates and renames the folder.
+   * @throws {Error} When the bridge refuses the rename or sends an unexpected reply.
+   */
+  renameCampaign: (from: string, to: string) => Promise<void>;
+  /**
    * Merge a campaign config patch (sources or advanced paths) and refresh
    * the bridge state.
    *
@@ -356,6 +364,33 @@ export function useBridgeSettings(): BridgeSettingsState {
     [read],
   );
 
+  const renameCampaign = useCallback(
+    async (from: string, to: string) => {
+      let response: BridgeResponse | undefined;
+
+      try {
+        response = await send({ type: 'bridge/renameCampaign', from, to });
+      } catch {
+        throw new Error('Could not reach the extension.');
+      }
+
+      if (response?.type === 'bridge/error') {
+        throw new Error(response.error);
+      }
+
+      if (response?.type !== 'bridge/renameCampaign') {
+        throw new Error('Could not rename the campaign.');
+      }
+
+      if (!response.ok) {
+        throw new Error(response.error);
+      }
+
+      await read();
+    },
+    [read],
+  );
+
   const saveGlobalLlm = useCallback(
     async (patch: LlmListPatch) => {
       const response = await send({ type: 'bridge/setGlobalLlm', llm: patch.llm });
@@ -426,6 +461,7 @@ export function useBridgeSettings(): BridgeSettingsState {
     loading,
     saveUrl,
     switchCampaign,
+    renameCampaign,
     saveCampaignConfig,
     saveGlobalLlm,
     saveGlobalGithub,

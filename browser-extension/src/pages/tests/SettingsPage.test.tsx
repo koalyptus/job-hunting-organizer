@@ -36,6 +36,7 @@ const bridgeSettings: BridgeSettingsState = {
   loading: false,
   saveUrl: async () => {},
   switchCampaign: async () => {},
+  renameCampaign: async () => {},
   saveCampaignConfig: async () => {},
   refresh: async () => {},
 };
@@ -85,6 +86,10 @@ function campaignNameInput(): HTMLInputElement {
 
 function saveButton(): HTMLButtonElement {
   return screen.getByRole('button', { name: /save/i }) as HTMLButtonElement;
+}
+
+function renameButton(): HTMLButtonElement {
+  return screen.getByRole('button', { name: 'Rename' }) as HTMLButtonElement;
 }
 
 describe('SettingsPage', () => {
@@ -432,15 +437,42 @@ describe('SettingsPage', () => {
   });
 
   describe('Campaign tab', () => {
-    it('renders the campaign name read-only and disabled', () => {
+    it('renders the campaign name editable', () => {
       renderPage();
       openCampaign();
 
       expect(campaignNameInput().value).toBe('default');
-      expect(campaignNameInput().readOnly).toBe(true);
+      expect(campaignNameInput().readOnly).toBe(false);
+      expect(campaignNameInput().disabled).toBe(false);
+      // An unchanged name is not renameable.
+      expect(renameButton().disabled).toBe(true);
+    });
+
+    it('renames the campaign through the hook after confirmation', async () => {
+      const renameCampaign = vi.fn(async () => {});
+      renderPage({ renameCampaign });
+      openCampaign();
+
+      fireEvent.change(campaignNameInput(), { target: { value: 'renamed' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+
+      await waitFor(() => expect(renameCampaign).toHaveBeenCalledWith('default', 'renamed'));
+    });
+
+    it('disables Rename when the bridge is offline', () => {
+      renderPage({ reachable: false });
+      openCampaign();
+
       expect(campaignNameInput().disabled).toBe(true);
-      expect(screen.queryByLabelText(/Applied folder/i)).toBeNull();
-      expect(screen.queryByText(/Advanced/i)).toBeNull();
+      expect(renameButton().disabled).toBe(true);
+    });
+
+    it('disables Rename when the campaign config read failed', () => {
+      renderPage({ campaignConfigError: 'Could not read campaign config.' });
+      openCampaign();
+
+      expect(renameButton().disabled).toBe(true);
     });
 
     it('renders the campaign picker in the Campaign tab', () => {
@@ -462,12 +494,12 @@ describe('SettingsPage', () => {
       expect(switchCampaign).toHaveBeenCalledWith('freelance');
     });
 
-    it('does not render a save action or confirmation for the read-only paths', () => {
+    it('renders no Save action and no confirmation before a rename', () => {
       renderPage();
       openCampaign();
 
       expect(screen.queryByRole('button', { name: /^save$/i })).toBeNull();
-      expect(screen.queryByText(/Confirm/i)).toBeNull();
+      expect(screen.queryByText(/Rename campaign/)).toBeNull();
     });
 
     it('shows the config read error', () => {

@@ -26,6 +26,8 @@ export interface SettingsFieldProps {
   description?: string;
   /** Inline validation error. */
   error?: string;
+  /** id of the error element, for `aria-describedby` when the control has one. */
+  errorId?: string;
   /** Present-value badge shown next to the label. */
   status?: FieldStatus;
   /** The control itself. */
@@ -45,6 +47,7 @@ export function SettingsField({
   label,
   description,
   error,
+  errorId,
   status,
   children,
   className,
@@ -63,7 +66,11 @@ export function SettingsField({
       {description !== undefined ? (
         <p className="text-xs text-muted-foreground">{description}</p>
       ) : null}
-      {error !== undefined ? <p className="text-xs text-destructive">{error}</p> : null}
+      {error !== undefined ? (
+        <p id={errorId} className="text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

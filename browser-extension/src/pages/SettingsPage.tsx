@@ -32,6 +32,7 @@ export function SettingsPage() {
     loading,
     saveUrl,
     switchCampaign,
+    renameCampaign,
     refresh,
     campaignConfig,
     campaignConfigLoading,
@@ -124,6 +125,8 @@ export function SettingsPage() {
             campaignName={campaign}
             loading={campaignConfigLoading}
             error={campaignConfigError}
+            disabled={offline}
+            onRename={renameCampaign}
           />
         </div>
       </TabsContent>

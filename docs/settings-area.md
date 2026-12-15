@@ -17,7 +17,7 @@ M1 — configuration only (no MD/file editing, no Profile tab):
 - **Sources** — LinkedIn URL and CV path. Config only; no KB file add/ingest/re-sync yet (M2).
 - **LLM** — manage the LLM list: per-entry `baseUrl`, `apiKey`, `model`, `timeoutMs`, plus add/remove. Empty allowed.
 - **GitHub** — user, token, repos. Token redacted in the UI; empty means unset.
-- **Campaign** — campaign selector, applied dir, name, profile path. The name is read-only until the editable UI lands (#193); renaming is bridge-backed (#189).
+- **Campaign** — campaign selector, applied dir, editable name (with confirmation), profile path. Renaming is bridge-backed (#189).
 - **Knowledge base** — directory, `maxChars`, sources (config only; no file UI in M1).
 - **General** — logging level/file, fetch timeout, data root.
 
@@ -62,8 +62,9 @@ M2 — milestone [#3], files and MD editing:
 
 The options page talks to the background worker, which translates messages into
 MCP tool calls so the CLI/MCP writers stay the single source of truth. [#189]
-adds `bridge/renameCampaign` with `{ from, to }`; the editable rename UI is
-[#193], blocked by this bridge.
+adds `bridge/renameCampaign` with `{ from, to }`. [#193] types the new name,
+requires an explicit confirmation, calls the bridge, and reloads the campaign
+list/config on success; the backend keeps final authority on the name.
 
 ## Decisions recorded
 
