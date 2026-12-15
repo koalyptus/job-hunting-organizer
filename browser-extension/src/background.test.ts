@@ -356,6 +356,37 @@ describe('background worker', () => {
     expect(store.get('campaign')).toBe('new');
   });
 
+  it('serializes a switch that arrives while a rename is in flight', async () => {
+    const fn = await loadBackground();
+
+    let releaseRename: () => void = () => {};
+    const renameGate = new Promise<void>((resolve) => {
+      releaseRename = resolve;
+    });
+    mocks.callTool
+      .mockReturnValueOnce(
+        renameGate.then(() =>
+          okResult(JSON.stringify({ from: 'default', to: 'new', renamed: true })),
+        ),
+      )
+      .mockResolvedValueOnce(okResult(JSON.stringify({ campaigns: [{ name: 'new' }] })));
+
+    const rename = fn({ type: 'bridge/renameCampaign', from: 'default', to: 'new' });
+    const switchCampaign = fn({ type: 'bridge/setCampaign', campaign: 'other' });
+
+    releaseRename();
+
+    expect(await switchCampaign).toEqual({ type: 'bridge/setting', ok: true });
+    expect(await rename).toEqual({
+      type: 'bridge/renameCampaign',
+      ok: true,
+      from: 'default',
+      to: 'new',
+      campaigns: [{ name: 'new' }],
+    });
+    expect(store.get('campaign')).toBe('other');
+  });
+
   it('reads the campaign sources', async () => {
     mocks.callTool.mockResolvedValue(
       okResult(

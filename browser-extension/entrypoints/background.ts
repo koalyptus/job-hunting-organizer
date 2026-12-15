@@ -16,6 +16,7 @@ import {
 import { extractGithubConfigValues } from '@/src/lib/settings/github';
 import { toLlmEntries, type LlmTestResult } from '@/src/lib/settings/llm';
 import type { CampaignSummary } from '@/src/mcp/types';
+import { createCampaignMutationQueue } from '@/src/bridge/queue';
 
 /**
  * Background service worker: owns the MCP bridge session and answers the popup
@@ -30,6 +31,9 @@ import type { CampaignSummary } from '@/src/mcp/types';
 /** One live MCP client per bridge URL; rebuilt when the configured URL changes. */
 let client: McpBridgeClient | undefined;
 let clientUrl: string | undefined;
+
+/** Serializes campaign-mutating messages so they apply in arrival order. */
+const enqueueCampaignMutation = createCampaignMutationQueue((request) => handleMessage(request));
 
 /**
  * Return a connected client for the configured bridge URL, connecting on first
@@ -86,6 +90,11 @@ function parsePayload(text: string): unknown {
   } catch {
     return undefined;
   }
+}
+
+/** True for messages that change which campaign is active. */
+function isCampaignMutation(request: BridgeRequest): boolean {
+  return request.type === 'bridge/setCampaign' || request.type === 'bridge/renameCampaign';
 }
 
 /**
@@ -434,6 +443,6 @@ export default defineBackground(() => {
       });
     }
 
-    return handleMessage(message) as Promise<BridgeResponse>;
+    return isCampaignMutation(message) ? enqueueCampaignMutation(message) : handleMessage(message);
   });
 });
