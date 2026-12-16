@@ -150,7 +150,7 @@ export function SettingsPage() {
             campaignName={campaign}
             loading={campaignConfigLoading}
             error={campaignConfigError}
-            disabled={offline}
+            disabled={offline || creating || switching}
             onRename={handleRename}
             focusInputNonce={renameFocusNonce}
           />

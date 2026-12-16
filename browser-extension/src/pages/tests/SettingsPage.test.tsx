@@ -627,6 +627,8 @@ describe('SettingsPage', () => {
       expect(
         (screen.getByRole('combobox', { name: /campaign/i }) as HTMLSelectElement).disabled,
       ).toBe(true);
+      expect(campaignNameInput().disabled).toBe(true);
+      expect(renameButton().disabled).toBe(true);
     });
 
     it('disables the campaign pickers and create form while switching', () => {
@@ -638,6 +640,8 @@ describe('SettingsPage', () => {
       ).toBe(true);
       expect(createCampaignNameInput().disabled).toBe(true);
       expect(createCampaignButton().disabled).toBe(true);
+      expect(campaignNameInput().disabled).toBe(true);
+      expect(renameButton().disabled).toBe(true);
     });
 
     it('disables the create form while a rename is in flight', () => {
