@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BridgeRequest, BridgeResponse } from '@/src/bridge/messages';
 import type {
   CampaignConfigPatch,
@@ -191,7 +191,7 @@ export function useBridgeSettings(): BridgeSettingsState {
   const [loading, setLoading] = useState(true);
   const [renaming, setRenaming] = useState(false);
 
-  const read = useCallback(async () => {
+  const runRead = useCallback(async () => {
     setLoading(true);
     setCampaignConfigLoading(true);
     setGithubLoading(true);
@@ -307,6 +307,16 @@ export function useBridgeSettings(): BridgeSettingsState {
     );
     setLoading(false);
   }, []);
+
+  // Serialise reads so a refresh issued during a rename cannot finish after
+  // the rename's read and restore the previous active campaign.
+  const readQueue = useRef<Promise<void>>(Promise.resolve());
+
+  const read = useCallback(() => {
+    const result = readQueue.current.then(runRead);
+    readQueue.current = result;
+    return result;
+  }, [runRead]);
 
   useEffect(() => {
     void read();

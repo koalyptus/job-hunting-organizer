@@ -65,6 +65,79 @@ describe('useBridgeSettings', () => {
     expect(result.current.reachable).toBe(false);
   });
 
+  it('lets a rename refresh win over an earlier concurrent refresh', async () => {
+    let statusCalls = 0;
+    let refreshStatusResolve: ((value: unknown) => void) | undefined;
+    let renameResolve: ((value: unknown) => void) | undefined;
+
+    responses = {
+      'bridge/status': () => {
+        statusCalls += 1;
+        if (statusCalls === 1) {
+          return Promise.resolve(status('http://a/mcp', true, 'default'));
+        }
+        if (statusCalls === 2) {
+          return new Promise((resolve) => {
+            refreshStatusResolve = resolve;
+          });
+        }
+        return Promise.resolve(status('http://a/mcp', true, 'renamed'));
+      },
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [{ name: 'default' }, { name: 'renamed' }],
+      },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: true,
+        cvPath: '/cv/resume.pdf',
+        linkedinUrl: '',
+        appliedDir: '/applied',
+        profilePath: '/profile.md',
+      },
+      'bridge/globalLlmConfig': { type: 'bridge/globalLlmConfig', ok: true, llm: [] },
+      'bridge/globalGithubConfig': {
+        type: 'bridge/globalGithubConfig',
+        ok: true,
+        user: '',
+        repos: [],
+        hasToken: false,
+      },
+      'bridge/renameCampaign': () =>
+        new Promise((resolve) => {
+          renameResolve = resolve;
+        }),
+    };
+
+    const { result } = await mount();
+
+    let refreshPromise!: Promise<void>;
+    act(() => {
+      refreshPromise = result.current.refresh();
+    });
+
+    let renamePromise!: Promise<void>;
+    act(() => {
+      renamePromise = result.current.renameCampaign('default', 'renamed');
+    });
+
+    // Let the rename message resolve; in the old unserialized code the rename
+    // read would run here. Then release the earlier refresh last.
+    await act(async () => {
+      renameResolve?.({ type: 'bridge/renameCampaign', ok: true, from: 'default', to: 'renamed' });
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      refreshStatusResolve?.(status('http://a/mcp', true, 'default'));
+      await refreshPromise;
+      await renamePromise;
+    });
+
+    expect(result.current.campaign).toBe('renamed');
+  });
+
   it('treats a non-status reply as unreachable', async () => {
     responses = { 'bridge/status': { type: 'bridge/error', ok: false, error: 'nope' } };
     const { result } = await mount();
