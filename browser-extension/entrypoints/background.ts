@@ -314,7 +314,8 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
           return {
             type: 'bridge/removeCampaign',
             ok: false,
-            error: 'refusing to remove: the campaign list is empty, so the target cannot be verified',
+            error:
+              'refusing to remove: the campaign list is empty, so the target cannot be verified',
           };
         }
 

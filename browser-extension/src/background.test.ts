@@ -487,10 +487,7 @@ describe('background worker', () => {
     ['object without campaigns', '{}'],
     ['campaigns not an array', JSON.stringify({ campaigns: 'nope' })],
     ['row without a name', JSON.stringify({ campaigns: [{ applicationCount: 0 }] })],
-    [
-      'duplicate names',
-      JSON.stringify({ campaigns: [{ name: 'default' }, { name: 'default' }] }),
-    ],
+    ['duplicate names', JSON.stringify({ campaigns: [{ name: 'default' }, { name: 'default' }] })],
     ['empty name', JSON.stringify({ campaigns: [{ name: '' }, { name: 'default' }] })],
   ])('refuses when the campaign list is malformed (%s)', async (_label, payload) => {
     const fn = await loadBackground();
