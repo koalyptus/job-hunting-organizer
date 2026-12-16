@@ -38,27 +38,40 @@ function editTo(name: string): void {
 afterEach(cleanup);
 
 describe('CreateCampaignPanel', () => {
-  it('renders an empty enabled form', () => {
+  it('renders an empty form with a disabled create button', () => {
     renderPanel();
 
     expect(nameInput().value).toBe('');
     expect(nameInput().disabled).toBe(false);
     expect(nameInput().getAttribute('aria-invalid')).toBe('false');
     expect(nameInput().getAttribute('aria-describedby')).toBe('create-campaign-name-description');
-    expect(submitButton().disabled).toBe(false);
+    expect(submitButton().disabled).toBe(true);
     expect(submitButton().textContent).toBe('Create campaign');
+  });
+
+  it('enables the create button only when the name is valid', () => {
+    renderPanel();
+
+    expect(submitButton().disabled).toBe(true);
+
+    editTo('bad name');
+    expect(submitButton().disabled).toBe(true);
+
+    editTo('freelance');
+    expect(submitButton().disabled).toBe(false);
   });
 
   it('blocks an empty submit with a field error and no create call', () => {
     const { create } = renderPanel();
 
-    fireEvent.submit(form());
+    fireEvent.keyDown(nameInput(), { key: 'Enter' });
 
     expect(nameInput().getAttribute('aria-invalid')).toBe('true');
     expect(nameInput().getAttribute('aria-describedby')).toBe(
       'create-campaign-name-description create-campaign-error',
     );
     expect(screen.getByText('Campaign name must not be empty or whitespace-only.')).toBeTruthy();
+    expect(submitButton().disabled).toBe(true);
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -66,14 +79,14 @@ describe('CreateCampaignPanel', () => {
     const { create } = renderPanel();
 
     editTo('bad name');
-    fireEvent.submit(form());
+    fireEvent.keyDown(nameInput(), { key: 'Enter' });
 
     expect(nameInput().getAttribute('aria-invalid')).toBe('true');
     expect(nameInput().getAttribute('aria-describedby')).toBe(
       'create-campaign-name-description create-campaign-error',
     );
     expect(screen.getByText('Campaign name must not contain whitespace.')).toBeTruthy();
-    expect(submitButton().disabled).toBe(false);
+    expect(submitButton().disabled).toBe(true);
     expect(create).not.toHaveBeenCalled();
 
     editTo('renamed');
@@ -125,7 +138,7 @@ describe('CreateCampaignPanel', () => {
       'Name for the new campaign. It must not already exist.',
     );
 
-    fireEvent.submit(form());
+    fireEvent.keyDown(nameInput(), { key: 'Enter' });
 
     expect(input.getAttribute('aria-describedby')).toBe(
       'create-campaign-name-description create-campaign-error',
@@ -133,6 +146,7 @@ describe('CreateCampaignPanel', () => {
     expect(
       screen.getByText('Campaign name must not be empty or whitespace-only.').getAttribute('role'),
     ).toBe('alert');
+    expect(submitButton().disabled).toBe(true);
   });
 
   it('shows the backend error and keeps the entered name on failure', async () => {
@@ -140,7 +154,7 @@ describe('CreateCampaignPanel', () => {
     create.mockRejectedValueOnce(new Error('campaign "freelance" already exists'));
 
     editTo('freelance');
-    fireEvent.submit(form());
+    fireEvent.click(submitButton());
 
     expect(await screen.findByText('campaign "freelance" already exists')).toBeTruthy();
     expect(nameInput().value).toBe('freelance');
@@ -155,7 +169,7 @@ describe('CreateCampaignPanel', () => {
     create.mockRejectedValueOnce('nope');
 
     editTo('freelance');
-    fireEvent.submit(form());
+    fireEvent.click(submitButton());
 
     expect(await screen.findByText('Could not create the campaign.')).toBeTruthy();
     expect(nameInput().value).toBe('freelance');
@@ -168,13 +182,13 @@ describe('CreateCampaignPanel', () => {
       .mockResolvedValueOnce(undefined);
 
     editTo('freelance');
-    fireEvent.submit(form());
+    fireEvent.click(submitButton());
     expect(await screen.findByText('campaign "freelance" already exists')).toBeTruthy();
 
     editTo('freelance2');
     expect(screen.queryByText('campaign "freelance" already exists')).toBeNull();
 
-    fireEvent.submit(form());
+    fireEvent.click(submitButton());
     await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
     expect(nameInput().value).toBe('');
   });
@@ -185,7 +199,7 @@ describe('CreateCampaignPanel', () => {
     create.mockReturnValue(pending.promise);
 
     editTo('freelance');
-    fireEvent.submit(form());
+    fireEvent.click(submitButton());
 
     expect(submitButton().textContent).toBe('Creating…');
     expect(submitButton().disabled).toBe(true);

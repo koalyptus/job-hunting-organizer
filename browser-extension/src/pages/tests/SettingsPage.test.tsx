@@ -538,7 +538,7 @@ describe('SettingsPage', () => {
       openCampaign();
 
       expect(createCampaignNameInput().value).toBe('');
-      expect(createCampaignButton().disabled).toBe(false);
+      expect(createCampaignButton().disabled).toBe(true);
     });
 
     it('creates the campaign and clears the form on success', async () => {
@@ -593,7 +593,9 @@ describe('SettingsPage', () => {
       openCampaign();
 
       fireEvent.change(createCampaignNameInput(), { target: { value: 'bad name' } });
-      fireEvent.click(createCampaignButton());
+      expect(createCampaignButton().disabled).toBe(true);
+
+      fireEvent.keyDown(createCampaignNameInput(), { key: 'Enter' });
 
       expect(await screen.findByText('Campaign name must not contain whitespace.')).toBeTruthy();
       expect(createCampaign).not.toHaveBeenCalled();

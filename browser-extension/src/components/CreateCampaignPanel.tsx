@@ -52,7 +52,7 @@ export function CreateCampaignPanel({
   const validationError =
     validationReason === undefined ? undefined : `Campaign name ${validationReason}.`;
   const visibleValidationError = showValidationError ? validationError : undefined;
-  const submitDisabled = blocked;
+  const submitDisabled = blocked || validationError !== undefined;
 
   function handleChange(event: ChangeEvent<HTMLInputElement>): void {
     setDraft(event.target.value);
@@ -68,7 +68,7 @@ export function CreateCampaignPanel({
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
 
-    if (submitDisabled) {
+    if (blocked) {
       return;
     }
 
@@ -122,9 +122,11 @@ export function CreateCampaignPanel({
           />
         </SettingsField>
 
-        <Button type="submit" size="sm" disabled={submitDisabled}>
-          {pending ? 'Creating…' : 'Create campaign'}
-        </Button>
+        <div className="flex items-center">
+          <Button type="submit" size="sm" disabled={submitDisabled}>
+            {pending ? 'Creating…' : 'Create campaign'}
+          </Button>
+        </div>
 
         {submitError !== undefined ? (
           <p role="alert" id={SUBMIT_ERROR_ID} className="text-xs text-destructive">
