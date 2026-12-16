@@ -487,6 +487,11 @@ describe('background worker', () => {
     ['object without campaigns', '{}'],
     ['campaigns not an array', JSON.stringify({ campaigns: 'nope' })],
     ['row without a name', JSON.stringify({ campaigns: [{ applicationCount: 0 }] })],
+    [
+      'duplicate names',
+      JSON.stringify({ campaigns: [{ name: 'default' }, { name: 'default' }] }),
+    ],
+    ['empty name', JSON.stringify({ campaigns: [{ name: '' }, { name: 'default' }] })],
   ])('refuses when the campaign list is malformed (%s)', async (_label, payload) => {
     const fn = await loadBackground();
     mocks.callTool.mockResolvedValueOnce(okResult(payload));
@@ -495,6 +500,18 @@ describe('background worker', () => {
       type: 'bridge/removeCampaign',
       ok: false,
       error: 'Failed to list campaigns, so the last campaign cannot be verified.',
+    });
+    expect(mocks.callTool).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses when the campaign list is empty', async () => {
+    const fn = await loadBackground();
+    mocks.callTool.mockResolvedValueOnce(okResult('[]'));
+
+    expect(await fn({ type: 'bridge/removeCampaign', campaign: 'freelance' })).toEqual({
+      type: 'bridge/removeCampaign',
+      ok: false,
+      error: 'refusing to remove: the campaign list is empty, so the target cannot be verified',
     });
     expect(mocks.callTool).toHaveBeenCalledTimes(1);
   });

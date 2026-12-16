@@ -310,6 +310,14 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
           };
         }
 
+        if (campaigns.length === 0) {
+          return {
+            type: 'bridge/removeCampaign',
+            ok: false,
+            error: 'refusing to remove: the campaign list is empty, so the target cannot be verified',
+          };
+        }
+
         const only = campaigns.length === 1 ? campaigns[0] : undefined;
         if (only !== undefined && only.name === request.campaign) {
           return {
@@ -507,10 +515,11 @@ async function refreshCampaigns(mcp: McpBridgeClient): Promise<CampaignSummary[]
  *
  * `list_campaigns` normally returns `{ campaigns: [...] }` (or a bare array),
  * but a broken bridge could answer with non-JSON, a wrapper without the array,
- * or rows without names. Treating any of those as an empty list would let the
- * removal guard conclude "not last" and delete the only campaign, so this
- * reader returns `undefined` unless the payload is a bare array or a
- * `{ campaigns: [...] }` object whose rows all carry a string `name`.
+ * rows without names, duplicate names, or empty names. Treating any of those
+ * as a usable list would let the removal guard undercount and delete the only
+ * campaign, so this reader returns `undefined` unless the payload is a bare
+ * array or a `{ campaigns: [...] }` object whose rows all carry a non-empty,
+ * distinct string `name`.
  *
  * @param mcp - Connected client.
  * @returns The rows, or `undefined` when the list cannot be trusted.
@@ -531,10 +540,32 @@ async function readCampaignListStrict(
       return undefined;
     }
 
-    return rows.every(isCampaignRow) ? (rows as CampaignSummary[]) : undefined;
+    return isUniqueNamedCampaignList(rows) ? (rows as CampaignSummary[]) : undefined;
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Check that every row has a non-empty, distinct campaign name.
+ *
+ * The last-campaign guard reads `rows.length` as the number of campaigns, so
+ * duplicates or empty names would make it undercount and allow deleting the
+ * sole campaign. Rejecting such a list fails closed instead.
+ */
+function isUniqueNamedCampaignList(rows: unknown[]): rows is CampaignSummary[] {
+  const names = new Set<string>();
+
+  return rows.every((row) => {
+    if (!isCampaignRow(row)) return false;
+
+    const name = (row as { name: string }).name;
+    if (name.trim().length === 0) return false;
+    if (names.has(name)) return false;
+
+    names.add(name);
+    return true;
+  });
 }
 
 /** True when a campaign row carries the string name the guard compares. */
