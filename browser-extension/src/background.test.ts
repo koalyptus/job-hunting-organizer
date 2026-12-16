@@ -418,12 +418,9 @@ describe('background worker', () => {
     expect(store.get('campaign')).toBe('new');
   });
 
-  it('removes a non-active campaign, refreshes the list and leaves the active campaign alone', async () => {
+  it('removes a non-active campaign with the last-campaign guard and refreshes the list', async () => {
     const fn = await loadBackground();
     mocks.callTool
-      .mockResolvedValueOnce(
-        okResult(JSON.stringify({ campaigns: [{ name: 'default' }, { name: 'freelance' }] })),
-      )
       .mockResolvedValueOnce(okResult(JSON.stringify({ campaign: 'freelance', removed: true })))
       .mockResolvedValueOnce(okResult(JSON.stringify({ campaigns: [{ name: 'default' }] })));
 
@@ -436,6 +433,7 @@ describe('background worker', () => {
     expect(mocks.callTool).toHaveBeenCalledWith('remove_campaign', {
       campaign: 'freelance',
       confirm: true,
+      preventLastCampaign: true,
     });
     expect(store.get('campaign')).toBe('default');
   });
@@ -452,96 +450,31 @@ describe('background worker', () => {
     expect(store.get('campaign')).toBe('default');
   });
 
-  it('refuses to remove the last campaign even when the active campaign is stale', async () => {
+  it('forwards a backend last-campaign refusal without touching the stored campaign', async () => {
     const fn = await loadBackground();
-    store.set('campaign', 'ghost');
-    mocks.callTool.mockResolvedValueOnce(
-      okResult(JSON.stringify({ campaigns: [{ name: 'default' }] })),
-    );
+    store.set('campaign', 'other');
+    mocks.callTool.mockResolvedValue({
+      isError: true,
+      text: [
+        'Remove campaign error: refusing to remove the last campaign "default"; there is no other campaign to switch to',
+      ],
+    });
 
     expect(await fn({ type: 'bridge/removeCampaign', campaign: 'default' })).toEqual({
       type: 'bridge/removeCampaign',
       ok: false,
       error:
-        'refusing to remove the last campaign "default"; there is no other campaign to switch to',
+        'Remove campaign error: refusing to remove the last campaign "default"; there is no other campaign to switch to',
     });
-    expect(mocks.callTool).toHaveBeenCalledTimes(1);
-    expect(mocks.callTool).toHaveBeenCalledWith('list_campaigns', {});
+    expect(store.get('campaign')).toBe('other');
   });
 
-  it('refuses when the campaign list cannot be read', async () => {
+  it('forwards a backend not-found error without touching the stored campaign', async () => {
     const fn = await loadBackground();
-    mocks.callTool.mockResolvedValue({ isError: true, text: ['list_campaigns failed'] });
-
-    expect(await fn({ type: 'bridge/removeCampaign', campaign: 'freelance' })).toEqual({
-      type: 'bridge/removeCampaign',
-      ok: false,
-      error: 'Failed to list campaigns, so the last campaign cannot be verified.',
+    mocks.callTool.mockResolvedValue({
+      isError: true,
+      text: ['Remove campaign error: campaign "ghost" not found'],
     });
-    expect(mocks.callTool).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([
-    ['non-JSON', 'not json'],
-    ['null', 'null'],
-    ['object without campaigns', '{}'],
-    ['campaigns not an array', JSON.stringify({ campaigns: 'nope' })],
-    ['row without a name', JSON.stringify({ campaigns: [{ applicationCount: 0 }] })],
-    ['duplicate names', JSON.stringify({ campaigns: [{ name: 'default' }, { name: 'default' }] })],
-    ['empty name', JSON.stringify({ campaigns: [{ name: '' }, { name: 'default' }] })],
-  ])('refuses when the campaign list is malformed (%s)', async (_label, payload) => {
-    const fn = await loadBackground();
-    mocks.callTool.mockResolvedValueOnce(okResult(payload));
-
-    expect(await fn({ type: 'bridge/removeCampaign', campaign: 'freelance' })).toEqual({
-      type: 'bridge/removeCampaign',
-      ok: false,
-      error: 'Failed to list campaigns, so the last campaign cannot be verified.',
-    });
-    expect(mocks.callTool).toHaveBeenCalledTimes(1);
-  });
-
-  it('refuses when the campaign list is empty', async () => {
-    const fn = await loadBackground();
-    mocks.callTool.mockResolvedValueOnce(okResult('[]'));
-
-    expect(await fn({ type: 'bridge/removeCampaign', campaign: 'freelance' })).toEqual({
-      type: 'bridge/removeCampaign',
-      ok: false,
-      error: 'refusing to remove: the campaign list is empty, so the target cannot be verified',
-    });
-    expect(mocks.callTool).toHaveBeenCalledTimes(1);
-  });
-
-  it('accepts a bare array from the pre-check list', async () => {
-    const fn = await loadBackground();
-    mocks.callTool
-      .mockResolvedValueOnce(okResult(JSON.stringify([{ name: 'default' }, { name: 'freelance' }])))
-      .mockResolvedValueOnce(okResult(JSON.stringify({ campaign: 'freelance', removed: true })))
-      .mockResolvedValueOnce(okResult(JSON.stringify({ campaigns: [{ name: 'default' }] })));
-
-    expect(await fn({ type: 'bridge/removeCampaign', campaign: 'freelance' })).toEqual({
-      type: 'bridge/removeCampaign',
-      ok: true,
-      campaign: 'freelance',
-      campaigns: [{ name: 'default' }],
-    });
-    expect(mocks.callTool).toHaveBeenCalledWith('remove_campaign', {
-      campaign: 'freelance',
-      confirm: true,
-    });
-  });
-
-  it('surfaces an MCP removal error without touching the stored campaign', async () => {
-    const fn = await loadBackground();
-    mocks.callTool
-      .mockResolvedValueOnce(
-        okResult(JSON.stringify({ campaigns: [{ name: 'default' }, { name: 'freelance' }] })),
-      )
-      .mockResolvedValue({
-        isError: true,
-        text: ['Remove campaign error: campaign "ghost" not found'],
-      });
 
     expect(await fn({ type: 'bridge/removeCampaign', campaign: 'ghost' })).toEqual({
       type: 'bridge/removeCampaign',
@@ -554,9 +487,6 @@ describe('background worker', () => {
   it('still reports success when the post-removal list refresh fails', async () => {
     const fn = await loadBackground();
     mocks.callTool
-      .mockResolvedValueOnce(
-        okResult(JSON.stringify({ campaigns: [{ name: 'default' }, { name: 'freelance' }] })),
-      )
       .mockResolvedValueOnce(okResult(JSON.stringify({ campaign: 'freelance', removed: true })))
       .mockResolvedValueOnce({ isError: true, text: ['list_campaigns failed'] });
 
@@ -566,23 +496,6 @@ describe('background worker', () => {
       campaign: 'freelance',
     });
     expect(store.get('campaign')).toBe('default');
-  });
-
-  it('surfaces a missing campaign when the list holds only another campaign', async () => {
-    const fn = await loadBackground();
-    mocks.callTool.mockResolvedValueOnce(
-      okResult(JSON.stringify({ campaigns: [{ name: 'default' }] })),
-    );
-    mocks.callTool.mockResolvedValueOnce({
-      isError: true,
-      text: ['Remove campaign error: campaign "ghost" not found'],
-    });
-
-    expect(await fn({ type: 'bridge/removeCampaign', campaign: 'ghost' })).toEqual({
-      type: 'bridge/removeCampaign',
-      ok: false,
-      error: 'Remove campaign error: campaign "ghost" not found',
-    });
   });
 
   it('serializes a switch that arrives while a rename is in flight', async () => {
@@ -625,11 +538,8 @@ describe('background worker', () => {
     });
     mocks.callTool
       .mockReturnValueOnce(
-        removalGate.then(() =>
-          okResult(JSON.stringify({ campaigns: [{ name: 'default' }, { name: 'freelance' }] })),
-        ),
+        removalGate.then(() => okResult(JSON.stringify({ campaign: 'freelance', removed: true }))),
       )
-      .mockResolvedValueOnce(okResult(JSON.stringify({ campaign: 'freelance', removed: true })))
       .mockResolvedValueOnce(okResult(JSON.stringify({ campaigns: [{ name: 'default' }] })));
 
     const removal = fn({ type: 'bridge/removeCampaign', campaign: 'freelance' });

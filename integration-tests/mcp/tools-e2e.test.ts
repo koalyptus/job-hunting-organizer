@@ -1756,6 +1756,31 @@ describe('MCP tool handlers: remove_campaign (real core)', () => {
     expect(parsed.campaign).toBe('default');
   });
 
+  it('refuses to remove the last campaign when preventLastCampaign is set', async () => {
+    const { client } = await createTestServer(registerRemoveCampaign);
+
+    const result = await client.callTool({
+      name: 'remove_campaign',
+      arguments: { campaign: 'default', confirm: true, preventLastCampaign: true },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(getTextContent(result)).toContain('last campaign');
+    // The refusal must not have deleted the campaign.
+    await expect(stat(join(env.dataRoot, 'campaigns', 'default'))).resolves.toBeDefined();
+  });
+
+  it('removes the last campaign when preventLastCampaign is not set', async () => {
+    const { client } = await createTestServer(registerRemoveCampaign);
+
+    const result = await client.callTool({
+      name: 'remove_campaign',
+      arguments: { campaign: 'default', confirm: true },
+    });
+
+    expect(JSON.parse(getTextContent(result)).removed).toBe(true);
+  });
+
   it('refuses to remove when confirmation is omitted', async () => {
     const { client } = await createTestServer(registerRemoveCampaign);
 

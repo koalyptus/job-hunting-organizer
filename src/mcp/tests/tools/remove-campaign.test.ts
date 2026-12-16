@@ -22,6 +22,7 @@ vi.mock('../../schemas.js', () => ({
   RemoveCampaignInput: z.object({
     campaign: z.string(),
     confirm: z.boolean().optional(),
+    preventLastCampaign: z.boolean().optional(),
   }),
 }));
 
@@ -97,6 +98,34 @@ describe('remove_campaign tool', () => {
     expect(result.isError).toBe(true);
     expect(getTextContent(result)).toContain('requires explicit confirmation');
     expect(vi.mocked(removeCampaign)).not.toHaveBeenCalled();
+  });
+
+  it('passes preventLastCampaign through to the core function', async () => {
+    const { client } = await createTestServer((srv) => registerRemoveCampaign(srv, createStore()));
+
+    await client.callTool({
+      name: 'remove_campaign',
+      arguments: { campaign: 'test-campaign', confirm: true, preventLastCampaign: true },
+    });
+
+    expect(vi.mocked(removeCampaign)).toHaveBeenCalledWith('test-campaign', {
+      skipConfirm: true,
+      preventLastCampaign: true,
+    });
+  });
+
+  it('passes preventLastCampaign false when it is omitted', async () => {
+    const { client } = await createTestServer((srv) => registerRemoveCampaign(srv, createStore()));
+
+    await client.callTool({
+      name: 'remove_campaign',
+      arguments: { campaign: 'test-campaign', confirm: true },
+    });
+
+    expect(vi.mocked(removeCampaign)).toHaveBeenCalledWith('test-campaign', {
+      skipConfirm: true,
+      preventLastCampaign: false,
+    });
   });
 
   it('returns error when core function fails', async () => {

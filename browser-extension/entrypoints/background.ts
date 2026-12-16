@@ -295,45 +295,14 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
 
         const mcp = await getClient();
 
-        // Read the list before deleting so the last campaign cannot be removed
-        // and leave the extension without any campaign. This also covers a
-        // stale active campaign: deleting the only remaining one would leave
-        // no campaign to switch to. The read is strict: a malformed list is
-        // refused rather than treated as "not last", because the guard cannot
-        // run on a payload it cannot trust.
-        const campaigns = await readCampaignListStrict(mcp);
-        if (campaigns === undefined) {
-          return {
-            type: 'bridge/removeCampaign',
-            ok: false,
-            error: 'Failed to list campaigns, so the last campaign cannot be verified.',
-          };
-        }
-
-        if (campaigns.length === 0) {
-          return {
-            type: 'bridge/removeCampaign',
-            ok: false,
-            error:
-              'refusing to remove: the campaign list is empty, so the target cannot be verified',
-          };
-        }
-
-        const only = campaigns.length === 1 ? campaigns[0] : undefined;
-        if (only !== undefined && only.name === request.campaign) {
-          return {
-            type: 'bridge/removeCampaign',
-            ok: false,
-            error: `refusing to remove the last campaign "${request.campaign}"; there is no other campaign to switch to`,
-          };
-        }
-
-        // The UI already asked the user explicitly. Passing confirm: true is
-        // required: the MCP tool refuses to skip its prompt otherwise, so the
-        // bridge can never delete on a default.
+        // The backend re-checks the target and the last-campaign rule under
+        // the campaign lifecycle lock, so an external removal cannot slip in
+        // between a bridge-side check and the delete. The active campaign is
+        // extension state and is checked above.
         await callToolText(mcp, 'remove_campaign', {
           campaign: request.campaign,
           confirm: true,
+          preventLastCampaign: true,
         });
 
         const response: Extract<BridgeResponse, { type: 'bridge/removeCampaign'; ok: true }> = {
@@ -344,7 +313,7 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
 
         // Best-effort: the removal already landed, so a failed list refresh
         // must not report it as failed.
-        const refreshed = await readCampaignListStrict(mcp);
+        const refreshed = await refreshCampaigns(mcp);
         if (refreshed !== undefined) {
           response.campaigns = refreshed;
         }
@@ -508,72 +477,6 @@ async function refreshCampaigns(mcp: McpBridgeClient): Promise<CampaignSummary[]
   } catch {
     return undefined;
   }
-}
-
-/**
- * Read the campaign list for the removal pre-check, refusing malformed
- * payloads.
- *
- * `list_campaigns` normally returns `{ campaigns: [...] }` (or a bare array),
- * but a broken bridge could answer with non-JSON, a wrapper without the array,
- * rows without names, duplicate names, or empty names. Treating any of those
- * as a usable list would let the removal guard undercount and delete the only
- * campaign, so this reader returns `undefined` unless the payload is a bare
- * array or a `{ campaigns: [...] }` object whose rows all carry a non-empty,
- * distinct string `name`.
- *
- * @param mcp - Connected client.
- * @returns The rows, or `undefined` when the list cannot be trusted.
- */
-async function readCampaignListStrict(
-  mcp: McpBridgeClient,
-): Promise<CampaignSummary[] | undefined> {
-  try {
-    const text = await callToolText(mcp, 'list_campaigns', {});
-    const payload = parsePayload(text);
-    const rows: unknown = Array.isArray(payload)
-      ? payload
-      : typeof payload === 'object' && payload !== null
-        ? (payload as { campaigns?: unknown }).campaigns
-        : undefined;
-
-    if (!Array.isArray(rows)) {
-      return undefined;
-    }
-
-    return isUniqueNamedCampaignList(rows) ? (rows as CampaignSummary[]) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Check that every row has a non-empty, distinct campaign name.
- *
- * The last-campaign guard reads `rows.length` as the number of campaigns, so
- * duplicates or empty names would make it undercount and allow deleting the
- * sole campaign. Rejecting such a list fails closed instead.
- */
-function isUniqueNamedCampaignList(rows: unknown[]): rows is CampaignSummary[] {
-  const names = new Set<string>();
-
-  return rows.every((row) => {
-    if (!isCampaignRow(row)) return false;
-
-    const name = (row as { name: string }).name;
-    if (name.trim().length === 0) return false;
-    if (names.has(name)) return false;
-
-    names.add(name);
-    return true;
-  });
-}
-
-/** True when a campaign row carries the string name the guard compares. */
-function isCampaignRow(row: unknown): row is { name: string } {
-  return (
-    typeof row === 'object' && row !== null && typeof (row as { name?: unknown }).name === 'string'
-  );
 }
 
 /**

@@ -302,6 +302,10 @@ export const RemoveCampaignInput = z.object({
   confirm: z
     .boolean()
     .describe('Explicit confirmation required; the campaign folder is permanently deleted'),
+  preventLastCampaign: z
+    .boolean()
+    .optional()
+    .describe('Refuse when the campaign is the last one (used by the extension bridge)'),
 });
 
 /** Zod schema for `rename_campaign` tool input. */

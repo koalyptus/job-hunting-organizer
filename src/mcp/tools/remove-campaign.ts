@@ -37,7 +37,10 @@ export function registerRemoveCampaign(server: McpServer, _store: FileStore): vo
         }
 
         mcpLogger.debug({ campaign: args.campaign }, 'tool.remove_campaign.start');
-        await removeCampaign(args.campaign, { skipConfirm: true });
+        await removeCampaign(args.campaign, {
+          skipConfirm: true,
+          preventLastCampaign: args.preventLastCampaign === true,
+        });
         mcpLogger.debug({ campaign: args.campaign }, 'tool.remove_campaign.done');
         return {
           content: [

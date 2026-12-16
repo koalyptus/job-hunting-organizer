@@ -371,10 +371,18 @@ export async function listCampaigns(dataRoot: string): Promise<CampaignListing[]
 
   const entries = await readdir(campaignsRoot, { withFileTypes: true });
   const dirs = entries.filter((e) => e.isDirectory() && !e.name.startsWith('.'));
+  // proper-lockfile creates a `<campaign>.lock` directory while a campaign
+  // operation holds the lock; that is a lock sidecar, not a campaign. Exclude
+  // it so counts stay correct (and the last-campaign guard stays correct)
+  // while a lock is held.
+  const campaignNames = new Set(dirs.map((d) => d.name));
+  const campaignDirs = dirs.filter(
+    (d) => !(d.name.endsWith('.lock') && campaignNames.has(d.name.slice(0, -'.lock'.length))),
+  );
 
   const indexFilename = '.index.json';
   const results: CampaignListing[] = [];
-  for (const dir of dirs) {
+  for (const dir of campaignDirs) {
     const indexFile = join(campaignsRoot, dir.name, DEFAULT_APPLIED_DIRNAME, indexFilename);
     let count = 0;
     try {
