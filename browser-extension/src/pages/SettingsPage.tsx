@@ -126,7 +126,7 @@ export function SettingsPage() {
             linkedinUrl={campaignConfig.linkedinUrl}
             loading={campaignConfigLoading}
             error={campaignConfigError}
-            disabled={offline || campaignConfigError !== undefined}
+            disabled={offline || campaignConfigError !== undefined || creating || switching}
             onSave={saveCampaignConfig}
           />
         </div>

@@ -262,6 +262,22 @@ describe('SettingsPage', () => {
     expect(saveButton().disabled).toBe(true);
   });
 
+  it('disables the source save while creating', () => {
+    renderPage({ creating: true });
+
+    openSources();
+
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it('disables the source save while switching', () => {
+    renderPage({ switching: true });
+
+    openSources();
+
+    expect(saveButton().disabled).toBe(true);
+  });
+
   it('resets drafts when the campaign changes', () => {
     const view = renderPage();
 

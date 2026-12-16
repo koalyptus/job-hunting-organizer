@@ -214,11 +214,12 @@ export function useBridgeSettings(): BridgeSettingsState {
   const [creating, setCreating] = useState(false);
   const [switching, setSwitching] = useState(false);
 
-  const runRead = useCallback(async () => {
+  const runRead = useCallback(async (): Promise<boolean> => {
     setLoading(true);
     setCampaignConfigLoading(true);
     setGithubLoading(true);
 
+    let ok: boolean;
     let statusResponse: BridgeResponse | undefined;
 
     try {
@@ -232,14 +233,16 @@ export function useBridgeSettings(): BridgeSettingsState {
       setLlmConfigLoading(false);
       setGithubLoading(false);
       setLoading(false);
-      return;
+      return false;
     }
 
     if (statusResponse?.type === 'bridge/status') {
       setUrl(statusResponse.url);
       setReachable(statusResponse.ok);
+      ok = statusResponse.ok;
     } else {
       setReachable(false);
+      ok = false;
     }
 
     let campaignsResponse: BridgeResponse | undefined;
@@ -253,6 +256,7 @@ export function useBridgeSettings(): BridgeSettingsState {
     const result = readCampaigns(campaignsResponse);
     setCampaigns(result.names);
     setCampaignsError(result.error);
+    if (result.error !== undefined) ok = false;
 
     let configResponse: BridgeResponse | undefined;
 
@@ -329,21 +333,38 @@ export function useBridgeSettings(): BridgeSettingsState {
       statusResponse?.type === 'bridge/status' ? statusResponse.campaign : DEFAULT_CAMPAIGN,
     );
     setLoading(false);
+    return ok;
   }, []);
 
   // Serialise reads so a refresh issued during a rename cannot finish after
   // the rename's read and restore the previous active campaign.
-  const readQueue = useRef<Promise<void>>(Promise.resolve());
+  const readQueue = useRef<Promise<boolean>>(Promise.resolve<boolean>(true));
 
-  const read = useCallback(() => {
+  const read = useCallback((): Promise<boolean> => {
     const result = readQueue.current.then(runRead);
     readQueue.current = result;
     return result;
   }, [runRead]);
 
+  const refresh = useCallback(async () => {
+    await read();
+  }, [read]);
+
   useEffect(() => {
     void read();
   }, [read]);
+
+  const configSaveInFlight = useRef<Promise<void> | null>(null);
+
+  const waitForConfigSave = useCallback(async () => {
+    const inFlight = configSaveInFlight.current;
+    if (!inFlight) return;
+    try {
+      await inFlight;
+    } catch {
+      // A failed save did not apply; the create/switch can proceed.
+    }
+  }, []);
 
   const saveUrl = useCallback(
     async (next: string) => {
@@ -372,6 +393,8 @@ export function useBridgeSettings(): BridgeSettingsState {
     async (next: string) => {
       setSwitching(true);
       try {
+        await waitForConfigSave();
+
         const response = await send({ type: 'bridge/setCampaign', campaign: next });
 
         if (response?.type === 'bridge/error') {
@@ -383,27 +406,45 @@ export function useBridgeSettings(): BridgeSettingsState {
         }
 
         setCampaign(next);
-        await read();
+        const loaded = await read();
+        if (!loaded) {
+          throw new Error(
+            'Could not switch campaign; the bridge did not confirm the new campaign.',
+          );
+        }
       } finally {
         setSwitching(false);
       }
     },
-    [read],
+    [read, waitForConfigSave],
   );
 
   const saveCampaignConfig = useCallback(
     async (patch: CampaignConfigPatch) => {
-      const response = await send({ type: 'bridge/setCampaignConfig', patch });
+      const run = async () => {
+        const response = await send({ type: 'bridge/setCampaignConfig', patch });
 
-      if (response?.type === 'bridge/error') {
-        throw new Error(response.error);
+        if (response?.type === 'bridge/error') {
+          throw new Error(response.error);
+        }
+
+        if (response?.type !== 'bridge/setting') {
+          throw new Error('Could not save the campaign settings.');
+        }
+
+        await read();
+      };
+
+      const promise = run();
+      configSaveInFlight.current = promise;
+
+      try {
+        await promise;
+      } finally {
+        if (configSaveInFlight.current === promise) {
+          configSaveInFlight.current = null;
+        }
       }
-
-      if (response?.type !== 'bridge/setting') {
-        throw new Error('Could not save the campaign settings.');
-      }
-
-      await read();
     },
     [read],
   );
@@ -432,7 +473,12 @@ export function useBridgeSettings(): BridgeSettingsState {
           throw new Error(response.error);
         }
 
-        await read();
+        const loaded = await read();
+        if (!loaded) {
+          throw new Error(
+            'Could not refresh after renaming; the bridge did not confirm the new campaign.',
+          );
+        }
       } finally {
         setRenaming(false);
       }
@@ -444,6 +490,8 @@ export function useBridgeSettings(): BridgeSettingsState {
     async (name: string) => {
       setCreating(true);
       try {
+        await waitForConfigSave();
+
         let response: BridgeResponse | undefined;
 
         try {
@@ -490,7 +538,12 @@ export function useBridgeSettings(): BridgeSettingsState {
           );
         }
 
-        await read();
+        const loaded = await read();
+        if (!loaded) {
+          throw new Error(
+            `Campaign "${created}" was created, but the extension could not confirm it is active. Switch to it from the Campaign picker.`,
+          );
+        }
 
         let status: BridgeResponse | undefined;
         try {
@@ -508,7 +561,7 @@ export function useBridgeSettings(): BridgeSettingsState {
         setCreating(false);
       }
     },
-    [read],
+    [read, waitForConfigSave],
   );
 
   const saveGlobalLlm = useCallback(
@@ -590,6 +643,6 @@ export function useBridgeSettings(): BridgeSettingsState {
     saveGlobalLlm,
     saveGlobalGithub,
     testLlm,
-    refresh: read,
+    refresh,
   };
 }
