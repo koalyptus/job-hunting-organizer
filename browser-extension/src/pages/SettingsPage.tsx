@@ -32,6 +32,8 @@ export function SettingsPage() {
     loading,
     saveUrl,
     switchCampaign,
+    renameCampaign,
+    renaming,
     refresh,
     campaignConfig,
     campaignConfigLoading,
@@ -57,6 +59,15 @@ export function SettingsPage() {
     void switchCampaign(next).catch((err: unknown) => {
       setActionError(err instanceof Error ? err.message : 'Could not switch campaign.');
     });
+  }
+
+  const [renameFocusNonce, setRenameFocusNonce] = useState(0);
+
+  async function handleRename(from: string, to: string): Promise<void> {
+    await renameCampaign(from, to);
+    // The panel remounts with the new campaign name; focus the name field so
+    // focus does not fall to <body>.
+    setRenameFocusNonce((nonce) => nonce + 1);
   }
 
   return (
@@ -90,7 +101,7 @@ export function SettingsPage() {
           <CampaignSelector
             campaigns={campaigns}
             campaign={campaign}
-            disabled={offline || loading || campaigns.length === 0}
+            disabled={offline || loading || campaigns.length === 0 || renaming}
             loading={loading}
             error={campaignError}
             onChange={handleCampaignChange}
@@ -113,7 +124,7 @@ export function SettingsPage() {
           <CampaignSelector
             campaigns={campaigns}
             campaign={campaign}
-            disabled={offline || loading || campaigns.length === 0}
+            disabled={offline || loading || campaigns.length === 0 || renaming}
             loading={loading}
             error={campaignError}
             onChange={handleCampaignChange}
@@ -124,6 +135,9 @@ export function SettingsPage() {
             campaignName={campaign}
             loading={campaignConfigLoading}
             error={campaignConfigError}
+            disabled={offline}
+            onRename={handleRename}
+            focusInputNonce={renameFocusNonce}
           />
         </div>
       </TabsContent>

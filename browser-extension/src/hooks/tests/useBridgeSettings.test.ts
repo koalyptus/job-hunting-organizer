@@ -65,6 +65,79 @@ describe('useBridgeSettings', () => {
     expect(result.current.reachable).toBe(false);
   });
 
+  it('lets a rename refresh win over an earlier concurrent refresh', async () => {
+    let statusCalls = 0;
+    let refreshStatusResolve: ((value: unknown) => void) | undefined;
+    let renameResolve: ((value: unknown) => void) | undefined;
+
+    responses = {
+      'bridge/status': () => {
+        statusCalls += 1;
+        if (statusCalls === 1) {
+          return Promise.resolve(status('http://a/mcp', true, 'default'));
+        }
+        if (statusCalls === 2) {
+          return new Promise((resolve) => {
+            refreshStatusResolve = resolve;
+          });
+        }
+        return Promise.resolve(status('http://a/mcp', true, 'renamed'));
+      },
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [{ name: 'default' }, { name: 'renamed' }],
+      },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: true,
+        cvPath: '/cv/resume.pdf',
+        linkedinUrl: '',
+        appliedDir: '/applied',
+        profilePath: '/profile.md',
+      },
+      'bridge/globalLlmConfig': { type: 'bridge/globalLlmConfig', ok: true, llm: [] },
+      'bridge/globalGithubConfig': {
+        type: 'bridge/globalGithubConfig',
+        ok: true,
+        user: '',
+        repos: [],
+        hasToken: false,
+      },
+      'bridge/renameCampaign': () =>
+        new Promise((resolve) => {
+          renameResolve = resolve;
+        }),
+    };
+
+    const { result } = await mount();
+
+    let refreshPromise!: Promise<void>;
+    act(() => {
+      refreshPromise = result.current.refresh();
+    });
+
+    let renamePromise!: Promise<void>;
+    act(() => {
+      renamePromise = result.current.renameCampaign('default', 'renamed');
+    });
+
+    // Let the rename message resolve; in the old unserialized code the rename
+    // read would run here. Then release the earlier refresh last.
+    await act(async () => {
+      renameResolve?.({ type: 'bridge/renameCampaign', ok: true, from: 'default', to: 'renamed' });
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      refreshStatusResolve?.(status('http://a/mcp', true, 'default'));
+      await refreshPromise;
+      await renamePromise;
+    });
+
+    expect(result.current.campaign).toBe('renamed');
+  });
+
   it('treats a non-status reply as unreachable', async () => {
     responses = { 'bridge/status': { type: 'bridge/error', ok: false, error: 'nope' } };
     const { result } = await mount();
@@ -1118,6 +1191,156 @@ describe('campaigns', () => {
     await act(async () => {
       await expect(result.current.switchCampaign('freelance')).rejects.toThrow(
         'Could not switch campaign.',
+      );
+    });
+  });
+});
+
+describe('campaign rename', () => {
+  it('renames the campaign and reloads the bridge state', async () => {
+    let statusCalls = 0;
+    responses = {
+      'bridge/status': () => {
+        statusCalls += 1;
+        return status('http://a/mcp', true, statusCalls === 1 ? 'default' : 'renamed');
+      },
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [{ name: 'default' }, { name: 'renamed' }],
+      },
+      'bridge/renameCampaign': {
+        type: 'bridge/renameCampaign',
+        ok: true,
+        from: 'default',
+        to: 'renamed',
+        campaigns: [{ name: 'renamed' }],
+      },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await result.current.renameCampaign('default', 'renamed');
+    });
+
+    expect(send).toHaveBeenCalledWith({
+      type: 'bridge/renameCampaign',
+      from: 'default',
+      to: 'renamed',
+    });
+    expect(result.current.campaign).toBe('renamed');
+    expect(result.current.campaigns).toEqual(['default', 'renamed']);
+    expect(statusCalls).toBe(2);
+  });
+
+  it('exposes renaming while the rename and its refresh are in flight', async () => {
+    let releaseRename!: (value: unknown) => void;
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [{ name: 'default' }, { name: 'renamed' }],
+      },
+      'bridge/renameCampaign': () => new Promise((resolve) => (releaseRename = resolve)),
+    };
+    const { result } = await mount();
+
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.renameCampaign('default', 'renamed');
+    });
+
+    expect(result.current.renaming).toBe(true);
+
+    await act(async () => {
+      releaseRename({ type: 'bridge/renameCampaign', ok: true, from: 'default', to: 'renamed' });
+      await pending;
+    });
+
+    expect(result.current.renaming).toBe(false);
+  });
+
+  it('surfaces the bridge error when it refuses the rename', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/renameCampaign': {
+        type: 'bridge/renameCampaign',
+        ok: false,
+        error: 'campaign "renamed" already exists',
+      },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.renameCampaign('default', 'renamed')).rejects.toThrow(
+        'campaign "renamed" already exists',
+      );
+    });
+
+    expect(result.current.campaign).toBe('default');
+    expect(result.current.renaming).toBe(false);
+  });
+
+  it('falls back to a generic error for an unexpected rename reply', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/renameCampaign': status('http://a/mcp'),
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.renameCampaign('default', 'renamed')).rejects.toThrow(
+        'Could not rename the campaign.',
+      );
+    });
+  });
+
+  it('falls back to a generic error when the bridge sends no reply', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/renameCampaign': null,
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.renameCampaign('default', 'renamed')).rejects.toThrow(
+        'Could not rename the campaign.',
+      );
+    });
+  });
+
+  it('falls back to a generic error when the bridge transport fails', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/renameCampaign': () => Promise.reject(new Error('extension gone')),
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.renameCampaign('default', 'renamed')).rejects.toThrow(
+        'Could not reach the extension.',
+      );
+    });
+  });
+});
+
+describe('campaign rename bridge error reply', () => {
+  it('surfaces a generic bridge error reply', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/renameCampaign': { type: 'bridge/error', ok: false, error: 'extension is busy' },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.renameCampaign('default', 'renamed')).rejects.toThrow(
+        'extension is busy',
       );
     });
   });

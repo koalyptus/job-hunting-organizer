@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BridgeRequest, BridgeResponse } from '@/src/bridge/messages';
 import type {
   CampaignConfigPatch,
@@ -82,6 +82,11 @@ export interface BridgeSettingsState {
   /** True while the initial bridge read is in flight. */
   loading: boolean;
   /**
+   * True while a campaign rename is in flight, including its post-success
+   * read, so campaign pickers stay disabled for the whole lifecycle.
+   */
+  renaming: boolean;
+  /**
    * Persist a bridge address and refresh the bridge state.
    *
    * @param url - Candidate address; trimmed before validation.
@@ -95,6 +100,14 @@ export interface BridgeSettingsState {
    * @throws {Error} When the bridge refuses the change or sends an unexpected reply.
    */
   switchCampaign: (campaign: string) => Promise<void>;
+  /**
+   * Rename the active campaign through the bridge and reload the bridge state.
+   *
+   * @param from - Current campaign name; the bridge refuses a stale one.
+   * @param to - New campaign name; the bridge validates and renames the folder.
+   * @throws {Error} When the bridge refuses the rename or sends an unexpected reply.
+   */
+  renameCampaign: (from: string, to: string) => Promise<void>;
   /**
    * Merge a campaign config patch (sources or advanced paths) and refresh
    * the bridge state.
@@ -176,8 +189,9 @@ export function useBridgeSettings(): BridgeSettingsState {
   const [githubLoading, setGithubLoading] = useState(true);
   const [githubError, setGithubError] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
+  const [renaming, setRenaming] = useState(false);
 
-  const read = useCallback(async () => {
+  const runRead = useCallback(async () => {
     setLoading(true);
     setCampaignConfigLoading(true);
     setGithubLoading(true);
@@ -294,6 +308,16 @@ export function useBridgeSettings(): BridgeSettingsState {
     setLoading(false);
   }, []);
 
+  // Serialise reads so a refresh issued during a rename cannot finish after
+  // the rename's read and restore the previous active campaign.
+  const readQueue = useRef<Promise<void>>(Promise.resolve());
+
+  const read = useCallback(() => {
+    const result = readQueue.current.then(runRead);
+    readQueue.current = result;
+    return result;
+  }, [runRead]);
+
   useEffect(() => {
     void read();
   }, [read]);
@@ -352,6 +376,38 @@ export function useBridgeSettings(): BridgeSettingsState {
       }
 
       await read();
+    },
+    [read],
+  );
+
+  const renameCampaign = useCallback(
+    async (from: string, to: string) => {
+      setRenaming(true);
+      try {
+        let response: BridgeResponse | undefined;
+
+        try {
+          response = await send({ type: 'bridge/renameCampaign', from, to });
+        } catch {
+          throw new Error('Could not reach the extension.');
+        }
+
+        if (response?.type === 'bridge/error') {
+          throw new Error(response.error);
+        }
+
+        if (response?.type !== 'bridge/renameCampaign') {
+          throw new Error('Could not rename the campaign.');
+        }
+
+        if (!response.ok) {
+          throw new Error(response.error);
+        }
+
+        await read();
+      } finally {
+        setRenaming(false);
+      }
     },
     [read],
   );
@@ -424,8 +480,10 @@ export function useBridgeSettings(): BridgeSettingsState {
     githubLoading,
     githubError,
     loading,
+    renaming,
     saveUrl,
     switchCampaign,
+    renameCampaign,
     saveCampaignConfig,
     saveGlobalLlm,
     saveGlobalGithub,
