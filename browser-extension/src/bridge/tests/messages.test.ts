@@ -17,6 +17,7 @@ describe('isBridgeRequest', () => {
       true,
     );
     expect(isBridgeRequest({ type: 'bridge/setCampaign', campaign: 'freelance' })).toBe(true);
+    expect(isBridgeRequest({ type: 'bridge/createCampaign', campaign: 'freelance' })).toBe(true);
     expect(isBridgeRequest({ type: 'bridge/renameCampaign', from: 'default', to: 'new' })).toBe(
       true,
     );
@@ -65,6 +66,10 @@ describe('isBridgeRequest', () => {
     expect(isBridgeRequest({ type: 'bridge/track', campaign: 'default', url: 7 })).toBe(false);
     expect(isBridgeRequest({ type: 'bridge/setBridgeUrl' })).toBe(false);
     expect(isBridgeRequest({ type: 'bridge/setCampaign' })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/createCampaign' })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/createCampaign', campaign: '' })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/createCampaign', campaign: 7 })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/createCampaign', campaign: null })).toBe(false);
     expect(isBridgeRequest({ type: 'bridge/renameCampaign', from: 'default', to: 'new' })).toBe(
       true,
     );

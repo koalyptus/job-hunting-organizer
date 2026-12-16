@@ -273,6 +273,68 @@ describe('background worker', () => {
     expect(store.get('campaign')).toBe('default');
   });
 
+  it('creates a campaign, returns its name and refreshes the list', async () => {
+    const fn = await loadBackground();
+    mocks.callTool
+      .mockResolvedValueOnce(okResult(JSON.stringify({ campaign: 'freelance', created: true })))
+      .mockResolvedValueOnce(
+        okResult(JSON.stringify({ campaigns: [{ name: 'default' }, { name: 'freelance' }] })),
+      );
+
+    expect(await fn({ type: 'bridge/createCampaign', campaign: 'freelance' })).toEqual({
+      type: 'bridge/createCampaign',
+      ok: true,
+      campaign: 'freelance',
+      campaigns: [{ name: 'default' }, { name: 'freelance' }],
+    });
+    expect(mocks.callTool).toHaveBeenCalledWith('create_campaign', { campaign: 'freelance' });
+    // Creating a campaign must not silently switch what the extension is showing.
+    expect(store.get('campaign')).toBe('default');
+  });
+
+  it('falls back to the requested name when the backend omits it', async () => {
+    const fn = await loadBackground();
+    mocks.callTool
+      .mockResolvedValueOnce(okResult(JSON.stringify({ created: true })))
+      .mockResolvedValueOnce(okResult(JSON.stringify({ campaigns: [{ name: 'freelance' }] })));
+
+    expect(await fn({ type: 'bridge/createCampaign', campaign: 'freelance' })).toEqual({
+      type: 'bridge/createCampaign',
+      ok: true,
+      campaign: 'freelance',
+      campaigns: [{ name: 'freelance' }],
+    });
+  });
+
+  it('surfaces a create MCP error without switching the active campaign', async () => {
+    const fn = await loadBackground();
+    mocks.callTool.mockResolvedValue({
+      isError: true,
+      text: ['Create campaign error: campaign "freelance" already exists'],
+    });
+
+    expect(await fn({ type: 'bridge/createCampaign', campaign: 'freelance' })).toEqual({
+      type: 'bridge/createCampaign',
+      ok: false,
+      error: 'Create campaign error: campaign "freelance" already exists',
+    });
+    expect(store.get('campaign')).toBe('default');
+  });
+
+  it('still reports success when the post-create list refresh fails', async () => {
+    const fn = await loadBackground();
+    mocks.callTool
+      .mockResolvedValueOnce(okResult(JSON.stringify({ campaign: 'freelance', created: true })))
+      .mockResolvedValueOnce({ isError: true, text: ['list_campaigns failed'] });
+
+    expect(await fn({ type: 'bridge/createCampaign', campaign: 'freelance' })).toEqual({
+      type: 'bridge/createCampaign',
+      ok: true,
+      campaign: 'freelance',
+    });
+    expect(store.get('campaign')).toBe('default');
+  });
+
   it('renames the active campaign, stores the new name and refreshes the list', async () => {
     const fn = await loadBackground();
     mocks.callTool

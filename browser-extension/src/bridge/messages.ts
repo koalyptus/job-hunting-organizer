@@ -25,6 +25,7 @@ export type BridgeRequest =
   | { type: 'bridge/setCampaign'; campaign: string }
   | { type: 'bridge/campaignConfig' }
   | { type: 'bridge/setCampaignConfig'; patch: CampaignConfigPatch }
+  | { type: 'bridge/createCampaign'; campaign: string }
   | { type: 'bridge/renameCampaign'; from: string; to: string }
   | { type: 'bridge/globalLlmConfig' }
   | { type: 'bridge/setGlobalLlm'; llm: LlmListPatchEntry[] }
@@ -52,6 +53,15 @@ export type BridgeResponse =
       campaigns?: CampaignSummary[];
     }
   | { type: 'bridge/renameCampaign'; ok: false; error: string }
+  | {
+      type: 'bridge/createCampaign';
+      ok: true;
+      /** Name of the created campaign, as reported by the backend. */
+      campaign: string;
+      /** Campaign list after creation; omitted when the refresh read failed. */
+      campaigns?: CampaignSummary[];
+    }
+  | { type: 'bridge/createCampaign'; ok: false; error: string }
   | { type: 'bridge/globalLlmConfig'; ok: true; llm: LlmEntryConfig[] }
   | { type: 'bridge/globalLlmConfig'; ok: false; error: string }
   | ({ type: 'bridge/globalGithubConfig'; ok: true } & GithubConfigValues)
@@ -96,6 +106,9 @@ export function isBridgeRequest(message: unknown): message is BridgeRequest {
 
     case 'bridge/setCampaignConfig':
       return isCampaignConfigPatch(candidate.patch);
+
+    case 'bridge/createCampaign':
+      return typeof candidate.campaign === 'string' && candidate.campaign.length > 0;
 
     case 'bridge/renameCampaign':
       return (

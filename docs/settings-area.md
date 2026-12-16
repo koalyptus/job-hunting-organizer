@@ -62,13 +62,19 @@ M2 — milestone [#3], files and MD editing:
 
 The options page talks to the background worker, which translates messages into
 MCP tool calls so the CLI/MCP writers stay the single source of truth. [#189]
-adds `bridge/renameCampaign` with `{ from, to }`. [#193] types the new name,
-requires an explicit confirmation, calls the bridge, and reloads the campaign
-list/config on success; the backend keeps final authority on the name.
+adds `bridge/renameCampaign` with `{ from, to }`. [#191] adds
+`bridge/createCampaign` with `{ campaign }` (backed by the `create_campaign`
+MCP tool). [#193] types the new name, requires an explicit confirmation, calls
+the bridge, and reloads the campaign list/config on success; the backend keeps
+final authority on the name.
 
 ## Decisions recorded
 
 - **The extension's active campaign is authoritative for renames.** `bridge/renameCampaign` carries `{ from, to }`, but the background handler refuses when `from` differs from the stored active campaign: the MCP self-rename guard only inspects the server process cwd. On success the handler stores the new name and refreshes the campaign list (returned in the response); a failed list refresh still reports success because the rename itself already landed.
+
+- **All campaign lifecycle mutations share one lock.** create/init/rename/remove take the campaigns parent lock first, then the campaign lock, so a create cannot interleave with an `init` reinitializing the same name. The parent lock is taken first everywhere so nesting order is consistent. A failed create removes the partial campaign directory before rethrowing.
+- **Creating a campaign uses a dedicated MCP tool, not `init`.** `init` writes the global config (creating it with localhost defaults when absent) and reinitializes an existing campaign — overwriting its profile after a backup — so it cannot express "create, fail if present". `create_campaign` writes only the campaign-side half of `jho init --yes` (directories, voice-guide template, `config.json`, skeleton `profile.md`) and refuses a duplicate. Both paths share `runLockedInitSteps` via an explicit `skipGlobalConfig` flag.
+- **Creating a campaign does not switch the active campaign.** The bridge returns the created name plus a refreshed list; the UI opts in with `setCampaign`/refresh. Renaming must switch because the campaign's identity changed; creating a new one must not silently move what the extension is showing.
 
 - **All values may be empty, with one exception.** Settings must not require a valid or complete setup; most values are format-only, and init keeps its stricter validation. The Bridge address is the exception: it must be non-empty and loopback-only, mirroring the bridge validation.
 - **The LLM list is an array.** The schema temporarily accepts a single object, but writes must emit the array; [#160] fixes the write path. A single object in storage is legacy input, not the canonical shape.

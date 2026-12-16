@@ -19,6 +19,7 @@ import { ListError } from '../core/list/errors.js';
 import { InitError } from '../workflow/init/errors.js';
 import { ShowError } from '../workflow/applications/show.js';
 import { RemoveCampaignError, RemoveCancelled } from '../workflow/campaign/remove-campaign.js';
+import { CreateCampaignError } from '../workflow/campaign/create-campaign.js';
 import {
   RenameError,
   InvalidNameError as RenameInvalidNameError,
@@ -58,6 +59,7 @@ const ERROR_PREFIXES: Map<ErrorConstructor, string> = new Map([
   [SelfRenameError, 'Self-rename error'],
   [RemoveCampaignError, 'Remove campaign error'],
   [RemoveCancelled, 'Remove cancelled'],
+  [CreateCampaignError, 'Create campaign error'],
   [RenameError, 'Rename campaign error'],
   [RenameInvalidNameError, 'Invalid campaign name'],
   [KbError, 'Knowledge base error'],
