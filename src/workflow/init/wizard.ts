@@ -8,7 +8,7 @@ import {
 } from '../../lib/paths.js';
 import { pathExists } from '../../lib/fs.js';
 import { validateName } from '../../core/validate.js';
-import { acquireLock } from '../../lib/locks.js';
+import { withCampaignLifecycleLock } from '../campaign/locks.js';
 import type { InitOptions } from './types.js';
 import { DEFAULT_CAMPAIGN } from '../../lib/constants.js';
 import {
@@ -97,7 +97,7 @@ export async function runInit(opts: InitOptions): Promise<void> {
   // --- Steps 7-11: Directory creation, config writes, profile (locked) ---
   // Ensure campaign root exists before locking (proper-lockfile requires the path).
   await ensureRoot(campaignRoot);
-  await acquireLock(
+  await withCampaignLifecycleLock(
     campaignRoot,
     () =>
       runLockedInitSteps({

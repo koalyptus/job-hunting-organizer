@@ -1,10 +1,17 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { pathExists } from '../../lib/fs.js';
 import { createCampaign, CreateCampaignError } from './create-campaign.js';
+import { runLockedInitSteps } from '../init/write.js';
+import type * as initWrite from '../init/write.js';
+
+vi.mock('../init/write.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof initWrite>();
+  return { ...actual, runLockedInitSteps: vi.fn(actual.runLockedInitSteps) };
+});
 
 describe('createCampaign', () => {
   let root: string;
@@ -67,5 +74,16 @@ describe('createCampaign', () => {
   it('refuses an invalid name and creates nothing', async () => {
     await expect(createCampaign('bad name')).rejects.toThrow(/invalid campaign name/);
     expect(await pathExists(join(root, 'data', 'campaigns', 'bad name'))).toBe(false);
+  });
+
+  it('removes the partial campaign when the write fails', async () => {
+    vi.mocked(runLockedInitSteps).mockImplementationOnce(async () => {
+      await mkdir(join(root, 'data', 'campaigns', 'freelance'), { recursive: true });
+      await writeFile(join(root, 'data', 'campaigns', 'freelance', 'config.json'), '{}');
+      throw new Error('simulated failure after step 10');
+    });
+
+    await expect(createCampaign('freelance')).rejects.toThrow('simulated failure after step 10');
+    expect(await pathExists(join(root, 'data', 'campaigns', 'freelance'))).toBe(false);
   });
 });

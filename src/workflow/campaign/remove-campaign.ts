@@ -8,7 +8,7 @@ import {
   isUnder,
 } from '../../lib/paths.js';
 import { pathExists } from '../../lib/fs.js';
-import { acquireLock } from '../../lib/locks.js';
+import { withCampaignLifecycleLock } from './locks.js';
 import { clearConfigCache } from '../../lib/config/config.js';
 import { moduleLogger } from '../../lib/logger/logger.js';
 import { validateName } from '../../core/validate.js';
@@ -142,7 +142,7 @@ export async function removeCampaign(
   }
 
   const start = performance.now();
-  await acquireLock(campaignPath, async () => {
+  await withCampaignLifecycleLock(campaignPath, async () => {
     await rm(campaignPath, { recursive: true, force: true });
   });
   clearConfigCache();

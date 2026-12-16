@@ -7,7 +7,7 @@ import {
   isUnder,
 } from '../../lib/paths.js';
 import { pathExists } from '../../lib/fs.js';
-import { acquireLock } from '../../lib/locks.js';
+import { withCampaignLifecycleLock } from './locks.js';
 import { clearConfigCache } from '../../lib/config/config.js';
 import { childLogger } from '../../lib/logger/logger.js';
 import { validateName } from '../../core/validate.js';
@@ -95,7 +95,7 @@ export async function renameCampaign(oldName: string, newName: string): Promise<
   }
 
   const start = performance.now();
-  await acquireLock(oldPath, async () => {
+  await withCampaignLifecycleLock(oldPath, async () => {
     // Destination check must be inside the lock to prevent TOCTOU.
     if (await pathExists(newPath)) {
       throw new RenameError(`campaign "${newName}" already exists`);
