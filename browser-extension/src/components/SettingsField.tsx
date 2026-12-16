@@ -64,10 +64,12 @@ export function SettingsField({
       </div>
       {children}
       {description !== undefined ? (
-        <p className="text-xs text-muted-foreground">{description}</p>
+        <p id={`${id}-description`} className="text-xs text-muted-foreground">
+          {description}
+        </p>
       ) : null}
       {error !== undefined ? (
-        <p id={errorId} className="text-xs text-destructive">
+        <p id={errorId} role="alert" className="text-xs text-destructive">
           {error}
         </p>
       ) : null}

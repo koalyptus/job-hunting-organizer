@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CampaignPanel } from '@/src/components/CampaignPanel';
 import { CampaignSelector } from '@/src/components/CampaignSelector';
+import { CreateCampaignPanel } from '@/src/components/CreateCampaignPanel';
 import { GithubPanel } from '@/src/components/GithubPanel';
 import { LLMProviderPanel } from '@/src/components/LLMProviderPanel';
 import { OfflineBanner } from '@/src/components/OfflineBanner';
@@ -34,6 +35,9 @@ export function SettingsPage() {
     switchCampaign,
     renameCampaign,
     renaming,
+    creating,
+    switching,
+    createCampaign,
     refresh,
     campaignConfig,
     campaignConfigLoading,
@@ -59,6 +63,13 @@ export function SettingsPage() {
     void switchCampaign(next).catch((err: unknown) => {
       setActionError(err instanceof Error ? err.message : 'Could not switch campaign.');
     });
+  }
+
+  async function handleCreateCampaign(name: string): Promise<void> {
+    // A previous switch failure lives in the page-level banner; a successful
+    // create (or the create's own error, shown by the form) supersedes it.
+    setActionError(undefined);
+    await createCampaign(name);
   }
 
   const [renameFocusNonce, setRenameFocusNonce] = useState(0);
@@ -101,7 +112,9 @@ export function SettingsPage() {
           <CampaignSelector
             campaigns={campaigns}
             campaign={campaign}
-            disabled={offline || loading || campaigns.length === 0 || renaming}
+            disabled={
+              offline || loading || campaigns.length === 0 || renaming || creating || switching
+            }
             loading={loading}
             error={campaignError}
             onChange={handleCampaignChange}
@@ -124,7 +137,9 @@ export function SettingsPage() {
           <CampaignSelector
             campaigns={campaigns}
             campaign={campaign}
-            disabled={offline || loading || campaigns.length === 0 || renaming}
+            disabled={
+              offline || loading || campaigns.length === 0 || renaming || creating || switching
+            }
             loading={loading}
             error={campaignError}
             onChange={handleCampaignChange}
@@ -138,6 +153,12 @@ export function SettingsPage() {
             disabled={offline}
             onRename={handleRename}
             focusInputNonce={renameFocusNonce}
+          />
+
+          <CreateCampaignPanel
+            disabled={offline || loading || renaming || switching}
+            creating={creating}
+            onCreate={handleCreateCampaign}
           />
         </div>
       </TabsContent>

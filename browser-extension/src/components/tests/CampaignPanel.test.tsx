@@ -257,6 +257,18 @@ describe('CampaignPanel', () => {
     expect(screen.queryByText(/Advanced/i)).toBeNull();
   });
 
+  it('focuses the name field when the focus nonce changes', () => {
+    const { rerender } = renderPanel({ focusInputNonce: 0 });
+
+    expect(document.activeElement).not.toBe(nameInput());
+
+    rerender(
+      <CampaignPanel campaignName="default" onRename={async () => {}} focusInputNonce={1} />,
+    );
+
+    expect(document.activeElement).toBe(nameInput());
+  });
+
   it('renders no Save action and no confirmation before a rename', () => {
     renderPanel();
 
