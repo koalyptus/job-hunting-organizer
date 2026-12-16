@@ -1152,6 +1152,35 @@ describe('campaigns', () => {
     expect(statusCalls).toBe(2);
   });
 
+  it('rejects the switch when the post-switch refresh fails', async () => {
+    let statusCalls = 0;
+    responses = {
+      'bridge/status': () => {
+        statusCalls += 1;
+        if (statusCalls === 1) {
+          return status('http://a/mcp', true, 'default');
+        }
+        return Promise.reject(new Error('refresh failed'));
+      },
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [{ name: 'default' }, { name: 'freelance' }],
+      },
+      'bridge/setCampaign': { type: 'bridge/setting', ok: true },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.switchCampaign('freelance')).rejects.toThrow(
+        /did not confirm the new campaign/,
+      );
+    });
+
+    expect(result.current.campaign).toBe('default');
+    expect(result.current.switching).toBe(false);
+  });
+
   it('surfaces the bridge error when it refuses the switch', async () => {
     responses = {
       'bridge/status': status('http://a/mcp'),
@@ -1194,6 +1223,718 @@ describe('campaigns', () => {
       );
     });
   });
+
+  it('sets switching while a campaign switch is in flight', async () => {
+    let releaseSwitch!: (value: unknown) => void;
+    let statusCalls = 0;
+    responses = {
+      'bridge/status': () => {
+        statusCalls += 1;
+        return status('http://a/mcp', true, statusCalls === 1 ? 'default' : 'freelance');
+      },
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [{ name: 'default' }, { name: 'freelance' }],
+      },
+      'bridge/campaignConfig': {
+        type: 'bridge/campaignConfig',
+        ok: true,
+        cvPath: '/cv/resume.pdf',
+        linkedinUrl: '',
+        appliedDir: '/applied',
+        profilePath: '/profile.md',
+      },
+      'bridge/globalLlmConfig': { type: 'bridge/globalLlmConfig', ok: true, llm: [] },
+      'bridge/globalGithubConfig': {
+        type: 'bridge/globalGithubConfig',
+        ok: true,
+        user: '',
+        repos: [],
+        hasToken: false,
+      },
+      'bridge/setCampaign': () => new Promise((resolve) => (releaseSwitch = resolve)),
+    };
+    const { result } = await mount();
+
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.switchCampaign('freelance');
+    });
+    expect(result.current.switching).toBe(true);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      releaseSwitch({ type: 'bridge/setting', ok: true });
+      await pending;
+    });
+
+    expect(result.current.switching).toBe(false);
+    expect(result.current.campaign).toBe('freelance');
+  });
+});
+
+describe('campaign create', () => {
+  const campaignConfig = {
+    type: 'bridge/campaignConfig',
+    ok: true,
+    cvPath: '/cv/new.pdf',
+    linkedinUrl: '',
+    appliedDir: '/applied',
+    profilePath: '/profile.md',
+  };
+
+  const llmConfig = { type: 'bridge/globalLlmConfig', ok: true, llm: [] };
+
+  const githubConfig = {
+    type: 'bridge/globalGithubConfig',
+    ok: true,
+    user: '',
+    repos: [],
+    hasToken: false,
+  };
+
+  it('creates the campaign, switches to it and reloads the bridge state', async () => {
+    let statusCalls = 0;
+    responses = {
+      'bridge/status': () => {
+        statusCalls += 1;
+        return status('http://a/mcp', true, statusCalls === 1 ? 'default' : 'freelance');
+      },
+      'bridge/campaigns': () => ({
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns:
+          statusCalls === 1 ? [{ name: 'default' }] : [{ name: 'default' }, { name: 'freelance' }],
+      }),
+      'bridge/createCampaign': { type: 'bridge/createCampaign', ok: true, campaign: 'freelance' },
+      'bridge/setCampaign': { type: 'bridge/setting', ok: true },
+      'bridge/campaignConfig': campaignConfig,
+      'bridge/globalLlmConfig': llmConfig,
+      'bridge/globalGithubConfig': githubConfig,
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await result.current.createCampaign('freelance');
+    });
+
+    expect(send).toHaveBeenCalledWith({ type: 'bridge/createCampaign', campaign: 'freelance' });
+    expect(send).toHaveBeenCalledWith({ type: 'bridge/setCampaign', campaign: 'freelance' });
+    expect(result.current.campaign).toBe('freelance');
+    expect(result.current.campaigns).toEqual(['default', 'freelance']);
+    expect(result.current.campaignConfig.cvPath).toBe('/cv/new.pdf');
+    expect(statusCalls).toBe(3);
+  });
+
+  it('exposes creating while the create and its refresh are in flight', async () => {
+    let releaseCreate!: (value: unknown) => void;
+    responses = {
+      'bridge/status': status('http://a/mcp', true, 'freelance'),
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [{ name: 'default' }, { name: 'freelance' }],
+      },
+      'bridge/createCampaign': () => new Promise((resolve) => (releaseCreate = resolve)),
+      'bridge/setCampaign': { type: 'bridge/setting', ok: true },
+      'bridge/campaignConfig': campaignConfig,
+      'bridge/globalLlmConfig': llmConfig,
+      'bridge/globalGithubConfig': githubConfig,
+    };
+    const { result } = await mount();
+
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.createCampaign('freelance');
+    });
+
+    expect(result.current.creating).toBe(true);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      releaseCreate({ type: 'bridge/createCampaign', ok: true, campaign: 'freelance' });
+      await pending;
+    });
+
+    expect(result.current.creating).toBe(false);
+  });
+
+  it('reports a successful create when the active campaign cannot be confirmed', async () => {
+    responses = {
+      'bridge/status': () => status('http://a/mcp', true, 'default'),
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [{ name: 'default' }, { name: 'freelance' }],
+      },
+      'bridge/createCampaign': { type: 'bridge/createCampaign', ok: true, campaign: 'freelance' },
+      'bridge/setCampaign': { type: 'bridge/setting', ok: true },
+      'bridge/campaignConfig': campaignConfig,
+      'bridge/globalLlmConfig': llmConfig,
+      'bridge/globalGithubConfig': githubConfig,
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.createCampaign('freelance')).rejects.toThrow(
+        /could not confirm it is active/,
+      );
+    });
+
+    expect(result.current.campaign).toBe('default');
+    expect(result.current.campaigns).toEqual(['default', 'freelance']);
+    expect(result.current.creating).toBe(false);
+  });
+
+  it('reports when the post-create confirmation cannot be read', async () => {
+    let statusCalls = 0;
+    responses = {
+      'bridge/status': () => {
+        statusCalls += 1;
+        if (statusCalls === 1) {
+          return status('http://a/mcp', true, 'default');
+        }
+        if (statusCalls === 2) {
+          return status('http://a/mcp', true, 'freelance');
+        }
+        return Promise.reject(new Error('bridge gone'));
+      },
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [{ name: 'default' }, { name: 'freelance' }],
+      },
+      'bridge/createCampaign': { type: 'bridge/createCampaign', ok: true, campaign: 'freelance' },
+      'bridge/setCampaign': { type: 'bridge/setting', ok: true },
+      'bridge/campaignConfig': campaignConfig,
+      'bridge/globalLlmConfig': llmConfig,
+      'bridge/globalGithubConfig': githubConfig,
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.createCampaign('freelance')).rejects.toThrow(
+        /could not confirm it is active/,
+      );
+    });
+
+    expect(result.current.creating).toBe(false);
+  });
+
+  it('does not resolve the create when the post-switch refresh fails but the confirmation succeeds', async () => {
+    let statusCalls = 0;
+    responses = {
+      'bridge/status': () => {
+        statusCalls += 1;
+        if (statusCalls === 1) {
+          return status('http://a/mcp', true, 'default');
+        }
+        if (statusCalls === 2) {
+          return Promise.reject(new Error('refresh failed'));
+        }
+        return status('http://a/mcp', true, 'freelance');
+      },
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [{ name: 'default' }, { name: 'freelance' }],
+      },
+      'bridge/createCampaign': { type: 'bridge/createCampaign', ok: true, campaign: 'freelance' },
+      'bridge/setCampaign': { type: 'bridge/setting', ok: true },
+      'bridge/campaignConfig': campaignConfig,
+      'bridge/globalLlmConfig': llmConfig,
+      'bridge/globalGithubConfig': githubConfig,
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.createCampaign('freelance')).rejects.toThrow(
+        /could not confirm it is active/,
+      );
+    });
+
+    expect(result.current.campaign).toBe('default');
+    expect(result.current.creating).toBe(false);
+  });
+
+  it('does not resolve the create when the campaign list reload fails', async () => {
+    let statusCalls = 0;
+    let campaignsCalls = 0;
+    responses = {
+      'bridge/status': () => {
+        statusCalls += 1;
+        return status('http://a/mcp', true, statusCalls === 1 ? 'default' : 'freelance');
+      },
+      'bridge/campaigns': () => {
+        campaignsCalls += 1;
+        if (campaignsCalls === 1) {
+          return { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] };
+        }
+        return Promise.reject(new Error('campaigns gone'));
+      },
+      'bridge/createCampaign': { type: 'bridge/createCampaign', ok: true, campaign: 'freelance' },
+      'bridge/setCampaign': { type: 'bridge/setting', ok: true },
+      'bridge/campaignConfig': campaignConfig,
+      'bridge/globalLlmConfig': llmConfig,
+      'bridge/globalGithubConfig': githubConfig,
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.createCampaign('freelance')).rejects.toThrow(
+        /could not confirm it is active/,
+      );
+    });
+
+    expect(result.current.creating).toBe(false);
+  });
+
+  it('keeps creating true while switching and refreshing', async () => {
+    let releaseSwitch!: (value: unknown) => void;
+    let releaseReadStatus!: (value: unknown) => void;
+    let statusCalls = 0;
+    responses = {
+      'bridge/status': () => {
+        statusCalls += 1;
+        if (statusCalls === 1) {
+          return Promise.resolve(status('http://a/mcp', true, 'freelance'));
+        }
+        if (statusCalls === 2) {
+          return new Promise((resolve) => (releaseReadStatus = resolve));
+        }
+        return Promise.resolve(status('http://a/mcp', true, 'freelance'));
+      },
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [{ name: 'default' }, { name: 'freelance' }],
+      },
+      'bridge/createCampaign': { type: 'bridge/createCampaign', ok: true, campaign: 'freelance' },
+      'bridge/setCampaign': () => new Promise((resolve) => (releaseSwitch = resolve)),
+      'bridge/campaignConfig': campaignConfig,
+      'bridge/globalLlmConfig': llmConfig,
+      'bridge/globalGithubConfig': githubConfig,
+    };
+    const { result } = await mount();
+
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.createCampaign('freelance');
+    });
+    expect(result.current.creating).toBe(true);
+
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledWith({ type: 'bridge/setCampaign', campaign: 'freelance' }),
+    );
+    expect(result.current.creating).toBe(true);
+
+    await act(async () => {
+      releaseSwitch({ type: 'bridge/setting', ok: true });
+    });
+    await waitFor(() => expect(statusCalls).toBe(2));
+    expect(result.current.creating).toBe(true);
+
+    await act(async () => {
+      releaseReadStatus(status('http://a/mcp', true, 'freelance'));
+      await pending;
+    });
+
+    expect(result.current.creating).toBe(false);
+    expect(result.current.campaign).toBe('freelance');
+  });
+
+  it('waits for an in-flight campaign config save before creating', async () => {
+    let releaseSave!: (value: unknown) => void;
+    let statusCalls = 0;
+    responses = {
+      'bridge/status': () => {
+        statusCalls += 1;
+        return status(
+          'http://a/mcp',
+          true,
+          statusCalls === 1 || statusCalls === 2 ? 'default' : 'freelance',
+        );
+      },
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [{ name: 'default' }, { name: 'freelance' }],
+      },
+      'bridge/campaignConfig': campaignConfig,
+      'bridge/globalLlmConfig': llmConfig,
+      'bridge/globalGithubConfig': githubConfig,
+      'bridge/setCampaignConfig': () => new Promise((resolve) => (releaseSave = resolve)),
+      'bridge/createCampaign': { type: 'bridge/createCampaign', ok: true, campaign: 'freelance' },
+      'bridge/setCampaign': { type: 'bridge/setting', ok: true },
+    };
+    const { result } = await mount();
+
+    let savePending!: Promise<void>;
+    act(() => {
+      savePending = result.current.saveCampaignConfig({
+        cv: { path: '/cv/new.pdf' },
+        linkedin: { url: '' },
+      });
+    });
+
+    let createPending!: Promise<void>;
+    act(() => {
+      createPending = result.current.createCampaign('freelance');
+    });
+
+    expect(result.current.creating).toBe(true);
+    expect(send).not.toHaveBeenCalledWith({
+      type: 'bridge/createCampaign',
+      campaign: 'freelance',
+    });
+
+    await act(async () => {
+      releaseSave({ type: 'bridge/setting', ok: true });
+      await Promise.all([savePending, createPending]);
+    });
+
+    expect(send).toHaveBeenCalledWith({ type: 'bridge/createCampaign', campaign: 'freelance' });
+    expect(result.current.campaign).toBe('freelance');
+  });
+
+  it('proceeds with the create when an in-flight source save failed', async () => {
+    let rejectSave!: (reason: unknown) => void;
+    let statusCalls = 0;
+    responses = {
+      'bridge/status': () => {
+        statusCalls += 1;
+        return status('http://a/mcp', true, statusCalls === 1 ? 'default' : 'freelance');
+      },
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [{ name: 'default' }, { name: 'freelance' }],
+      },
+      'bridge/campaignConfig': campaignConfig,
+      'bridge/globalLlmConfig': llmConfig,
+      'bridge/globalGithubConfig': githubConfig,
+      'bridge/setCampaignConfig': () =>
+        new Promise((_resolve, reject) => {
+          rejectSave = reject;
+        }),
+      'bridge/createCampaign': { type: 'bridge/createCampaign', ok: true, campaign: 'freelance' },
+      'bridge/setCampaign': { type: 'bridge/setting', ok: true },
+    };
+    const { result } = await mount();
+
+    let savePending!: Promise<void>;
+    act(() => {
+      savePending = result.current.saveCampaignConfig({
+        cv: { path: '/cv/new.pdf' },
+        linkedin: { url: '' },
+      });
+    });
+    const saveError = savePending.catch(() => undefined);
+
+    let createPending!: Promise<void>;
+    act(() => {
+      createPending = result.current.createCampaign('freelance');
+    });
+
+    await act(async () => {
+      rejectSave(new Error('save failed'));
+      await saveError;
+      await createPending;
+    });
+
+    expect(send).toHaveBeenCalledWith({ type: 'bridge/createCampaign', campaign: 'freelance' });
+    expect(result.current.campaign).toBe('freelance');
+  });
+
+  it('keeps tracking the latest in-flight config save when an older save settles', async () => {
+    let releaseSave1!: (value: unknown) => void;
+    let releaseSave2!: (value: unknown) => void;
+    let saveCalls = 0;
+    let statusCalls = 0;
+    responses = {
+      'bridge/status': () => {
+        statusCalls += 1;
+        return status('http://a/mcp', true, statusCalls <= 3 ? 'default' : 'freelance');
+      },
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [{ name: 'default' }, { name: 'freelance' }],
+      },
+      'bridge/campaignConfig': campaignConfig,
+      'bridge/globalLlmConfig': llmConfig,
+      'bridge/globalGithubConfig': githubConfig,
+      'bridge/setCampaignConfig': () => {
+        saveCalls += 1;
+        return saveCalls === 1
+          ? new Promise((resolve) => (releaseSave1 = resolve))
+          : new Promise((resolve) => (releaseSave2 = resolve));
+      },
+      'bridge/createCampaign': { type: 'bridge/createCampaign', ok: true, campaign: 'freelance' },
+      'bridge/setCampaign': { type: 'bridge/setting', ok: true },
+    };
+    const { result } = await mount();
+
+    let save1!: Promise<void>;
+    act(() => {
+      save1 = result.current.saveCampaignConfig({
+        cv: { path: '/cv/1.pdf' },
+        linkedin: { url: '' },
+      });
+    });
+    let save2!: Promise<void>;
+    act(() => {
+      save2 = result.current.saveCampaignConfig({
+        cv: { path: '/cv/2.pdf' },
+        linkedin: { url: '' },
+      });
+    });
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      releaseSave1({ type: 'bridge/setting', ok: true });
+      await Promise.resolve();
+    });
+
+    let createPending!: Promise<void>;
+    act(() => {
+      createPending = result.current.createCampaign('freelance');
+    });
+    expect(result.current.creating).toBe(true);
+    expect(send).not.toHaveBeenCalledWith({
+      type: 'bridge/createCampaign',
+      campaign: 'freelance',
+    });
+
+    await act(async () => {
+      releaseSave2({ type: 'bridge/setting', ok: true });
+      await Promise.all([save1, save2, createPending]);
+    });
+
+    expect(send).toHaveBeenCalledWith({ type: 'bridge/createCampaign', campaign: 'freelance' });
+    expect(result.current.campaign).toBe('freelance');
+  });
+
+  it('waits for an older save still in flight when the newer save settles first', async () => {
+    let releaseSave1!: (value: unknown) => void;
+    let releaseSave2!: (value: unknown) => void;
+    let saveCalls = 0;
+    let statusCalls = 0;
+    responses = {
+      'bridge/status': () => {
+        statusCalls += 1;
+        return status('http://a/mcp', true, statusCalls <= 3 ? 'default' : 'freelance');
+      },
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [{ name: 'default' }, { name: 'freelance' }],
+      },
+      'bridge/campaignConfig': campaignConfig,
+      'bridge/globalLlmConfig': llmConfig,
+      'bridge/globalGithubConfig': githubConfig,
+      'bridge/setCampaignConfig': () => {
+        saveCalls += 1;
+        return saveCalls === 1
+          ? new Promise((resolve) => (releaseSave1 = resolve))
+          : new Promise((resolve) => (releaseSave2 = resolve));
+      },
+      'bridge/createCampaign': { type: 'bridge/createCampaign', ok: true, campaign: 'freelance' },
+      'bridge/setCampaign': { type: 'bridge/setting', ok: true },
+    };
+    const { result } = await mount();
+
+    let save1!: Promise<void>;
+    act(() => {
+      save1 = result.current.saveCampaignConfig({
+        cv: { path: '/cv/1.pdf' },
+        linkedin: { url: '' },
+      });
+    });
+    let save2!: Promise<void>;
+    act(() => {
+      save2 = result.current.saveCampaignConfig({
+        cv: { path: '/cv/2.pdf' },
+        linkedin: { url: '' },
+      });
+    });
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // The newer save settles first; the older save is still in flight.
+    await act(async () => {
+      releaseSave2({ type: 'bridge/setting', ok: true });
+      await save2;
+    });
+
+    let createPending!: Promise<void>;
+    act(() => {
+      createPending = result.current.createCampaign('freelance');
+    });
+    expect(result.current.creating).toBe(true);
+    expect(send).not.toHaveBeenCalledWith({
+      type: 'bridge/createCampaign',
+      campaign: 'freelance',
+    });
+
+    await act(async () => {
+      releaseSave1({ type: 'bridge/setting', ok: true });
+      await Promise.all([save1, createPending]);
+    });
+
+    expect(send).toHaveBeenCalledWith({ type: 'bridge/createCampaign', campaign: 'freelance' });
+    expect(result.current.campaign).toBe('freelance');
+  });
+
+  it('surfaces the bridge error when it refuses the creation', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/createCampaign': {
+        type: 'bridge/createCampaign',
+        ok: false,
+        error: 'campaign "freelance" already exists',
+      },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.createCampaign('freelance')).rejects.toThrow(
+        'campaign "freelance" already exists',
+      );
+    });
+
+    expect(result.current.campaign).toBe('default');
+    expect(result.current.creating).toBe(false);
+  });
+
+  it('falls back to a generic error for an unexpected creation reply', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/createCampaign': status('http://a/mcp'),
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.createCampaign('freelance')).rejects.toThrow(
+        'Could not create the campaign.',
+      );
+    });
+  });
+
+  it('falls back to a generic error when the bridge sends no creation reply', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/createCampaign': null,
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.createCampaign('freelance')).rejects.toThrow(
+        'Could not create the campaign.',
+      );
+    });
+  });
+
+  it('falls back to a generic error when the bridge transport fails on create', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/createCampaign': () => Promise.reject(new Error('extension gone')),
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.createCampaign('freelance')).rejects.toThrow(
+        'Could not reach the extension.',
+      );
+    });
+  });
+
+  it('surfaces a generic bridge error reply on create', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/createCampaign': { type: 'bridge/error', ok: false, error: 'extension is busy' },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.createCampaign('freelance')).rejects.toThrow('extension is busy');
+    });
+  });
+
+  it('reports a created campaign that cannot be activated when the switch is refused', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [{ name: 'default' }, { name: 'freelance' }],
+      },
+      'bridge/createCampaign': { type: 'bridge/createCampaign', ok: true, campaign: 'freelance' },
+      'bridge/setCampaign': { type: 'bridge/error', ok: false, error: 'switch failed' },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.createCampaign('freelance')).rejects.toThrow(
+        /could not be activated.*switch failed/s,
+      );
+    });
+
+    expect(result.current.campaign).toBe('default');
+    expect(result.current.campaigns).toEqual(['default', 'freelance']);
+    expect(result.current.creating).toBe(false);
+  });
+
+  it('falls back to an activation error for an unexpected switch reply', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/createCampaign': { type: 'bridge/createCampaign', ok: true, campaign: 'freelance' },
+      'bridge/setCampaign': status('http://a/mcp'),
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.createCampaign('freelance')).rejects.toThrow(
+        /could not be activated/,
+      );
+    });
+  });
+
+  it('falls back to an activation error when the bridge transport fails on switch', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/createCampaign': { type: 'bridge/createCampaign', ok: true, campaign: 'freelance' },
+      'bridge/setCampaign': () => Promise.reject(new Error('extension gone')),
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.createCampaign('freelance')).rejects.toThrow(
+        /could not be activated/,
+      );
+    });
+  });
 });
 
 describe('campaign rename', () => {
@@ -1231,6 +1972,41 @@ describe('campaign rename', () => {
     expect(result.current.campaign).toBe('renamed');
     expect(result.current.campaigns).toEqual(['default', 'renamed']);
     expect(statusCalls).toBe(2);
+  });
+
+  it('rejects the rename when the post-rename refresh fails', async () => {
+    let statusCalls = 0;
+    responses = {
+      'bridge/status': () => {
+        statusCalls += 1;
+        if (statusCalls === 1) {
+          return status('http://a/mcp', true, 'default');
+        }
+        return Promise.reject(new Error('refresh failed'));
+      },
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [{ name: 'default' }, { name: 'renamed' }],
+      },
+      'bridge/renameCampaign': {
+        type: 'bridge/renameCampaign',
+        ok: true,
+        from: 'default',
+        to: 'renamed',
+        campaigns: [{ name: 'renamed' }],
+      },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.renameCampaign('default', 'renamed')).rejects.toThrow(
+        /did not confirm the new campaign/,
+      );
+    });
+
+    expect(result.current.campaign).toBe('default');
+    expect(result.current.renaming).toBe(false);
   });
 
   it('exposes renaming while the rename and its refresh are in flight', async () => {

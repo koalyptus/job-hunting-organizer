@@ -69,6 +69,24 @@ describe('SettingsField', () => {
     expect(screen.getByText('Enter a username.')).toBeTruthy();
   });
 
+  it('associates the description and announces errors', () => {
+    render(
+      <SettingsField
+        id="github-user"
+        label="GitHub user"
+        description="Your GitHub username"
+        error="Enter a username."
+      >
+        <input id="github-user" />
+      </SettingsField>,
+    );
+
+    expect(document.getElementById('github-user-description')?.textContent).toBe(
+      'Your GitHub username',
+    );
+    expect(screen.getByText('Enter a username.').getAttribute('role')).toBe('alert');
+  });
+
   it('merges a custom class name', () => {
     const { container } = render(
       <SettingsField id="github-user" label="GitHub user" className="mt-4">

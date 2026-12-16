@@ -36,6 +36,9 @@ const bridgeSettings: BridgeSettingsState = {
   testLlm: async () => ({ ok: true }),
   loading: false,
   renaming: false,
+  creating: false,
+  switching: false,
+  createCampaign: async () => {},
   saveUrl: async () => {},
   switchCampaign: async () => {},
   renameCampaign: async () => {},
@@ -83,7 +86,15 @@ function linkedinInput(): HTMLInputElement {
 }
 
 function campaignNameInput(): HTMLInputElement {
-  return screen.getByLabelText(/Campaign name/i) as HTMLInputElement;
+  return screen.getByLabelText('Campaign name') as HTMLInputElement;
+}
+
+function createCampaignNameInput(): HTMLInputElement {
+  return screen.getByLabelText(/New campaign name/i) as HTMLInputElement;
+}
+
+function createCampaignButton(): HTMLButtonElement {
+  return screen.getByRole('button', { name: /^(Create campaign|Creating…)$/ }) as HTMLButtonElement;
 }
 
 function saveButton(): HTMLButtonElement {
@@ -245,6 +256,22 @@ describe('SettingsPage', () => {
 
   it('disables Save when the campaign config read failed', () => {
     renderPage({ campaignConfigError: 'Could not read campaign config.' });
+
+    openSources();
+
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it('disables the source save while creating', () => {
+    renderPage({ creating: true });
+
+    openSources();
+
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it('disables the source save while switching', () => {
+    renderPage({ switching: true });
 
     openSources();
 
@@ -520,6 +547,125 @@ describe('SettingsPage', () => {
       openCampaign();
 
       expect(screen.getByRole('combobox', { name: /campaign/i })).toBeTruthy();
+    });
+
+    it('renders the create campaign form in the Campaign tab', () => {
+      renderPage();
+      openCampaign();
+
+      expect(createCampaignNameInput().value).toBe('');
+      expect(createCampaignButton().disabled).toBe(true);
+    });
+
+    it('creates the campaign and clears the form on success', async () => {
+      const createCampaign = vi.fn(async () => {});
+      renderPage({ createCampaign });
+      openCampaign();
+
+      fireEvent.change(createCampaignNameInput(), { target: { value: 'freelance' } });
+      fireEvent.click(createCampaignButton());
+
+      await waitFor(() => expect(createCampaign).toHaveBeenCalledWith('freelance'));
+      expect(createCampaignNameInput().value).toBe('');
+    });
+
+    it('shows the backend error and keeps the entered name', async () => {
+      const createCampaign = vi.fn(async () => {
+        throw new Error('campaign "freelance" already exists');
+      });
+      renderPage({ createCampaign });
+      openCampaign();
+
+      fireEvent.change(createCampaignNameInput(), { target: { value: 'freelance' } });
+      fireEvent.click(createCampaignButton());
+
+      expect(await screen.findByText('campaign "freelance" already exists')).toBeTruthy();
+      expect(createCampaignNameInput().value).toBe('freelance');
+    });
+
+    it('clears a previous switch error after a successful create', async () => {
+      const switchCampaign = vi.fn(async () => {
+        throw new Error('switch failed');
+      });
+      const createCampaign = vi.fn(async () => {});
+      renderPage({ switchCampaign, createCampaign });
+      openCampaign();
+
+      fireEvent.change(screen.getByRole('combobox', { name: /campaign/i }), {
+        target: { value: 'freelance' },
+      });
+      expect(await screen.findByText('switch failed')).toBeTruthy();
+
+      fireEvent.change(createCampaignNameInput(), { target: { value: 'new-campaign' } });
+      fireEvent.click(createCampaignButton());
+
+      await waitFor(() => expect(createCampaign).toHaveBeenCalledWith('new-campaign'));
+      expect(screen.queryByText('switch failed')).toBeNull();
+    });
+
+    it('does not create without a valid name', async () => {
+      const createCampaign = vi.fn(async () => {});
+      renderPage({ createCampaign });
+      openCampaign();
+
+      fireEvent.change(createCampaignNameInput(), { target: { value: 'bad name' } });
+      expect(createCampaignButton().disabled).toBe(true);
+
+      fireEvent.keyDown(createCampaignNameInput(), { key: 'Enter' });
+
+      expect(await screen.findByText('Campaign name must not contain whitespace.')).toBeTruthy();
+      expect(createCampaign).not.toHaveBeenCalled();
+    });
+
+    it('disables the create form while the bridge is offline', () => {
+      renderPage({ reachable: false });
+      openCampaign();
+
+      expect(createCampaignNameInput().disabled).toBe(true);
+      expect(createCampaignButton().disabled).toBe(true);
+    });
+
+    it('disables the create form while a read is in flight', () => {
+      renderPage({ loading: true });
+      openCampaign();
+
+      expect(createCampaignNameInput().disabled).toBe(true);
+      expect(createCampaignButton().disabled).toBe(true);
+    });
+
+    it('disables the create form and shows the busy label while a create is in flight', () => {
+      renderPage({ creating: true });
+      openCampaign();
+
+      expect(createCampaignNameInput().disabled).toBe(true);
+      expect(createCampaignButton().disabled).toBe(true);
+      expect(screen.getByRole('button', { name: 'Creating…' })).toBeTruthy();
+      expect(
+        (screen.getByRole('combobox', { name: /campaign/i }) as HTMLSelectElement).disabled,
+      ).toBe(true);
+      expect(campaignNameInput().disabled).toBe(true);
+      expect(renameButton().disabled).toBe(true);
+    });
+
+    it('disables the campaign pickers and create form while switching', () => {
+      renderPage({ switching: true });
+      openCampaign();
+
+      expect(
+        (screen.getByRole('combobox', { name: /campaign/i }) as HTMLSelectElement).disabled,
+      ).toBe(true);
+      expect(createCampaignNameInput().disabled).toBe(true);
+      expect(createCampaignButton().disabled).toBe(true);
+      expect(campaignNameInput().disabled).toBe(true);
+      expect(renameButton().disabled).toBe(true);
+    });
+
+    it('disables the create form while a rename is in flight', () => {
+      renderPage({ renaming: true });
+      openCampaign();
+
+      expect(createCampaignNameInput().disabled).toBe(true);
+      expect(createCampaignButton().disabled).toBe(true);
     });
 
     it('asks the hook to switch when the Campaign tab picker changes', async () => {
