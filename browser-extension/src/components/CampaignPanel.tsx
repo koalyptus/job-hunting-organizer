@@ -17,6 +17,11 @@ export interface CampaignPanelProps {
   disabled?: boolean;
   /** Rename the active campaign; resolves once the bridge applied it. */
   onRename: (from: string, to: string) => Promise<void>;
+  /**
+   * Increments after a successful rename so the freshly mounted panel focuses
+   * the campaign name input instead of leaving focus on <body>.
+   */
+  focusInputNonce?: number;
 }
 
 /**
@@ -44,6 +49,7 @@ export function CampaignPanel({
   error,
   disabled = false,
   onRename,
+  focusInputNonce = 0,
 }: CampaignPanelProps) {
   const [draft, setDraft] = useState(campaignName);
   const [confirming, setConfirming] = useState(false);
@@ -78,6 +84,14 @@ export function CampaignPanel({
       renameButtonRef.current?.focus();
     }
   }, [confirming]);
+
+  // The page remounts this panel with the new campaign name after a successful
+  // rename; focus the name field so focus does not fall to <body>.
+  useEffect(() => {
+    if (focusInputNonce > 0) {
+      nameInputRef.current?.focus();
+    }
+  }, [focusInputNonce]);
 
   function handleCancel(): void {
     setConfirming(false);

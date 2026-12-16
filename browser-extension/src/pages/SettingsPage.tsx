@@ -61,6 +61,15 @@ export function SettingsPage() {
     });
   }
 
+  const [renameFocusNonce, setRenameFocusNonce] = useState(0);
+
+  async function handleRename(from: string, to: string): Promise<void> {
+    await renameCampaign(from, to);
+    // The panel remounts with the new campaign name; focus the name field so
+    // focus does not fall to <body>.
+    setRenameFocusNonce((nonce) => nonce + 1);
+  }
+
   return (
     <Tabs defaultValue="bridge" className="flex flex-col gap-4 p-4 text-sm">
       <h1 className="text-lg font-semibold">Settings</h1>
@@ -127,7 +136,8 @@ export function SettingsPage() {
             loading={campaignConfigLoading}
             error={campaignConfigError}
             disabled={offline}
-            onRename={renameCampaign}
+            onRename={handleRename}
+            focusInputNonce={renameFocusNonce}
           />
         </div>
       </TabsContent>

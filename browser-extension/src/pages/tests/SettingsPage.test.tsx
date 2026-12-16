@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useBridgeSettings, type BridgeSettingsState } from '@/src/hooks/useBridgeSettings';
@@ -459,6 +460,32 @@ describe('SettingsPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
 
       await waitFor(() => expect(renameCampaign).toHaveBeenCalledWith('default', 'renamed'));
+    });
+
+    it('focuses the campaign name input after a successful rename remounts the panel', async () => {
+      function Harness() {
+        const [campaign, setCampaign] = useState('default');
+        const value: BridgeSettingsState = {
+          ...bridgeSettings,
+          campaign,
+          campaigns: ['default', 'renamed'],
+          renameCampaign: async (_from: string, to: string) => {
+            setCampaign(to);
+          },
+        };
+        vi.mocked(useBridgeSettings).mockReturnValue(value);
+        return <SettingsPage />;
+      }
+
+      render(<Harness />);
+      openCampaign();
+
+      fireEvent.change(campaignNameInput(), { target: { value: 'renamed' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+
+      await waitFor(() => expect(document.activeElement).toBe(campaignNameInput()));
+      expect(campaignNameInput().value).toBe('renamed');
     });
 
     it('disables Rename when the bridge is offline', () => {
