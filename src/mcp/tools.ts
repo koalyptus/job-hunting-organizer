@@ -19,6 +19,7 @@ import { registerUpdateConfig } from './tools/update-config.js';
 import { registerTestLlm } from './tools/test-llm.js';
 import { registerUpdateCampaignConfig } from './tools/update-campaign-config.js';
 import { registerInit } from './tools/init-tool.js';
+import { registerCreateCampaign } from './tools/create-campaign.js';
 import { registerPostMortem } from './tools/post-mortem.js';
 import { registerAppendRetro } from './tools/append-retro-tool.js';
 import { registerCoverLetter, registerReadCoverLetter } from './tools/cover-letter.js';
@@ -67,6 +68,7 @@ export function registerTools(server: McpServer, store: FileStore): void {
   registerTestLlm(server, store);
   registerUpdateCampaignConfig(server, store);
   registerInit(server, store);
+  registerCreateCampaign(server, store);
   registerPostMortem(server, store);
   registerAppendRetro(server, store);
   registerCoverLetter(server, store);

@@ -92,9 +92,13 @@ function parsePayload(text: string): unknown {
   }
 }
 
-/** True for messages that change which campaign is active. */
+/** True for messages that change campaign state (the active campaign or the list). */
 function isCampaignMutation(request: BridgeRequest): boolean {
-  return request.type === 'bridge/setCampaign' || request.type === 'bridge/renameCampaign';
+  return (
+    request.type === 'bridge/setCampaign' ||
+    request.type === 'bridge/createCampaign' ||
+    request.type === 'bridge/renameCampaign'
+  );
 }
 
 /**
@@ -193,6 +197,33 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
         return { type: 'bridge/setting', ok: true };
       } catch (err) {
         return { type: 'bridge/error', ok: false, error: errorMessage(err) };
+      }
+    }
+
+    case 'bridge/createCampaign': {
+      try {
+        const mcp = await getClient();
+        const text = await callToolText(mcp, 'create_campaign', { campaign: request.campaign });
+        const payload = parsePayload(text) as { campaign?: unknown } | undefined;
+        const campaign =
+          typeof payload?.campaign === 'string' ? payload.campaign : request.campaign;
+
+        const response: Extract<BridgeResponse, { type: 'bridge/createCampaign'; ok: true }> = {
+          type: 'bridge/createCampaign',
+          ok: true,
+          campaign,
+        };
+
+        // Best-effort: the campaign already exists on success, so a failed
+        // list refresh must not report the creation as failed.
+        const campaigns = await refreshCampaigns(mcp);
+        if (campaigns !== undefined) {
+          response.campaigns = campaigns;
+        }
+
+        return response;
+      } catch (err) {
+        return { type: 'bridge/createCampaign', ok: false, error: errorMessage(err) };
       }
     }
 

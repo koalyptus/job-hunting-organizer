@@ -38,6 +38,11 @@ interface InitWriteOptions {
   llmConfig?: LlmConfig;
   profileFlag?: string;
   nonInteractive: boolean;
+  /**
+   * Skip the global-config write (campaign-only creation). When false — the
+   * default — `init` writes the global config as part of first-run setup.
+   */
+  skipGlobalConfig?: boolean;
   log: Logger;
 }
 
@@ -58,9 +63,11 @@ export async function runLockedInitSteps(opts: InitWriteOptions): Promise<void> 
   // --- Step 9: Scaffold the personal voice guide (never overwrite) ---
   await scaffoldVoiceGuide(campaignRoot);
 
-  // --- Step 10: Write configs early (so CV path is saved even if profile build fails) ---
+  // --- Step 10: Write configs early (so CV path is saved even if profile build fails)
   const profilePath = resolveProfilePath(campaignRoot);
-  writeInitGlobalConfig(opts.dataRoot, opts.llm, opts.github);
+  if (!opts.skipGlobalConfig) {
+    writeInitGlobalConfig(opts.dataRoot, opts.llm, opts.github);
+  }
   writeInitCampaignConfig(name, profilePath, opts.cvPath, opts.linkedinUrl, kbDir, kbSources);
 
   // --- Step 11: Profile build (may fail — config is already saved) ---

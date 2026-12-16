@@ -192,6 +192,11 @@ export const InitInput = z.object({
   llm: InitLlmParam,
 });
 
+/** Zod schema for `create_campaign` tool input. */
+export const CreateCampaignInput = z.object({
+  campaign: CampaignParam.describe('Campaign name to create (must not already exist)'),
+});
+
 /** Zod schema for `post_mortem` tool input. */
 export const PostMortemInput = z.object({
   campaign: CampaignParam,
