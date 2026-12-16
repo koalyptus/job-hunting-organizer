@@ -34,6 +34,7 @@ const bridgeSettings: BridgeSettingsState = {
   saveGlobalGithub: async () => {},
   testLlm: async () => ({ ok: true }),
   loading: false,
+  renaming: false,
   saveUrl: async () => {},
   switchCampaign: async () => {},
   renameCampaign: async () => {},
@@ -473,6 +474,18 @@ describe('SettingsPage', () => {
       openCampaign();
 
       expect(renameButton().disabled).toBe(true);
+    });
+
+    it('disables both campaign pickers while a rename is in flight', () => {
+      renderPage({ renaming: true });
+
+      openSources();
+      expect(campaignSelect().disabled).toBe(true);
+
+      openCampaign();
+      expect(
+        (screen.getByRole('combobox', { name: /campaign/i }) as HTMLSelectElement).disabled,
+      ).toBe(true);
     });
 
     it('renders the campaign picker in the Campaign tab', () => {

@@ -33,6 +33,7 @@ export function SettingsPage() {
     saveUrl,
     switchCampaign,
     renameCampaign,
+    renaming,
     refresh,
     campaignConfig,
     campaignConfigLoading,
@@ -91,7 +92,7 @@ export function SettingsPage() {
           <CampaignSelector
             campaigns={campaigns}
             campaign={campaign}
-            disabled={offline || loading || campaigns.length === 0}
+            disabled={offline || loading || campaigns.length === 0 || renaming}
             loading={loading}
             error={campaignError}
             onChange={handleCampaignChange}
@@ -114,7 +115,7 @@ export function SettingsPage() {
           <CampaignSelector
             campaigns={campaigns}
             campaign={campaign}
-            disabled={offline || loading || campaigns.length === 0}
+            disabled={offline || loading || campaigns.length === 0 || renaming}
             loading={loading}
             error={campaignError}
             onChange={handleCampaignChange}

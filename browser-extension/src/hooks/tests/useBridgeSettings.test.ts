@@ -1160,6 +1160,34 @@ describe('campaign rename', () => {
     expect(statusCalls).toBe(2);
   });
 
+  it('exposes renaming while the rename and its refresh are in flight', async () => {
+    let releaseRename!: (value: unknown) => void;
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': {
+        type: 'bridge/campaigns',
+        ok: true,
+        campaigns: [{ name: 'default' }, { name: 'renamed' }],
+      },
+      'bridge/renameCampaign': () => new Promise((resolve) => (releaseRename = resolve)),
+    };
+    const { result } = await mount();
+
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.renameCampaign('default', 'renamed');
+    });
+
+    expect(result.current.renaming).toBe(true);
+
+    await act(async () => {
+      releaseRename({ type: 'bridge/renameCampaign', ok: true, from: 'default', to: 'renamed' });
+      await pending;
+    });
+
+    expect(result.current.renaming).toBe(false);
+  });
+
   it('surfaces the bridge error when it refuses the rename', async () => {
     responses = {
       'bridge/status': status('http://a/mcp'),
@@ -1179,6 +1207,7 @@ describe('campaign rename', () => {
     });
 
     expect(result.current.campaign).toBe('default');
+    expect(result.current.renaming).toBe(false);
   });
 
   it('falls back to a generic error for an unexpected rename reply', async () => {

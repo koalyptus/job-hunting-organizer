@@ -82,6 +82,11 @@ export interface BridgeSettingsState {
   /** True while the initial bridge read is in flight. */
   loading: boolean;
   /**
+   * True while a campaign rename is in flight, including its post-success
+   * read, so campaign pickers stay disabled for the whole lifecycle.
+   */
+  renaming: boolean;
+  /**
    * Persist a bridge address and refresh the bridge state.
    *
    * @param url - Candidate address; trimmed before validation.
@@ -184,6 +189,7 @@ export function useBridgeSettings(): BridgeSettingsState {
   const [githubLoading, setGithubLoading] = useState(true);
   const [githubError, setGithubError] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
+  const [renaming, setRenaming] = useState(false);
 
   const read = useCallback(async () => {
     setLoading(true);
@@ -366,27 +372,32 @@ export function useBridgeSettings(): BridgeSettingsState {
 
   const renameCampaign = useCallback(
     async (from: string, to: string) => {
-      let response: BridgeResponse | undefined;
-
+      setRenaming(true);
       try {
-        response = await send({ type: 'bridge/renameCampaign', from, to });
-      } catch {
-        throw new Error('Could not reach the extension.');
-      }
+        let response: BridgeResponse | undefined;
 
-      if (response?.type === 'bridge/error') {
-        throw new Error(response.error);
-      }
+        try {
+          response = await send({ type: 'bridge/renameCampaign', from, to });
+        } catch {
+          throw new Error('Could not reach the extension.');
+        }
 
-      if (response?.type !== 'bridge/renameCampaign') {
-        throw new Error('Could not rename the campaign.');
-      }
+        if (response?.type === 'bridge/error') {
+          throw new Error(response.error);
+        }
 
-      if (!response.ok) {
-        throw new Error(response.error);
-      }
+        if (response?.type !== 'bridge/renameCampaign') {
+          throw new Error('Could not rename the campaign.');
+        }
 
-      await read();
+        if (!response.ok) {
+          throw new Error(response.error);
+        }
+
+        await read();
+      } finally {
+        setRenaming(false);
+      }
     },
     [read],
   );
@@ -459,6 +470,7 @@ export function useBridgeSettings(): BridgeSettingsState {
     githubLoading,
     githubError,
     loading,
+    renaming,
     saveUrl,
     switchCampaign,
     renameCampaign,
