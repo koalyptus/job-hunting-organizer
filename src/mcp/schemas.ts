@@ -299,7 +299,9 @@ export const ReadQaInput = z.object({
 /** Zod schema for `remove_campaign` tool input. */
 export const RemoveCampaignInput = z.object({
   campaign: CampaignParam,
-  confirm: z.boolean().optional().describe('Skip confirmation prompt'),
+  confirm: z
+    .boolean()
+    .describe('Explicit confirmation required; the campaign folder is permanently deleted'),
 });
 
 /** Zod schema for `rename_campaign` tool input. */

@@ -70,6 +70,11 @@ describe('isBridgeRequest', () => {
     expect(isBridgeRequest({ type: 'bridge/createCampaign', campaign: '' })).toBe(false);
     expect(isBridgeRequest({ type: 'bridge/createCampaign', campaign: 7 })).toBe(false);
     expect(isBridgeRequest({ type: 'bridge/createCampaign', campaign: null })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/removeCampaign', campaign: 'freelance' })).toBe(true);
+    expect(isBridgeRequest({ type: 'bridge/removeCampaign' })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/removeCampaign', campaign: '' })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/removeCampaign', campaign: 7 })).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/removeCampaign', campaign: null })).toBe(false);
     expect(isBridgeRequest({ type: 'bridge/renameCampaign', from: 'default', to: 'new' })).toBe(
       true,
     );

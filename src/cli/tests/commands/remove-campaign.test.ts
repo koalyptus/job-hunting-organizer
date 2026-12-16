@@ -6,7 +6,7 @@ import { clearConfigCache } from '../../../lib/config/config.js';
 import { runCommand } from '../helpers.js';
 import { removeCampaignCommand } from '../../commands/remove-campaign.js';
 import type * as ClackPrompts from '@clack/prompts';
-import { confirm, isCancel } from '@clack/prompts';
+import { confirm, isCancel, log as clackLog } from '@clack/prompts';
 import * as removeCampaignCore from '../../../workflow/campaign/remove-campaign.js';
 
 vi.mock('@clack/prompts', async (importOriginal) => {
@@ -89,6 +89,20 @@ describe('remove-campaign command', () => {
     const { stdout, exitCode } = await run('freelance');
     expect(exitCode).toBe(0);
     expect(stdout).toContain('freelance');
+    await expect(access(join(testHome, 'data', 'campaigns', 'freelance'))).rejects.toThrow();
+  });
+
+  it('suggests backing up the campaign before it can be deleted', async () => {
+    const warn = vi.spyOn(clackLog, 'warn').mockImplementation(() => {});
+
+    try {
+      await run('freelance');
+
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/back up/i));
+    } finally {
+      warn.mockRestore();
+    }
+
     await expect(access(join(testHome, 'data', 'campaigns', 'freelance'))).rejects.toThrow();
   });
 

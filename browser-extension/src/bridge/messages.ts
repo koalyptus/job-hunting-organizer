@@ -27,6 +27,7 @@ export type BridgeRequest =
   | { type: 'bridge/setCampaignConfig'; patch: CampaignConfigPatch }
   | { type: 'bridge/createCampaign'; campaign: string }
   | { type: 'bridge/renameCampaign'; from: string; to: string }
+  | { type: 'bridge/removeCampaign'; campaign: string }
   | { type: 'bridge/globalLlmConfig' }
   | { type: 'bridge/setGlobalLlm'; llm: LlmListPatchEntry[] }
   | { type: 'bridge/globalGithubConfig' }
@@ -62,6 +63,15 @@ export type BridgeResponse =
       campaigns?: CampaignSummary[];
     }
   | { type: 'bridge/createCampaign'; ok: false; error: string }
+  | {
+      type: 'bridge/removeCampaign';
+      ok: true;
+      /** Name of the removed campaign, as requested. */
+      campaign: string;
+      /** Campaign list after the removal; omitted when the refresh read failed. */
+      campaigns?: CampaignSummary[];
+    }
+  | { type: 'bridge/removeCampaign'; ok: false; error: string }
   | { type: 'bridge/globalLlmConfig'; ok: true; llm: LlmEntryConfig[] }
   | { type: 'bridge/globalLlmConfig'; ok: false; error: string }
   | ({ type: 'bridge/globalGithubConfig'; ok: true } & GithubConfigValues)
@@ -117,6 +127,9 @@ export function isBridgeRequest(message: unknown): message is BridgeRequest {
         typeof candidate.to === 'string' &&
         candidate.to.length > 0
       );
+
+    case 'bridge/removeCampaign':
+      return typeof candidate.campaign === 'string' && candidate.campaign.length > 0;
 
     case 'bridge/globalLlmConfig':
       return true;

@@ -1755,6 +1755,19 @@ describe('MCP tool handlers: remove_campaign (real core)', () => {
     expect(parsed.removed).toBe(true);
     expect(parsed.campaign).toBe('default');
   });
+
+  it('refuses to remove when confirmation is omitted', async () => {
+    const { client } = await createTestServer(registerRemoveCampaign);
+
+    const result = await client.callTool({
+      name: 'remove_campaign',
+      arguments: { campaign: 'default' },
+    });
+
+    expect(result.isError).toBe(true);
+    // The refusal must not have deleted the campaign.
+    await expect(stat(join(env.dataRoot, 'campaigns', 'default'))).resolves.toBeDefined();
+  });
 });
 
 describe('MCP tool handlers: rename_campaign (real core)', () => {

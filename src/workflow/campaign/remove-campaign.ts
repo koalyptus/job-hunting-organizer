@@ -89,7 +89,9 @@ export function resolveCampaignToRemove(nameFlag: string | undefined): string {
  * @throws {RemoveCancelled} 'cancelled' on Ctrl+C/Esc, 'declined' on No.
  */
 async function confirmRemoval(name: string): Promise<void> {
-  clackLog.warn('This permanently deletes the campaign folder and everything in it.');
+  clackLog.warn(
+    'This permanently deletes the campaign folder and everything in it. Back up the folder first if you need it — deletion cannot be undone.',
+  );
   const confirmed = await confirm({
     message: `Remove campaign "${name}"?`,
     initialValue: false,
