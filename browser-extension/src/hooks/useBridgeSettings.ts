@@ -354,16 +354,12 @@ export function useBridgeSettings(): BridgeSettingsState {
     void read();
   }, [read]);
 
-  const configSaveInFlight = useRef<Promise<void> | null>(null);
+  const inFlightSaves = useRef<Set<Promise<void>>>(new Set());
 
   const waitForConfigSave = useCallback(async () => {
-    const inFlight = configSaveInFlight.current;
-    if (!inFlight) return;
-    try {
-      await inFlight;
-    } catch {
-      // A failed save did not apply; the create/switch can proceed.
-    }
+    const pending = [...inFlightSaves.current];
+    if (pending.length === 0) return;
+    await Promise.allSettled(pending);
   }, []);
 
   const saveUrl = useCallback(
@@ -436,14 +432,12 @@ export function useBridgeSettings(): BridgeSettingsState {
       };
 
       const promise = run();
-      configSaveInFlight.current = promise;
+      inFlightSaves.current.add(promise);
 
       try {
         await promise;
       } finally {
-        if (configSaveInFlight.current === promise) {
-          configSaveInFlight.current = null;
-        }
+        inFlightSaves.current.delete(promise);
       }
     },
     [read],
