@@ -36,8 +36,8 @@ export interface DeleteCampaignPanelProps {
  * Settings panel that deletes a non-active campaign through the bridge.
  *
  * The select offers every campaign with the active one disabled and labelled
- * "Switch to another campaign to delete it", so the active campaign is never
- * deletable. Selecting a target enables Delete; clicking it opens a
+ * "<name> - Switch to another campaign to delete it", so the active campaign
+ * is never deletable. Selecting a target enables Delete; clicking it opens a
  * confirmation beneath the button asking whether to delete the named campaign
  * and stating that the folder and everything in it are permanently removed
  * with no undo. No cancels and keeps the selection; Yes calls `onDelete` and,
@@ -185,7 +185,7 @@ export function DeleteCampaignPanel({
             <option value="">Select a campaign…</option>
             {campaigns.map((name) => (
               <option key={name} value={name} disabled={name === campaign}>
-                {name === campaign ? 'Switch to another campaign to delete it' : name}
+                {name === campaign ? `${name} - Switch to another campaign to delete it` : name}
               </option>
             ))}
           </select>

@@ -730,7 +730,7 @@ describe('SettingsPage', () => {
       expect(options.map((option) => option.value)).toEqual(['', 'default', 'freelance']);
       expect((options[1] as HTMLOptionElement).disabled).toBe(true);
       expect((options[1] as HTMLOptionElement).textContent).toBe(
-        'Switch to another campaign to delete it',
+        'default - Switch to another campaign to delete it',
       );
       expect(deleteButton().disabled).toBe(true);
     });

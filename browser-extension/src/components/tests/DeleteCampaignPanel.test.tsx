@@ -49,7 +49,7 @@ describe('DeleteCampaignPanel', () => {
     ]);
     const active = targetSelect().options[1] as HTMLOptionElement;
     expect(active.disabled).toBe(true);
-    expect(active.textContent).toBe('Switch to another campaign to delete it');
+    expect(active.textContent).toBe('default - Switch to another campaign to delete it');
     expect((targetSelect().options[2] as HTMLOptionElement).disabled).toBe(false);
     // No target selected means the destructive action is not offered.
     expect(deleteButton().disabled).toBe(true);
