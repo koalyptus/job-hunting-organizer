@@ -172,6 +172,12 @@ export function SettingsPage() {
             focusInputNonce={renameFocusNonce}
           />
 
+          <CreateCampaignPanel
+            disabled={offline || loading || renaming || deleting || switching}
+            creating={creating}
+            onCreate={handleCreateCampaign}
+          />
+
           <DeleteCampaignPanel
             campaigns={campaigns}
             campaign={campaign}
@@ -187,12 +193,6 @@ export function SettingsPage() {
             }
             deleting={deleting}
             onDelete={removeCampaign}
-          />
-
-          <CreateCampaignPanel
-            disabled={offline || loading || renaming || deleting || switching}
-            creating={creating}
-            onCreate={handleCreateCampaign}
           />
         </div>
       </TabsContent>
