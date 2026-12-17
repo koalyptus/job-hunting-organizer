@@ -176,15 +176,13 @@ set -euo pipefail
 E2E="$(mktemp -d)"
 mkdir -p "$E2E/data/campaigns/demo/applied/2026-Jun-03-demo-demo" "$E2E/config"
 
-# Campaign config uses the nested schema (profile.path, cv.path, linkedin.url,
-# applied.dir, knowledgeBase.dir).
+# Campaign config uses the nested schema (cv.path, linkedin.url, knowledgeBase.dir).
+# profile/applied are fixed inside the campaign; v1 configs migrate and drop them.
 cat > "$E2E/data/campaigns/demo/config.json" <<'JSON'
 {
-  "version": 1,
-  "profile": { "path": "profile.md" },
+  "version": 2,
   "cv": { "path": "cv.md" },
   "linkedin": { "url": "" },
-  "applied": { "dir": "applied" },
   "knowledgeBase": { "dir": "knowledge-base", "sources": [] }
 }
 JSON
