@@ -93,6 +93,12 @@ export interface BridgeSettingsState {
    */
   creating: boolean;
   /**
+   * True while a campaign deletion is in flight, including its post-success
+   * read, so the delete action, the create form and the campaign pickers stay
+   * disabled for the whole lifecycle.
+   */
+  deleting: boolean;
+  /**
    * True while a campaign switch is in flight, including its post-success
    * read, so the create form and campaign pickers stay disabled for the
    * whole lifecycle.
@@ -120,6 +126,16 @@ export interface BridgeSettingsState {
    * @throws {Error} When the bridge refuses the rename or sends an unexpected reply.
    */
   renameCampaign: (from: string, to: string) => Promise<void>;
+  /**
+   * Delete a non-active campaign through the bridge and reload the bridge
+   * state. The bridge refuses the active campaign and the last campaign; the
+   * backend keeps final authority.
+   *
+   * @param campaign - Campaign to delete; must not be the active campaign.
+   * @throws {Error} When the bridge refuses the deletion, sends an unexpected
+   * reply, or the post-deletion list reload fails.
+   */
+  removeCampaign: (campaign: string) => Promise<void>;
   /**
    * Create a campaign, switch the extension to it and reload the bridge state.
    *
@@ -212,6 +228,7 @@ export function useBridgeSettings(): BridgeSettingsState {
   const [loading, setLoading] = useState(true);
   const [renaming, setRenaming] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [switching, setSwitching] = useState(false);
 
   const runRead = useCallback(async (): Promise<boolean> => {
@@ -480,6 +497,43 @@ export function useBridgeSettings(): BridgeSettingsState {
     [read],
   );
 
+  const removeCampaign = useCallback(
+    async (campaign: string) => {
+      setDeleting(true);
+      try {
+        let response: BridgeResponse | undefined;
+
+        try {
+          response = await send({ type: 'bridge/removeCampaign', campaign });
+        } catch {
+          throw new Error('Could not reach the extension.');
+        }
+
+        if (response?.type === 'bridge/error') {
+          throw new Error(response.error);
+        }
+
+        if (response?.type !== 'bridge/removeCampaign') {
+          throw new Error('Could not delete the campaign.');
+        }
+
+        if (!response.ok) {
+          throw new Error(response.error);
+        }
+
+        const loaded = await read();
+        if (!loaded) {
+          throw new Error(
+            `Campaign "${campaign}" was removed, but the campaign list could not be refreshed.`,
+          );
+        }
+      } finally {
+        setDeleting(false);
+      }
+    },
+    [read],
+  );
+
   const createCampaign = useCallback(
     async (name: string) => {
       setCreating(true);
@@ -628,8 +682,10 @@ export function useBridgeSettings(): BridgeSettingsState {
     loading,
     renaming,
     creating,
+    deleting,
     switching,
     createCampaign,
+    removeCampaign,
     saveUrl,
     switchCampaign,
     renameCampaign,

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CampaignPanel } from '@/src/components/CampaignPanel';
 import { CampaignSelector } from '@/src/components/CampaignSelector';
 import { CreateCampaignPanel } from '@/src/components/CreateCampaignPanel';
+import { DeleteCampaignPanel } from '@/src/components/DeleteCampaignPanel';
 import { GithubPanel } from '@/src/components/GithubPanel';
 import { LLMProviderPanel } from '@/src/components/LLMProviderPanel';
 import { OfflineBanner } from '@/src/components/OfflineBanner';
@@ -36,8 +37,10 @@ export function SettingsPage() {
     renameCampaign,
     renaming,
     creating,
+    deleting,
     switching,
     createCampaign,
+    removeCampaign,
     refresh,
     campaignConfig,
     campaignConfigLoading,
@@ -113,7 +116,13 @@ export function SettingsPage() {
             campaigns={campaigns}
             campaign={campaign}
             disabled={
-              offline || loading || campaigns.length === 0 || renaming || creating || switching
+              offline ||
+              loading ||
+              campaigns.length === 0 ||
+              renaming ||
+              creating ||
+              deleting ||
+              switching
             }
             loading={loading}
             error={campaignError}
@@ -126,7 +135,9 @@ export function SettingsPage() {
             linkedinUrl={campaignConfig.linkedinUrl}
             loading={campaignConfigLoading}
             error={campaignConfigError}
-            disabled={offline || campaignConfigError !== undefined || creating || switching}
+            disabled={
+              offline || campaignConfigError !== undefined || creating || deleting || switching
+            }
             onSave={saveCampaignConfig}
           />
         </div>
@@ -138,7 +149,13 @@ export function SettingsPage() {
             campaigns={campaigns}
             campaign={campaign}
             disabled={
-              offline || loading || campaigns.length === 0 || renaming || creating || switching
+              offline ||
+              loading ||
+              campaigns.length === 0 ||
+              renaming ||
+              creating ||
+              deleting ||
+              switching
             }
             loading={loading}
             error={campaignError}
@@ -150,13 +167,30 @@ export function SettingsPage() {
             campaignName={campaign}
             loading={campaignConfigLoading}
             error={campaignConfigError}
-            disabled={offline || creating || switching}
+            disabled={offline || creating || deleting || switching}
             onRename={handleRename}
             focusInputNonce={renameFocusNonce}
           />
 
+          <DeleteCampaignPanel
+            key={`delete-${campaign}`}
+            campaigns={campaigns}
+            campaign={campaign}
+            disabled={
+              offline ||
+              loading ||
+              campaignsError !== undefined ||
+              renaming ||
+              creating ||
+              deleting ||
+              switching
+            }
+            deleting={deleting}
+            onDelete={removeCampaign}
+          />
+
           <CreateCampaignPanel
-            disabled={offline || loading || renaming || switching}
+            disabled={offline || loading || renaming || deleting || switching}
             creating={creating}
             onCreate={handleCreateCampaign}
           />
