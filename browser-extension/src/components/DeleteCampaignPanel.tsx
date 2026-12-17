@@ -236,7 +236,7 @@ export function DeleteCampaignPanel({
                 size="sm"
                 variant="outline"
                 onClick={handleCancel}
-                disabled={submitting}
+                disabled={actionDisabled}
               >
                 No, cancel
               </Button>
@@ -244,7 +244,7 @@ export function DeleteCampaignPanel({
                 type="button"
                 size="sm"
                 onClick={() => void handleConfirm()}
-                disabled={submitting}
+                disabled={actionDisabled}
               >
                 {submitting ? 'Deleting…' : 'Yes, delete'}
               </Button>

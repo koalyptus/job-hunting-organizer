@@ -159,6 +159,42 @@ describe('DeleteCampaignPanel', () => {
     expect(onDelete).not.toHaveBeenCalled();
   });
 
+  it('pauses the confirmation and blocks the action when the panel becomes disabled', () => {
+    const { onDelete, rerender } = renderPanel();
+
+    selectTarget('freelance');
+    openConfirmation();
+    expect(
+      (screen.getByRole('button', { name: 'Yes, delete' }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+
+    rerender(
+      <DeleteCampaignPanel
+        campaigns={['default', 'freelance']}
+        campaign="default"
+        disabled
+        onDelete={onDelete}
+      />,
+    );
+
+    expect(
+      (screen.getByRole('button', { name: 'Yes, delete' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect((screen.getByRole('button', { name: 'No, cancel' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(screen.getByText('Delete campaign "freelance"?')).toBeTruthy();
+
+    // Escape still cancels while the panel is blocked.
+    fireEvent.keyDown(form(), { key: 'Escape' });
+    expect(screen.queryByText(/^Delete campaign "/)).toBeNull();
+    expect(targetSelect().value).toBe('freelance');
+  });
+
   it('renders a message and disables the form when there are no campaigns', () => {
     renderPanel({ campaigns: [] });
 
