@@ -45,12 +45,12 @@ describe('createCampaign', () => {
     expect(await pathExists(join(campaignRoot, 'knowledge-base', 'my-voice.md'))).toBe(true);
 
     const config = JSON.parse(await readFile(join(campaignRoot, 'config.json'), 'utf8')) as {
-      profile: { path: string };
       knowledgeBase: { dir: string };
       cv: { path: string };
       linkedin: { url: string };
     };
-    expect(config.profile.path).toBe(join(campaignRoot, 'profile.md'));
+    expect(config).not.toHaveProperty('profile');
+    expect(config).not.toHaveProperty('applied');
     expect(config.knowledgeBase.dir).toBe(join(campaignRoot, 'knowledge-base'));
     expect(config.cv.path).toBe('');
     expect(config.linkedin.url).toBe('');

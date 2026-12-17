@@ -193,12 +193,13 @@ describe('create_campaign through the extension bridge', () => {
     expect(await pathExists(join(campaignRoot, 'knowledge-base', 'my-voice.md'))).toBe(true);
 
     const config = JSON.parse(await readFile(join(campaignRoot, 'config.json'), 'utf8')) as {
-      profile: { path: string };
+      version: number;
       cv: { path: string };
       linkedin: { url: string };
       knowledgeBase: { dir: string };
     };
-    expect(config.profile.path).toBe(join(campaignRoot, 'profile.md'));
+    expect(config.version).toBe(2);
+    expect(config).not.toHaveProperty('profile');
     expect(config.knowledgeBase.dir).toBe(join(campaignRoot, 'knowledge-base'));
     expect(config.cv.path).toBe('');
     expect(config.linkedin.url).toBe('');

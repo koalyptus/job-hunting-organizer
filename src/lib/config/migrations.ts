@@ -54,11 +54,16 @@ export const CAMPAIGN_MIGRATIONS = new Map<
   number,
   (old: Record<string, unknown>) => Record<string, unknown>
 >([
-  // Example (uncomment when you need v1 → v2):
-  // [1, (old) => {
-  //   const { removedField, ...rest } = old;
-  //   return { ...rest, newField: 'default' };
-  // }],
+  [
+    1,
+    (old) => {
+      // v1 → v2: drop the unused profile.path / applied.dir keys.
+      const rest = { ...old };
+      delete rest.profile;
+      delete rest.applied;
+      return rest;
+    },
+  ],
 ]);
 
 /**

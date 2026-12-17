@@ -515,7 +515,7 @@ describe('MCP tool handlers: campaign and config tools (real core)', () => {
 
     const text = getTextContent(result);
     const parsed = JSON.parse(text);
-    expect(parsed.version).toBe(1);
+    expect(parsed.version).toBe(2);
   });
 
   it('list_campaigns returns campaigns', async () => {
@@ -546,11 +546,9 @@ describe('MCP tool handlers: campaign and config tools (real core)', () => {
   };
 
   const baseCampaignConfig = {
-    version: 1,
-    profile: { path: '' },
+    version: 2,
     cv: { path: '' },
     linkedin: { url: '' },
-    applied: { dir: '' },
     knowledgeBase: { dir: '', sources: ['/kb/cv.pdf'] },
   };
 
@@ -589,7 +587,7 @@ describe('MCP tool handlers: campaign and config tools (real core)', () => {
     });
   });
 
-  it('update_campaign_config merges advanced paths and a following read shows them', async () => {
+  it('update_campaign_config merges sources and a following read shows them', async () => {
     await writeCampaignConfig(baseCampaignConfig);
 
     const { client } = await createTestServer((srv) => {
@@ -597,7 +595,10 @@ describe('MCP tool handlers: campaign and config tools (real core)', () => {
       registerReadCampaignConfig(srv, createStore());
     });
 
-    const patch = { applied: { dir: '/applications/new' }, profile: { path: '/profiles/new.md' } };
+    const patch = {
+      cv: { path: '/cv/new.pdf' },
+      linkedin: { url: 'https://lnkd.in/new' },
+    };
     const result = await client.callTool({
       name: 'update_campaign_config',
       arguments: { campaign: 'default', patch },
@@ -611,15 +612,19 @@ describe('MCP tool handlers: campaign and config tools (real core)', () => {
       arguments: { campaign: 'default' },
     });
     const config = JSON.parse(getTextContent(readResult));
-    expect(config.applied).toEqual({ dir: '/applications/new' });
-    expect(config.profile).toEqual({ path: '/profiles/new.md' });
+    expect(config.cv).toEqual({ path: '/cv/new.pdf' });
+    expect(config.linkedin).toEqual({ url: 'https://lnkd.in/new' });
+    expect('profile' in config).toBe(false);
+    expect('applied' in config).toBe(false);
 
     const onDisk = JSON.parse(await readFile(campaignConfigPath(), 'utf8'));
-    expect(onDisk.applied).toEqual({ dir: '/applications/new' });
-    expect(onDisk.profile).toEqual({ path: '/profiles/new.md' });
+    expect(onDisk.cv).toEqual({ path: '/cv/new.pdf' });
+    expect(onDisk.linkedin).toEqual({ url: 'https://lnkd.in/new' });
+    expect('profile' in onDisk).toBe(false);
+    expect('applied' in onDisk).toBe(false);
   });
 
-  it('update_campaign_config merges a profile-only patch and preserves applied', async () => {
+  it('update_campaign_config merges a partial sources patch and preserves siblings', async () => {
     await writeCampaignConfig(baseCampaignConfig);
 
     const { client } = await createTestServer((srv) => {
@@ -629,7 +634,7 @@ describe('MCP tool handlers: campaign and config tools (real core)', () => {
 
     const result = await client.callTool({
       name: 'update_campaign_config',
-      arguments: { campaign: 'default', patch: { profile: { path: '/profiles/new.md' } } },
+      arguments: { campaign: 'default', patch: { cv: { path: '/cv/only.pdf' } } },
     });
 
     expect(result.isError ?? false).toBe(false);
@@ -640,12 +645,15 @@ describe('MCP tool handlers: campaign and config tools (real core)', () => {
       arguments: { campaign: 'default' },
     });
     const config = JSON.parse(getTextContent(readResult));
-    expect(config.profile).toEqual({ path: '/profiles/new.md' });
-    expect(config.applied).toEqual({ dir: '' });
+    expect(config.cv).toEqual({ path: '/cv/only.pdf' });
+    expect(config.linkedin).toEqual({ url: '' });
+    expect(config.knowledgeBase).toEqual(baseCampaignConfig.knowledgeBase);
 
     const onDisk = JSON.parse(await readFile(campaignConfigPath(), 'utf8'));
-    expect(onDisk.profile).toEqual({ path: '/profiles/new.md' });
-    expect(onDisk.applied).toEqual({ dir: '' });
+    expect(onDisk.cv).toEqual({ path: '/cv/only.pdf' });
+    expect(onDisk.linkedin).toEqual({ url: '' });
+    expect('profile' in onDisk).toBe(false);
+    expect('applied' in onDisk).toBe(false);
   });
 
   it('update_campaign_config rejects an unknown top-level key without writing', async () => {
@@ -672,11 +680,11 @@ describe('MCP tool handlers: campaign and config tools (real core)', () => {
 
     const result = await client.callTool({
       name: 'update_campaign_config',
-      arguments: { campaign: 'default', patch: { profile: { bogus: 'x' } } },
+      arguments: { campaign: 'default', patch: { cv: { bogus: 'x' } } },
     });
 
     expect(result.isError).toBe(true);
-    expect(getTextContent(result)).toContain('Unknown key(s) in "profile" patch: bogus');
+    expect(getTextContent(result)).toContain('Unknown key(s) in "cv" patch: bogus');
     expect(await readFile(path, 'utf8')).toBe(JSON.stringify(baseCampaignConfig));
   });
 
@@ -1493,7 +1501,9 @@ describe('MCP tool handlers: read_campaign_config (real core)', () => {
     });
 
     const parsed = JSON.parse(getTextContent(result));
-    expect(parsed.version).toBe(1);
+    expect(parsed.version).toBe(2);
+    expect(parsed).not.toHaveProperty('profile');
+    expect(parsed).not.toHaveProperty('applied');
   });
 });
 

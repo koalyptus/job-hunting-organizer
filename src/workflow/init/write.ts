@@ -9,6 +9,7 @@ import {
   loadGlobalConfig,
   loadCampaignConfig,
 } from '../../lib/config/config.js';
+import { CURRENT_CAMPAIGN_CONFIG_VERSION } from '../../lib/config/config.schema.js';
 import { resolveProfilePath, resolveMyVoicePath } from '../../lib/paths.js';
 import { toDateKey } from '../../core/date.js';
 import { DEFAULT_LLM_TIMEOUT_MS, firstLlmConfig } from '../../core/llm.js';
@@ -68,7 +69,7 @@ export async function runLockedInitSteps(opts: InitWriteOptions): Promise<void> 
   if (!opts.skipGlobalConfig) {
     writeInitGlobalConfig(opts.dataRoot, opts.llm, opts.github);
   }
-  writeInitCampaignConfig(name, profilePath, opts.cvPath, opts.linkedinUrl, kbDir, kbSources);
+  writeInitCampaignConfig(name, opts.cvPath, opts.linkedinUrl, kbDir, kbSources);
 
   // --- Step 11: Profile build (may fail — config is already saved) ---
   await backupExistingProfile(campaignRoot, profilePath);
@@ -163,18 +164,16 @@ export function writeInitGlobalConfig(dataRoot: string, llm: LlmPrefs, github: G
   });
 }
 
-/** Write the campaign config (profile/cv/linkedin/knowledge-base). */
+/** Write the campaign config (cv/linkedin/knowledge-base). */
 function writeInitCampaignConfig(
   name: string,
-  profilePath: string,
   cvPath: string | undefined,
   linkedinUrl: string | undefined,
   kbDir: string,
   kbSources: string[],
 ): void {
   updateCampaignConfig(name, {
-    version: 1,
-    profile: { path: profilePath },
+    version: CURRENT_CAMPAIGN_CONFIG_VERSION,
     cv: { path: cvPath ?? '' },
     linkedin: { url: linkedinUrl ?? '' },
     knowledgeBase: { dir: kbDir, sources: kbSources },

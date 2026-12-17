@@ -343,24 +343,15 @@ export function updateCampaignConfig(campaignName: string, update: Partial<Campa
  * Top-level keys a campaign-config patch may set. Mirrors
  * `CampaignConfigSchema`; keep the two in sync.
  */
-const CAMPAIGN_CONFIG_PATCH_KEYS = [
-  'version',
-  'profile',
-  'cv',
-  'linkedin',
-  'applied',
-  'knowledgeBase',
-] as const;
+const CAMPAIGN_CONFIG_PATCH_KEYS = ['version', 'cv', 'linkedin', 'knowledgeBase'] as const;
 
 /**
  * Accepted keys per nested object section of a campaign-config patch.
  * Mirrors `CampaignConfigSchema`; keep the two in sync.
  */
 const CAMPAIGN_CONFIG_SECTION_KEYS: Record<string, readonly string[]> = {
-  profile: ['path'],
   cv: ['path'],
   linkedin: ['url'],
-  applied: ['dir'],
   knowledgeBase: ['dir', 'maxChars', 'sources'],
 };
 

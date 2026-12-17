@@ -322,16 +322,10 @@ describe('campaign config', () => {
         ok: true,
         cvPath: '/cv/resume.pdf',
         linkedinUrl: 'https://www.linkedin.com/in/octocat',
-        appliedDir: '/applications',
-        profilePath: '/profile.md',
       },
     };
     const { result } = await mount();
 
-    expect(result.current.campaignPaths).toEqual({
-      appliedDir: '/applications',
-      profilePath: '/profile.md',
-    });
     expect(result.current.campaignConfigLoading).toBe(false);
     expect(result.current.campaignConfigError).toBeUndefined();
   });
@@ -412,7 +406,7 @@ describe('campaign config', () => {
     });
   });
 
-  it('saves an advanced paths patch and refreshes the values', async () => {
+  it('saves a campaign config patch and refreshes the values', async () => {
     let configCalls = 0;
     responses = {
       'bridge/status': status('http://a/mcp'),
@@ -431,8 +425,8 @@ describe('campaign config', () => {
           : {
               type: 'bridge/campaignConfig',
               ok: true,
-              cvPath: '',
-              linkedinUrl: '',
+              cvPath: '/new-cv.pdf',
+              linkedinUrl: 'https://lnkd.in/new',
               appliedDir: '/new-applications',
               profilePath: '/new-profile.md',
             };
@@ -443,18 +437,18 @@ describe('campaign config', () => {
 
     await act(async () => {
       await result.current.saveCampaignConfig({
-        applied: { dir: '/new-applications' },
-        profile: { path: '/new-profile.md' },
+        cv: { path: '/new-cv.pdf' },
+        linkedin: { url: 'https://lnkd.in/new' },
       });
     });
 
     expect(send).toHaveBeenCalledWith({
       type: 'bridge/setCampaignConfig',
-      patch: { applied: { dir: '/new-applications' }, profile: { path: '/new-profile.md' } },
+      patch: { cv: { path: '/new-cv.pdf' }, linkedin: { url: 'https://lnkd.in/new' } },
     });
-    expect(result.current.campaignPaths).toEqual({
-      appliedDir: '/new-applications',
-      profilePath: '/new-profile.md',
+    expect(result.current.campaignConfig).toEqual({
+      cvPath: '/new-cv.pdf',
+      linkedinUrl: 'https://lnkd.in/new',
     });
   });
 

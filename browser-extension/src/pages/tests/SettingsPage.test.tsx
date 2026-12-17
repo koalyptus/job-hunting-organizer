@@ -18,7 +18,6 @@ const bridgeSettings: BridgeSettingsState = {
   campaign: 'default',
   campaignsError: undefined,
   campaignConfig: { cvPath: '/cv/resume.pdf', linkedinUrl: 'https://www.linkedin.com/in/octocat' },
-  campaignPaths: { appliedDir: '/applications', profilePath: '/profile.md' },
   campaignConfigLoading: false,
   campaignConfigError: undefined,
   llmEntries: [
@@ -309,7 +308,6 @@ describe('SettingsPage', () => {
       ...bridgeSettings,
       campaign: 'freelance',
       campaignConfig: { cvPath: '/cv/other.pdf', linkedinUrl: '' },
-      campaignPaths: { appliedDir: '/other-applications', profilePath: '/other-profile.md' },
     });
     view.rerender(<SettingsPage />);
 

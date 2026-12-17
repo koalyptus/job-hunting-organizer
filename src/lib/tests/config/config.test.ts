@@ -7,7 +7,7 @@ import {
   updateGlobalConfig,
   clearConfigCache,
 } from '../../config/config.js';
-import { resolve } from 'node:path';
+import { resolve, join } from 'node:path';
 import { mkdtemp, rm, writeFile, mkdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { DEFAULT_CONFIG_FILENAME } from '../../paths.js';
@@ -169,8 +169,9 @@ describe('config', () => {
   it('loads campaign config', () => {
     const campaign = loadCampaignConfig('test-campaign');
     // Should have default values from schema
-    expect(campaign.version).toBe(1);
-    expect(campaign.profile.path).toBe(''); // default empty string
+    expect(campaign.version).toBe(2);
+    expect('profile' in campaign).toBe(false);
+    expect('applied' in campaign).toBe(false);
   });
 
   it('global and campaign keys are disjoint', () => {
@@ -187,10 +188,38 @@ describe('config', () => {
   });
 
   it('getConfig uses default campaign name when not specified', () => {
-    updateCampaignConfig('default', { applied: { dir: '/campaign/applied' } });
+    updateCampaignConfig('default', { cv: { path: '/campaign/cv.pdf' } });
 
     const { campaign } = getConfig(); // no campaign name specified
-    expect(campaign.applied.dir).toBe('/campaign/applied');
+    expect(campaign.cv.path).toBe('/campaign/cv.pdf');
+  });
+
+  it('drops removed keys when a campaign config is next written', async () => {
+    const campaignRoot = resolve(testHome, 'job-hunting-organizer-data', 'campaigns', 'default');
+    await mkdir(campaignRoot, { recursive: true });
+    await writeFile(
+      join(campaignRoot, 'config.json'),
+      JSON.stringify({
+        version: 1,
+        profile: { path: '/old/profile.md' },
+        applied: { dir: '/old/applied' },
+        cv: { path: '' },
+        linkedin: { url: '' },
+        knowledgeBase: { dir: '', sources: [] },
+      }),
+    );
+    clearConfigCache();
+
+    updateCampaignConfig('default', { cv: { path: '/new/cv.pdf' } });
+
+    const written = JSON.parse(await readFile(join(campaignRoot, 'config.json'), 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    expect(written.version).toBe(2);
+    expect('profile' in written).toBe(false);
+    expect('applied' in written).toBe(false);
+    expect((written.cv as { path: string }).path).toBe('/new/cv.pdf');
   });
 
   it('global config does not default profile / cv / applied / knowledgeBase', () => {
@@ -245,7 +274,7 @@ describe('config', () => {
     await writeFile(resolve(campaignRoot, DEFAULT_CONFIG_FILENAME), '{ bad json', 'utf8');
     clearConfigCache();
     const config = loadCampaignConfig('corrupt');
-    expect(config.version).toBe(1);
+    expect(config.version).toBe(2);
   });
 
   it('retries after corrupted file then valid file (cache invalidation)', async () => {

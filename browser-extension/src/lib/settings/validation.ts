@@ -283,10 +283,8 @@ export const GLOBAL_SETTINGS_FIELDS: readonly FieldSpec[] = [
 
 /** Fields for a campaign config. */
 export const CAMPAIGN_SETTINGS_FIELDS: readonly FieldSpec[] = [
-  { key: 'profile.path', label: 'Profile path', kind: 'path' },
   { key: 'cv.path', label: 'CV path', kind: 'path' },
   { key: 'linkedin.url', label: 'LinkedIn URL', kind: 'url' },
-  { key: 'applied.dir', label: 'Applied folder', kind: 'path' },
   { key: 'knowledgeBase.dir', label: 'Knowledge base folder', kind: 'path' },
   {
     key: 'knowledgeBase.maxChars',
@@ -296,10 +294,4 @@ export const CAMPAIGN_SETTINGS_FIELDS: readonly FieldSpec[] = [
     integer: true,
     empty: 'omit',
   },
-];
-
-/** Advanced campaign paths the Campaign tab edits (issue #162). */
-export const CAMPAIGN_ADVANCED_FIELDS: readonly FieldSpec[] = [
-  { key: 'applied.dir', label: 'Applied folder', kind: 'path' },
-  { key: 'profile.path', label: 'Profile path', kind: 'path' },
 ];

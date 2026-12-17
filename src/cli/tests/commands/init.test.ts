@@ -131,7 +131,8 @@ describe('init command', () => {
 
     // Campaign config written
     const campaignConfig = JSON.parse(await readFile(join(campaignDir, 'config.json'), 'utf8'));
-    expect(campaignConfig.profile.path).toContain('profile.md');
+    expect(campaignConfig.version).toBe(2);
+    expect(campaignConfig).not.toHaveProperty('profile');
   });
 
   it('creates named campaign', async () => {

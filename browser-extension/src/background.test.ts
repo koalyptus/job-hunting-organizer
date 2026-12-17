@@ -584,8 +584,6 @@ describe('background worker', () => {
       ok: true,
       cvPath: '/cv/resume.pdf',
       linkedinUrl: 'https://www.linkedin.com/in/octocat',
-      appliedDir: '/applications',
-      profilePath: '',
     });
     expect(mocks.callTool).toHaveBeenCalledWith('read_campaign_config', { campaign: 'default' });
   });
@@ -621,25 +619,6 @@ describe('background worker', () => {
       ok: true,
       cvPath: '',
       linkedinUrl: '',
-      appliedDir: '',
-      profilePath: '',
-    });
-  });
-
-  it('saves an advanced paths patch through update_campaign_config', async () => {
-    const fn = await loadBackground();
-    const patch = {
-      applied: { dir: '/applications/new' },
-      profile: { path: '/profiles/new.md' },
-    };
-
-    expect(await fn({ type: 'bridge/setCampaignConfig', patch })).toEqual({
-      type: 'bridge/setting',
-      ok: true,
-    });
-    expect(mocks.callTool).toHaveBeenCalledWith('update_campaign_config', {
-      campaign: 'default',
-      patch,
     });
   });
 
