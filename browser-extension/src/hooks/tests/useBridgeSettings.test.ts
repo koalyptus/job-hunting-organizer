@@ -2121,3 +2121,173 @@ describe('campaign rename bridge error reply', () => {
     });
   });
 });
+
+describe('campaign delete', () => {
+  it('deletes the campaign and reloads the bridge state', async () => {
+    let campaignListCalls = 0;
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': () => {
+        campaignListCalls += 1;
+        return {
+          type: 'bridge/campaigns',
+          ok: true,
+          campaigns:
+            campaignListCalls === 1
+              ? [{ name: 'default' }, { name: 'freelance' }]
+              : [{ name: 'default' }],
+        };
+      },
+      'bridge/removeCampaign': {
+        type: 'bridge/removeCampaign',
+        ok: true,
+        campaign: 'freelance',
+        campaigns: [{ name: 'default' }],
+      },
+    };
+    const { result } = await mount();
+
+    let removed: Awaited<ReturnType<typeof result.current.removeCampaign>> | undefined;
+    await act(async () => {
+      removed = await result.current.removeCampaign('freelance');
+    });
+
+    expect(send).toHaveBeenCalledWith({ type: 'bridge/removeCampaign', campaign: 'freelance' });
+    expect(removed).toEqual({ removed: true, refreshed: true });
+    expect(result.current.campaign).toBe('default');
+    expect(result.current.campaigns).toEqual(['default']);
+    expect(result.current.deleting).toBe(false);
+    expect(campaignListCalls).toBe(2);
+  });
+
+  it('exposes deleting while the deletion and its refresh are in flight', async () => {
+    let releaseRemoval!: (value: unknown) => void;
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/removeCampaign': () => new Promise((resolve) => (releaseRemoval = resolve)),
+    };
+    const { result } = await mount();
+
+    let pending!: Promise<Awaited<ReturnType<typeof result.current.removeCampaign>>>;
+    act(() => {
+      pending = result.current.removeCampaign('freelance');
+    });
+
+    expect(result.current.deleting).toBe(true);
+
+    await act(async () => {
+      releaseRemoval({ type: 'bridge/removeCampaign', ok: true, campaign: 'freelance' });
+      await pending;
+    });
+
+    expect(result.current.deleting).toBe(false);
+  });
+
+  it('surfaces the bridge error when it refuses the deletion', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/removeCampaign': {
+        type: 'bridge/removeCampaign',
+        ok: false,
+        error: 'refusing to remove the active campaign "default"; switch to another campaign first',
+      },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.removeCampaign('default')).rejects.toThrow(
+        'refusing to remove the active campaign "default"; switch to another campaign first',
+      );
+    });
+
+    expect(result.current.campaign).toBe('default');
+    expect(result.current.deleting).toBe(false);
+  });
+
+  it('surfaces a generic bridge error reply', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/removeCampaign': { type: 'bridge/error', ok: false, error: 'extension is busy' },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.removeCampaign('freelance')).rejects.toThrow('extension is busy');
+    });
+  });
+
+  it('falls back to a generic error for an unexpected deletion reply', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/removeCampaign': status('http://a/mcp'),
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.removeCampaign('freelance')).rejects.toThrow(
+        'Could not delete the campaign.',
+      );
+    });
+  });
+
+  it('falls back to a generic error when the bridge sends no deletion reply', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/removeCampaign': null,
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.removeCampaign('freelance')).rejects.toThrow(
+        'Could not delete the campaign.',
+      );
+    });
+  });
+
+  it('falls back to a generic error when the bridge transport fails', async () => {
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/removeCampaign': () => Promise.reject(new Error('extension gone')),
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(result.current.removeCampaign('freelance')).rejects.toThrow(
+        'Could not reach the extension.',
+      );
+    });
+  });
+
+  it('reports a confirmed removal when the post-deletion refresh fails', async () => {
+    let statusCalls = 0;
+    responses = {
+      'bridge/status': () => {
+        statusCalls += 1;
+        if (statusCalls === 1) return status('http://a/mcp');
+        return Promise.reject(new Error('refresh failed'));
+      },
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/removeCampaign': {
+        type: 'bridge/removeCampaign',
+        ok: true,
+        campaign: 'freelance',
+        campaigns: [{ name: 'default' }],
+      },
+    };
+    const { result } = await mount();
+
+    let removed: Awaited<ReturnType<typeof result.current.removeCampaign>> | undefined;
+    await act(async () => {
+      removed = await result.current.removeCampaign('freelance');
+    });
+
+    expect(removed).toEqual({ removed: true, refreshed: false });
+    expect(result.current.deleting).toBe(false);
+  });
+});

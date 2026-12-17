@@ -2,7 +2,11 @@
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useBridgeSettings, type BridgeSettingsState } from '@/src/hooks/useBridgeSettings';
+import {
+  useBridgeSettings,
+  type BridgeSettingsState,
+  type RemoveCampaignResult,
+} from '@/src/hooks/useBridgeSettings';
 import { SettingsPage } from '../SettingsPage';
 
 vi.mock('@/src/hooks/useBridgeSettings', () => ({ useBridgeSettings: vi.fn() }));
@@ -37,8 +41,10 @@ const bridgeSettings: BridgeSettingsState = {
   loading: false,
   renaming: false,
   creating: false,
+  deleting: false,
   switching: false,
   createCampaign: async () => {},
+  removeCampaign: async (): Promise<RemoveCampaignResult> => ({ removed: true, refreshed: true }),
   saveUrl: async () => {},
   switchCampaign: async () => {},
   renameCampaign: async () => {},
@@ -74,7 +80,11 @@ function openGithub(): void {
 
 function campaignSelect(): HTMLSelectElement {
   openSources();
-  return screen.getByRole('combobox', { name: /campaign/i }) as HTMLSelectElement;
+  return screen.getByRole('combobox', { name: 'Campaign' }) as HTMLSelectElement;
+}
+
+function campaignTabSelect(): HTMLSelectElement {
+  return screen.getByRole('combobox', { name: 'Campaign' }) as HTMLSelectElement;
 }
 
 function cvInput(): HTMLInputElement {
@@ -95,6 +105,16 @@ function createCampaignNameInput(): HTMLInputElement {
 
 function createCampaignButton(): HTMLButtonElement {
   return screen.getByRole('button', { name: /^(Create campaign|Creating…)$/ }) as HTMLButtonElement;
+}
+
+function deleteTargetSelect(): HTMLSelectElement {
+  return screen.getByRole('combobox', { name: 'Campaign to delete' }) as HTMLSelectElement;
+}
+
+function deleteButton(): HTMLButtonElement {
+  return (deleteTargetSelect().form as HTMLFormElement).querySelector(
+    'button[type="submit"]',
+  ) as HTMLButtonElement;
 }
 
 function saveButton(): HTMLButtonElement {
@@ -538,7 +558,7 @@ describe('SettingsPage', () => {
 
       openCampaign();
       expect(
-        (screen.getByRole('combobox', { name: /campaign/i }) as HTMLSelectElement).disabled,
+        (screen.getByRole('combobox', { name: 'Campaign' }) as HTMLSelectElement).disabled,
       ).toBe(true);
     });
 
@@ -546,7 +566,7 @@ describe('SettingsPage', () => {
       renderPage();
       openCampaign();
 
-      expect(screen.getByRole('combobox', { name: /campaign/i })).toBeTruthy();
+      expect(screen.getByRole('combobox', { name: 'Campaign' })).toBeTruthy();
     });
 
     it('renders the create campaign form in the Campaign tab', () => {
@@ -591,7 +611,7 @@ describe('SettingsPage', () => {
       renderPage({ switchCampaign, createCampaign });
       openCampaign();
 
-      fireEvent.change(screen.getByRole('combobox', { name: /campaign/i }), {
+      fireEvent.change(screen.getByRole('combobox', { name: 'Campaign' }), {
         target: { value: 'freelance' },
       });
       expect(await screen.findByText('switch failed')).toBeTruthy();
@@ -641,7 +661,7 @@ describe('SettingsPage', () => {
       expect(createCampaignButton().disabled).toBe(true);
       expect(screen.getByRole('button', { name: 'Creating…' })).toBeTruthy();
       expect(
-        (screen.getByRole('combobox', { name: /campaign/i }) as HTMLSelectElement).disabled,
+        (screen.getByRole('combobox', { name: 'Campaign' }) as HTMLSelectElement).disabled,
       ).toBe(true);
       expect(campaignNameInput().disabled).toBe(true);
       expect(renameButton().disabled).toBe(true);
@@ -652,7 +672,7 @@ describe('SettingsPage', () => {
       openCampaign();
 
       expect(
-        (screen.getByRole('combobox', { name: /campaign/i }) as HTMLSelectElement).disabled,
+        (screen.getByRole('combobox', { name: 'Campaign' }) as HTMLSelectElement).disabled,
       ).toBe(true);
       expect(createCampaignNameInput().disabled).toBe(true);
       expect(createCampaignButton().disabled).toBe(true);
@@ -673,7 +693,7 @@ describe('SettingsPage', () => {
       renderPage({ switchCampaign });
       openCampaign();
 
-      fireEvent.change(screen.getByRole('combobox', { name: /campaign/i }), {
+      fireEvent.change(screen.getByRole('combobox', { name: 'Campaign' }), {
         target: { value: 'freelance' },
       });
 
@@ -700,6 +720,168 @@ describe('SettingsPage', () => {
       openCampaign();
 
       expect(screen.getByText('Loading campaign settings…')).toBeTruthy();
+    });
+
+    it('renders the delete form with the active campaign disabled', () => {
+      renderPage();
+      openCampaign();
+
+      const options = Array.from(deleteTargetSelect().options);
+      expect(options.map((option) => option.value)).toEqual(['', 'default', 'freelance']);
+      expect((options[1] as HTMLOptionElement).disabled).toBe(true);
+      expect((options[1] as HTMLOptionElement).textContent).toBe(
+        'default - Switch to another campaign to delete it',
+      );
+      expect(deleteButton().disabled).toBe(true);
+    });
+
+    it('does not delete without a selected target', () => {
+      const removeCampaign = vi.fn(async (): Promise<RemoveCampaignResult> => ({
+        removed: true,
+        refreshed: true,
+      }));
+      renderPage({ removeCampaign });
+      openCampaign();
+
+      fireEvent.submit(deleteTargetSelect().form as HTMLFormElement);
+
+      expect(removeCampaign).not.toHaveBeenCalled();
+      expect(screen.queryByText(/^Delete campaign "/)).toBeNull();
+    });
+
+    it('deletes a non-active campaign through the hook after confirmation', async () => {
+      const removeCampaign = vi.fn(async (): Promise<RemoveCampaignResult> => ({
+        removed: true,
+        refreshed: true,
+      }));
+      renderPage({ removeCampaign });
+      openCampaign();
+
+      fireEvent.change(deleteTargetSelect(), { target: { value: 'freelance' } });
+      expect(deleteButton().disabled).toBe(false);
+
+      fireEvent.click(deleteButton());
+      expect(screen.getByText('Delete campaign "freelance"?')).toBeTruthy();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+
+      await waitFor(() => expect(removeCampaign).toHaveBeenCalledWith('freelance'));
+      expect(await screen.findByText('Campaign "freelance" was removed.')).toBeTruthy();
+      expect(deleteTargetSelect().value).toBe('');
+      expect(deleteButton().disabled).toBe(true);
+    });
+
+    it('shows the backend error and keeps the selection and confirmation for retry', async () => {
+      const removeCampaign = vi.fn(async () => {
+        throw new Error('campaign "freelance" not found');
+      });
+      renderPage({ removeCampaign });
+      openCampaign();
+
+      fireEvent.change(deleteTargetSelect(), { target: { value: 'freelance' } });
+      fireEvent.click(deleteButton());
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+
+      expect(await screen.findByText('campaign "freelance" not found')).toBeTruthy();
+      expect(screen.getByText('Delete campaign "freelance"?')).toBeTruthy();
+      expect(deleteTargetSelect().value).toBe('freelance');
+      expect(
+        (screen.getByRole('button', { name: 'Yes, delete' }) as HTMLButtonElement).disabled,
+      ).toBe(false);
+    });
+
+    it('disables the delete form and the sibling campaign controls while deleting', () => {
+      renderPage({ deleting: true });
+      openCampaign();
+
+      expect(deleteTargetSelect().disabled).toBe(true);
+      expect(deleteButton().disabled).toBe(true);
+      expect(campaignTabSelect().disabled).toBe(true);
+      expect(campaignNameInput().disabled).toBe(true);
+      expect(renameButton().disabled).toBe(true);
+      expect(createCampaignButton().disabled).toBe(true);
+    });
+
+    it('disables the delete form while the bridge is offline', () => {
+      renderPage({ reachable: false });
+      openCampaign();
+
+      expect(deleteTargetSelect().disabled).toBe(true);
+      expect(deleteButton().disabled).toBe(true);
+    });
+
+    it('disables the delete form while a read is in flight', () => {
+      renderPage({ loading: true });
+      openCampaign();
+
+      expect(deleteTargetSelect().disabled).toBe(true);
+      expect(deleteButton().disabled).toBe(true);
+    });
+
+    it('disables the delete form while the campaign list failed to load', () => {
+      renderPage({ campaignsError: 'Could not read campaigns.' });
+      openCampaign();
+
+      expect(deleteTargetSelect().disabled).toBe(true);
+      expect(deleteButton().disabled).toBe(true);
+    });
+
+    it('clears a pending delete and notices when the active campaign becomes the target', async () => {
+      function Harness() {
+        const [campaign, setCampaign] = useState('default');
+        const value: BridgeSettingsState = {
+          ...bridgeSettings,
+          campaign,
+          campaigns: ['default', 'freelance'],
+          switchCampaign: async (next: string) => setCampaign(next),
+          removeCampaign: async (): Promise<RemoveCampaignResult> => ({
+            removed: true,
+            refreshed: true,
+          }),
+        };
+        vi.mocked(useBridgeSettings).mockReturnValue(value);
+        return <SettingsPage />;
+      }
+
+      render(<Harness />);
+      openCampaign();
+
+      fireEvent.change(deleteTargetSelect(), { target: { value: 'freelance' } });
+      fireEvent.click(deleteButton());
+      expect(screen.getByText('Delete campaign "freelance"?')).toBeTruthy();
+
+      fireEvent.change(screen.getByRole('combobox', { name: 'Campaign' }), {
+        target: { value: 'freelance' },
+      });
+
+      await waitFor(() =>
+        expect(
+          screen.getByText('Confirmation cancelled: "freelance" is no longer a deletable target.'),
+        ).toBeTruthy(),
+      );
+      expect(deleteTargetSelect().value).toBe('');
+      expect(deleteButton().disabled).toBe(true);
+    });
+
+    it('shows the refresh caveat when the deletion succeeded but the list did not refresh', async () => {
+      const removeCampaign = vi.fn(async (): Promise<RemoveCampaignResult> => ({
+        removed: true,
+        refreshed: false,
+      }));
+      renderPage({ removeCampaign });
+      openCampaign();
+
+      fireEvent.change(deleteTargetSelect(), { target: { value: 'freelance' } });
+      fireEvent.click(deleteButton());
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+
+      expect(
+        await screen.findByText(
+          'Campaign "freelance" was removed, but the campaign list could not be refreshed.',
+        ),
+      ).toBeTruthy();
+      expect(deleteTargetSelect().value).toBe('');
+      expect(deleteButton().disabled).toBe(true);
     });
   });
 });

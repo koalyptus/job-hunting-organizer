@@ -47,6 +47,14 @@ function readCampaigns(response: BridgeResponse | undefined): CampaignsRead {
   return { names };
 }
 
+/** Result of a confirmed campaign removal. */
+export interface RemoveCampaignResult {
+  /** Always true when returned: the bridge confirmed the deletion. */
+  removed: true;
+  /** True when the campaign list was re-read successfully after the deletion. */
+  refreshed: boolean;
+}
+
 /** State exposed by {@link useBridgeSettings}. */
 export interface BridgeSettingsState {
   /** Configured bridge address, empty until the bridge replies. */
@@ -93,6 +101,12 @@ export interface BridgeSettingsState {
    */
   creating: boolean;
   /**
+   * True while a campaign deletion is in flight, including its post-success
+   * read, so the delete action, the create form and the campaign pickers stay
+   * disabled for the whole lifecycle.
+   */
+  deleting: boolean;
+  /**
    * True while a campaign switch is in flight, including its post-success
    * read, so the create form and campaign pickers stay disabled for the
    * whole lifecycle.
@@ -120,6 +134,21 @@ export interface BridgeSettingsState {
    * @throws {Error} When the bridge refuses the rename or sends an unexpected reply.
    */
   renameCampaign: (from: string, to: string) => Promise<void>;
+  /**
+   * Delete a non-active campaign through the bridge and reload the bridge
+   * state. The bridge refuses the active campaign and the last campaign; the
+   * backend keeps final authority.
+   *
+   * A confirmed removal is returned even when the post-deletion read fails;
+   * `refreshed` then reports that the campaign list was not reloaded.
+   *
+   * @param campaign - Campaign to delete; must not be the active campaign.
+   * @returns `{ removed: true, refreshed }` when the bridge confirmed the
+   * deletion.
+   * @throws {Error} When the bridge refuses the deletion, sends an unexpected
+   * reply, or the bridge transport fails.
+   */
+  removeCampaign: (campaign: string) => Promise<RemoveCampaignResult>;
   /**
    * Create a campaign, switch the extension to it and reload the bridge state.
    *
@@ -212,6 +241,7 @@ export function useBridgeSettings(): BridgeSettingsState {
   const [loading, setLoading] = useState(true);
   const [renaming, setRenaming] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [switching, setSwitching] = useState(false);
 
   const runRead = useCallback(async (): Promise<boolean> => {
@@ -480,6 +510,42 @@ export function useBridgeSettings(): BridgeSettingsState {
     [read],
   );
 
+  const removeCampaign = useCallback(
+    async (campaign: string): Promise<RemoveCampaignResult> => {
+      setDeleting(true);
+      try {
+        let response: BridgeResponse | undefined;
+
+        try {
+          response = await send({ type: 'bridge/removeCampaign', campaign });
+        } catch {
+          throw new Error('Could not reach the extension.');
+        }
+
+        if (response?.type === 'bridge/error') {
+          throw new Error(response.error);
+        }
+
+        if (response?.type !== 'bridge/removeCampaign') {
+          throw new Error('Could not delete the campaign.');
+        }
+
+        if (!response.ok) {
+          throw new Error(response.error);
+        }
+
+        // The bridge confirmed the deletion, so the operation succeeded even
+        // if the follow-up read fails; report the refresh instead of throwing
+        // so the UI does not offer to retry a completed deletion.
+        const refreshed = await read();
+        return { removed: true, refreshed };
+      } finally {
+        setDeleting(false);
+      }
+    },
+    [read],
+  );
+
   const createCampaign = useCallback(
     async (name: string) => {
       setCreating(true);
@@ -628,8 +694,10 @@ export function useBridgeSettings(): BridgeSettingsState {
     loading,
     renaming,
     creating,
+    deleting,
     switching,
     createCampaign,
+    removeCampaign,
     saveUrl,
     switchCampaign,
     renameCampaign,
