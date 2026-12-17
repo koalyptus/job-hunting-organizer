@@ -2147,11 +2147,13 @@ describe('campaign delete', () => {
     };
     const { result } = await mount();
 
+    let removed: Awaited<ReturnType<typeof result.current.removeCampaign>> | undefined;
     await act(async () => {
-      await result.current.removeCampaign('freelance');
+      removed = await result.current.removeCampaign('freelance');
     });
 
     expect(send).toHaveBeenCalledWith({ type: 'bridge/removeCampaign', campaign: 'freelance' });
+    expect(removed).toEqual({ removed: true, refreshed: true });
     expect(result.current.campaign).toBe('default');
     expect(result.current.campaigns).toEqual(['default']);
     expect(result.current.deleting).toBe(false);
@@ -2167,7 +2169,7 @@ describe('campaign delete', () => {
     };
     const { result } = await mount();
 
-    let pending!: Promise<void>;
+    let pending!: Promise<Awaited<ReturnType<typeof result.current.removeCampaign>>>;
     act(() => {
       pending = result.current.removeCampaign('freelance');
     });
@@ -2262,7 +2264,7 @@ describe('campaign delete', () => {
     });
   });
 
-  it('rejects when the post-deletion refresh fails, after reporting the removal', async () => {
+  it('reports a confirmed removal when the post-deletion refresh fails', async () => {
     let statusCalls = 0;
     responses = {
       'bridge/status': () => {
@@ -2280,12 +2282,12 @@ describe('campaign delete', () => {
     };
     const { result } = await mount();
 
+    let removed: Awaited<ReturnType<typeof result.current.removeCampaign>> | undefined;
     await act(async () => {
-      await expect(result.current.removeCampaign('freelance')).rejects.toThrow(
-        'Campaign "freelance" was removed, but the campaign list could not be refreshed.',
-      );
+      removed = await result.current.removeCampaign('freelance');
     });
 
+    expect(removed).toEqual({ removed: true, refreshed: false });
     expect(result.current.deleting).toBe(false);
   });
 });

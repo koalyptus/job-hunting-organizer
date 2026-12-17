@@ -173,7 +173,6 @@ export function SettingsPage() {
           />
 
           <DeleteCampaignPanel
-            key={`delete-${campaign}`}
             campaigns={campaigns}
             campaign={campaign}
             disabled={

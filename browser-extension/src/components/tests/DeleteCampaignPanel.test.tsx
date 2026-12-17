@@ -2,9 +2,14 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DeleteCampaignPanel, type DeleteCampaignPanelProps } from '../DeleteCampaignPanel';
+import type { RemoveCampaignResult } from '@/src/hooks/useBridgeSettings';
+
+const removed = (refreshed: boolean): RemoveCampaignResult => ({ removed: true, refreshed });
 
 function renderPanel(overrides: Partial<DeleteCampaignPanelProps> = {}) {
-  const onDelete = vi.fn(overrides.onDelete ?? (async () => {}));
+  const onDelete = vi.fn(
+    overrides.onDelete ?? (async (): Promise<RemoveCampaignResult> => removed(true)),
+  );
   const view = render(
     <DeleteCampaignPanel
       campaigns={['default', 'freelance']}
@@ -59,12 +64,15 @@ describe('DeleteCampaignPanel', () => {
     expect(screen.queryByText(/^Delete campaign "/)).toBeNull();
   });
 
-  it('does not delete the active campaign even when the value is set', () => {
+  it('cancels and notices when the active campaign is selected', () => {
     const { onDelete } = renderPanel();
 
     fireEvent.change(targetSelect(), { target: { value: 'default' } });
 
-    expect(targetSelect().value).toBe('default');
+    expect(
+      screen.getByText('Confirmation cancelled: "default" is no longer a deletable target.'),
+    ).toBeTruthy();
+    expect(targetSelect().value).toBe('');
     expect(deleteButton().disabled).toBe(true);
 
     fireEvent.submit(form());
@@ -73,11 +81,12 @@ describe('DeleteCampaignPanel', () => {
     expect(screen.queryByText(/^Delete campaign "/)).toBeNull();
   });
 
-  it('disables the action when the active campaign becomes the selected target', () => {
+  it('cancels and notices when the active campaign becomes the selected target', () => {
     const { onDelete, rerender } = renderPanel();
 
-    fireEvent.change(targetSelect(), { target: { value: 'freelance' } });
-    expect(deleteButton().disabled).toBe(false);
+    selectTarget('freelance');
+    openConfirmation();
+    expect(screen.getByText('Delete campaign "freelance"?')).toBeTruthy();
 
     rerender(
       <DeleteCampaignPanel
@@ -87,24 +96,32 @@ describe('DeleteCampaignPanel', () => {
       />,
     );
 
+    expect(
+      screen.getByText('Confirmation cancelled: "freelance" is no longer a deletable target.'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/^Delete campaign "/)).toBeNull();
+    expect(targetSelect().value).toBe('');
     expect(deleteButton().disabled).toBe(true);
 
     fireEvent.submit(form());
 
     expect(onDelete).not.toHaveBeenCalled();
-    expect(screen.queryByText(/^Delete campaign "/)).toBeNull();
   });
 
-  it('disables the delete action when the selected campaign is no longer listed', () => {
+  it('cancels and notices when the selected campaign is no longer listed', () => {
     const { onDelete, rerender } = renderPanel();
 
     selectTarget('freelance');
-    expect(deleteButton().disabled).toBe(false);
+    openConfirmation();
 
     rerender(
       <DeleteCampaignPanel campaigns={['default']} campaign="default" onDelete={onDelete} />,
     );
 
+    expect(
+      screen.getByText('Confirmation cancelled: "freelance" is no longer a deletable target.'),
+    ).toBeTruthy();
+    expect(targetSelect().value).toBe('');
     expect(deleteButton().disabled).toBe(true);
 
     fireEvent.submit(form());
@@ -132,7 +149,7 @@ describe('DeleteCampaignPanel', () => {
         campaign="default"
         disabled={false}
         deleting
-        onDelete={async () => {}}
+        onDelete={async (): Promise<RemoveCampaignResult> => removed(true)}
       />,
     );
 
@@ -217,10 +234,10 @@ describe('DeleteCampaignPanel', () => {
   });
 
   it('disables the answers while the deletion is pending and shows the busy label', async () => {
-    let resolveDelete!: () => void;
+    let resolveDelete!: (value: RemoveCampaignResult) => void;
     const onDelete = vi.fn(
       () =>
-        new Promise<void>((resolve) => {
+        new Promise<RemoveCampaignResult>((resolve) => {
           resolveDelete = resolve;
         }),
     );
@@ -237,8 +254,25 @@ describe('DeleteCampaignPanel', () => {
     expect(deleteButton().disabled).toBe(true);
     expect(targetSelect().disabled).toBe(true);
 
-    resolveDelete();
+    resolveDelete(removed(true));
     await waitFor(() => expect(screen.getByText('Campaign "freelance" was removed.')).toBeTruthy());
+  });
+
+  it('shows a caveat when the removal succeeded but the list was not refreshed', async () => {
+    const onDelete = vi.fn(async (): Promise<RemoveCampaignResult> => removed(false));
+    renderPanel({ onDelete });
+
+    selectTarget('freelance');
+    openConfirmation();
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+
+    expect(
+      await screen.findByText(
+        'Campaign "freelance" was removed, but the campaign list could not be refreshed.',
+      ),
+    ).toBeTruthy();
+    expect(targetSelect().value).toBe('');
+    expect(deleteButton().disabled).toBe(true);
   });
 
   it('keeps the confirmation and selection on failure so the user can retry', async () => {

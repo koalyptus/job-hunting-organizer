@@ -6,6 +6,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react';
+import type { RemoveCampaignResult } from '@/src/hooks/useBridgeSettings';
 import { Button } from '@/src/components/ui/button';
 
 const INPUT_CLASS = 'border-input h-9 rounded-md border bg-transparent px-2 text-sm';
@@ -21,8 +22,8 @@ export interface DeleteCampaignPanelProps {
   disabled?: boolean;
   /** True while the hook is deleting and reloading the campaign list. */
   deleting?: boolean;
-  /** Delete the campaign; rejects with the backend/bridge error. */
-  onDelete: (campaign: string) => Promise<void>;
+  /** Delete the campaign; resolves with whether the list was refreshed, rejects with the backend/bridge error. */
+  onDelete: (campaign: string) => Promise<RemoveCampaignResult>;
 }
 
 /**
@@ -34,9 +35,12 @@ export interface DeleteCampaignPanelProps {
  * confirmation beneath the button asking whether to delete the named campaign
  * and stating that the folder and everything in it are permanently removed
  * with no undo. No cancels and keeps the selection; Yes calls `onDelete` and,
- * on success, clears the selection and shows a brief confirmation. A failure
- * keeps the confirmation open with the error so the user can retry or choose
- * No; the target stays selected. The confirmation locks the select and the
+ * on success, clears the selection and shows a brief confirmation (noting
+ * when the list could not be refreshed). If the active campaign changes or
+ * the target disappears while a confirmation is open, the panel clears it
+ * explicitly and shows a cancellation notice instead of dropping it silently.
+ * A failure keeps the confirmation open with the error so the user can retry
+ * or choose No; the target stays selected. The confirmation locks the select and the
  * trigger while it is open and moves focus to the question (and back to the
  * trigger when cancelled, or to the select after a successful removal).
  *
@@ -55,10 +59,25 @@ export function DeleteCampaignPanel({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const [success, setSuccess] = useState<string | undefined>();
+  const [notice, setNotice] = useState<string | undefined>();
   const selectRef = useRef<HTMLSelectElement>(null);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const questionRef = useRef<HTMLParagraphElement>(null);
   const wasConfirming = useRef(false);
+
+  // A switch or rename can make the selected target no longer a valid
+  // non-active campaign. Clear the pending confirmation explicitly and say
+  // so; a campaign-keyed remount would have dropped it silently.
+  useEffect(() => {
+    if (selected === '') return;
+    if (selected === campaign || !campaigns.includes(selected)) {
+      const cancelled = selected;
+      setSelected('');
+      setConfirming(false);
+      setError(undefined);
+      setNotice(`Confirmation cancelled: "${cancelled}" is no longer a deletable target.`);
+    }
+  }, [campaign, campaigns, selected]);
 
   const pending = submitting || deleting;
   const blocked = disabled || pending || campaigns.length === 0;
@@ -87,6 +106,7 @@ export function DeleteCampaignPanel({
     setSelected(event.target.value);
     setError(undefined);
     setSuccess(undefined);
+    setNotice(undefined);
   }
 
   function handleCancel(): void {
@@ -111,10 +131,15 @@ export function DeleteCampaignPanel({
     setError(undefined);
 
     try {
-      await onDelete(target);
-      setSuccess(`Campaign "${target}" was removed.`);
+      const result = await onDelete(target);
+      setSuccess(
+        result.refreshed
+          ? `Campaign "${target}" was removed.`
+          : `Campaign "${target}" was removed, but the campaign list could not be refreshed.`,
+      );
       setSelected('');
       setConfirming(false);
+      setNotice(undefined);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete the campaign.');
     } finally {
@@ -216,6 +241,12 @@ export function DeleteCampaignPanel({
         {success !== undefined ? (
           <p role="status" className="text-xs text-muted-foreground">
             {success}
+          </p>
+        ) : null}
+
+        {notice !== undefined ? (
+          <p role="status" className="text-xs text-muted-foreground">
+            {notice}
           </p>
         ) : null}
       </form>

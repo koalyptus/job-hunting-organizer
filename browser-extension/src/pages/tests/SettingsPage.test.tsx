@@ -2,7 +2,11 @@
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useBridgeSettings, type BridgeSettingsState } from '@/src/hooks/useBridgeSettings';
+import {
+  useBridgeSettings,
+  type BridgeSettingsState,
+  type RemoveCampaignResult,
+} from '@/src/hooks/useBridgeSettings';
 import { SettingsPage } from '../SettingsPage';
 
 vi.mock('@/src/hooks/useBridgeSettings', () => ({ useBridgeSettings: vi.fn() }));
@@ -40,7 +44,7 @@ const bridgeSettings: BridgeSettingsState = {
   deleting: false,
   switching: false,
   createCampaign: async () => {},
-  removeCampaign: async () => {},
+  removeCampaign: async (): Promise<RemoveCampaignResult> => ({ removed: true, refreshed: true }),
   saveUrl: async () => {},
   switchCampaign: async () => {},
   renameCampaign: async () => {},
@@ -732,7 +736,10 @@ describe('SettingsPage', () => {
     });
 
     it('does not delete without a selected target', () => {
-      const removeCampaign = vi.fn(async () => {});
+      const removeCampaign = vi.fn(async (): Promise<RemoveCampaignResult> => ({
+        removed: true,
+        refreshed: true,
+      }));
       renderPage({ removeCampaign });
       openCampaign();
 
@@ -743,7 +750,10 @@ describe('SettingsPage', () => {
     });
 
     it('deletes a non-active campaign through the hook after confirmation', async () => {
-      const removeCampaign = vi.fn(async () => {});
+      const removeCampaign = vi.fn(async (): Promise<RemoveCampaignResult> => ({
+        removed: true,
+        refreshed: true,
+      }));
       renderPage({ removeCampaign });
       openCampaign();
 
@@ -816,7 +826,7 @@ describe('SettingsPage', () => {
       expect(deleteButton().disabled).toBe(true);
     });
 
-    it('clears the delete target when the active campaign becomes it', async () => {
+    it('clears a pending delete and notices when the active campaign becomes the target', async () => {
       function Harness() {
         const [campaign, setCampaign] = useState('default');
         const value: BridgeSettingsState = {
@@ -824,7 +834,10 @@ describe('SettingsPage', () => {
           campaign,
           campaigns: ['default', 'freelance'],
           switchCampaign: async (next: string) => setCampaign(next),
-          removeCampaign: async () => {},
+          removeCampaign: async (): Promise<RemoveCampaignResult> => ({
+            removed: true,
+            refreshed: true,
+          }),
         };
         vi.mocked(useBridgeSettings).mockReturnValue(value);
         return <SettingsPage />;
@@ -834,13 +847,40 @@ describe('SettingsPage', () => {
       openCampaign();
 
       fireEvent.change(deleteTargetSelect(), { target: { value: 'freelance' } });
-      expect(deleteButton().disabled).toBe(false);
+      fireEvent.click(deleteButton());
+      expect(screen.getByText('Delete campaign "freelance"?')).toBeTruthy();
 
       fireEvent.change(screen.getByRole('combobox', { name: 'Campaign' }), {
         target: { value: 'freelance' },
       });
 
-      await waitFor(() => expect(deleteTargetSelect().value).toBe(''));
+      await waitFor(() =>
+        expect(
+          screen.getByText('Confirmation cancelled: "freelance" is no longer a deletable target.'),
+        ).toBeTruthy(),
+      );
+      expect(deleteTargetSelect().value).toBe('');
+      expect(deleteButton().disabled).toBe(true);
+    });
+
+    it('shows the refresh caveat when the deletion succeeded but the list did not refresh', async () => {
+      const removeCampaign = vi.fn(async (): Promise<RemoveCampaignResult> => ({
+        removed: true,
+        refreshed: false,
+      }));
+      renderPage({ removeCampaign });
+      openCampaign();
+
+      fireEvent.change(deleteTargetSelect(), { target: { value: 'freelance' } });
+      fireEvent.click(deleteButton());
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+
+      expect(
+        await screen.findByText(
+          'Campaign "freelance" was removed, but the campaign list could not be refreshed.',
+        ),
+      ).toBeTruthy();
+      expect(deleteTargetSelect().value).toBe('');
       expect(deleteButton().disabled).toBe(true);
     });
   });

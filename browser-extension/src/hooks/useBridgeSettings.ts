@@ -47,6 +47,14 @@ function readCampaigns(response: BridgeResponse | undefined): CampaignsRead {
   return { names };
 }
 
+/** Result of a confirmed campaign removal. */
+export interface RemoveCampaignResult {
+  /** Always true when returned: the bridge confirmed the deletion. */
+  removed: true;
+  /** True when the campaign list was re-read successfully after the deletion. */
+  refreshed: boolean;
+}
+
 /** State exposed by {@link useBridgeSettings}. */
 export interface BridgeSettingsState {
   /** Configured bridge address, empty until the bridge replies. */
@@ -131,11 +139,16 @@ export interface BridgeSettingsState {
    * state. The bridge refuses the active campaign and the last campaign; the
    * backend keeps final authority.
    *
+   * A confirmed removal is returned even when the post-deletion read fails;
+   * `refreshed` then reports that the campaign list was not reloaded.
+   *
    * @param campaign - Campaign to delete; must not be the active campaign.
+   * @returns `{ removed: true, refreshed }` when the bridge confirmed the
+   * deletion.
    * @throws {Error} When the bridge refuses the deletion, sends an unexpected
-   * reply, or the post-deletion list reload fails.
+   * reply, or the bridge transport fails.
    */
-  removeCampaign: (campaign: string) => Promise<void>;
+  removeCampaign: (campaign: string) => Promise<RemoveCampaignResult>;
   /**
    * Create a campaign, switch the extension to it and reload the bridge state.
    *
@@ -498,7 +511,7 @@ export function useBridgeSettings(): BridgeSettingsState {
   );
 
   const removeCampaign = useCallback(
-    async (campaign: string) => {
+    async (campaign: string): Promise<RemoveCampaignResult> => {
       setDeleting(true);
       try {
         let response: BridgeResponse | undefined;
@@ -521,12 +534,11 @@ export function useBridgeSettings(): BridgeSettingsState {
           throw new Error(response.error);
         }
 
-        const loaded = await read();
-        if (!loaded) {
-          throw new Error(
-            `Campaign "${campaign}" was removed, but the campaign list could not be refreshed.`,
-          );
-        }
+        // The bridge confirmed the deletion, so the operation succeeded even
+        // if the follow-up read fails; report the refresh instead of throwing
+        // so the UI does not offer to retry a completed deletion.
+        const refreshed = await read();
+        return { removed: true, refreshed };
       } finally {
         setDeleting(false);
       }
