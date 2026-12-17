@@ -4,11 +4,12 @@ import { mkdir, mkdtemp, rm, writeFile, readdir, readFile } from 'node:fs/promis
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearConfigCache } from '../../../lib/config/config.js';
 import {
-  resolveCampaignToRemove,
   removeCampaign,
+  resolveCampaignToRemove,
   RemoveCampaignError,
   RemoveCancelled,
 } from '../../../workflow/campaign/remove-campaign.js';
+import { withCampaignsRootLock } from '../../../workflow/campaign/locks.js';
 import type * as ClackPrompts from '@clack/prompts';
 import { confirm } from '@clack/prompts';
 
@@ -166,5 +167,55 @@ describe('removeCampaign', () => {
     await removeCampaign('with-apps');
 
     await expect(readFile(join(dir, 'profile.md'), 'utf8')).rejects.toThrow();
+  });
+
+  it('removes one of two campaigns when preventLastCampaign is set', async () => {
+    await createCampaign('keep-me');
+    await createCampaign('remove-me');
+
+    await removeCampaign('remove-me', { skipConfirm: true, preventLastCampaign: true });
+
+    const campaigns = await readdir(join(dataRoot, 'campaigns'));
+    expect(campaigns).not.toContain('remove-me');
+    expect(campaigns).toContain('keep-me');
+  });
+
+  it('refuses to remove the last campaign when preventLastCampaign is set', async () => {
+    await createCampaign('only');
+
+    await expect(
+      removeCampaign('only', { skipConfirm: true, preventLastCampaign: true }),
+    ).rejects.toThrow(/last campaign/);
+
+    const campaigns = await readdir(join(dataRoot, 'campaigns'));
+    expect(campaigns).toContain('only');
+  });
+
+  it('still removes the last campaign without preventLastCampaign', async () => {
+    await createCampaign('only');
+
+    await removeCampaign('only', { skipConfirm: true });
+
+    const campaigns = await readdir(join(dataRoot, 'campaigns'));
+    expect(campaigns).not.toContain('only');
+  });
+
+  it('checks the last-campaign rule under the lock against a concurrent removal', async () => {
+    await createCampaign('alpha');
+    await createCampaign('beta');
+
+    let guarded: Promise<void> = Promise.resolve();
+    await withCampaignsRootLock(async () => {
+      // Simulate an external lifecycle writer holding the same parent lock and
+      // removing beta before the guarded removal acquires it. The guarded
+      // removal starts while the lock is held and blocks, then re-checks under
+      // the lock and sees alpha as the only campaign.
+      await rm(join(dataRoot, 'campaigns', 'beta'), { recursive: true, force: true });
+      guarded = removeCampaign('alpha', { skipConfirm: true, preventLastCampaign: true });
+    });
+
+    await expect(guarded).rejects.toThrow(/last campaign/);
+    const campaigns = await readdir(join(dataRoot, 'campaigns'));
+    expect(campaigns).toContain('alpha');
   });
 });

@@ -418,6 +418,86 @@ describe('background worker', () => {
     expect(store.get('campaign')).toBe('new');
   });
 
+  it('removes a non-active campaign with the last-campaign guard and refreshes the list', async () => {
+    const fn = await loadBackground();
+    mocks.callTool
+      .mockResolvedValueOnce(okResult(JSON.stringify({ campaign: 'freelance', removed: true })))
+      .mockResolvedValueOnce(okResult(JSON.stringify({ campaigns: [{ name: 'default' }] })));
+
+    expect(await fn({ type: 'bridge/removeCampaign', campaign: 'freelance' })).toEqual({
+      type: 'bridge/removeCampaign',
+      ok: true,
+      campaign: 'freelance',
+      campaigns: [{ name: 'default' }],
+    });
+    expect(mocks.callTool).toHaveBeenCalledWith('remove_campaign', {
+      campaign: 'freelance',
+      confirm: true,
+      preventLastCampaign: true,
+    });
+    expect(store.get('campaign')).toBe('default');
+  });
+
+  it('refuses to remove the active campaign without calling the backend', async () => {
+    const fn = await loadBackground();
+
+    expect(await fn({ type: 'bridge/removeCampaign', campaign: 'default' })).toEqual({
+      type: 'bridge/removeCampaign',
+      ok: false,
+      error: 'refusing to remove the active campaign "default"; switch to another campaign first',
+    });
+    expect(mocks.callTool).not.toHaveBeenCalled();
+    expect(store.get('campaign')).toBe('default');
+  });
+
+  it('forwards a backend last-campaign refusal without touching the stored campaign', async () => {
+    const fn = await loadBackground();
+    store.set('campaign', 'other');
+    mocks.callTool.mockResolvedValue({
+      isError: true,
+      text: [
+        'Remove campaign error: refusing to remove the last campaign "default"; there is no other campaign to switch to',
+      ],
+    });
+
+    expect(await fn({ type: 'bridge/removeCampaign', campaign: 'default' })).toEqual({
+      type: 'bridge/removeCampaign',
+      ok: false,
+      error:
+        'Remove campaign error: refusing to remove the last campaign "default"; there is no other campaign to switch to',
+    });
+    expect(store.get('campaign')).toBe('other');
+  });
+
+  it('forwards a backend not-found error without touching the stored campaign', async () => {
+    const fn = await loadBackground();
+    mocks.callTool.mockResolvedValue({
+      isError: true,
+      text: ['Remove campaign error: campaign "ghost" not found'],
+    });
+
+    expect(await fn({ type: 'bridge/removeCampaign', campaign: 'ghost' })).toEqual({
+      type: 'bridge/removeCampaign',
+      ok: false,
+      error: 'Remove campaign error: campaign "ghost" not found',
+    });
+    expect(store.get('campaign')).toBe('default');
+  });
+
+  it('still reports success when the post-removal list refresh fails', async () => {
+    const fn = await loadBackground();
+    mocks.callTool
+      .mockResolvedValueOnce(okResult(JSON.stringify({ campaign: 'freelance', removed: true })))
+      .mockResolvedValueOnce({ isError: true, text: ['list_campaigns failed'] });
+
+    expect(await fn({ type: 'bridge/removeCampaign', campaign: 'freelance' })).toEqual({
+      type: 'bridge/removeCampaign',
+      ok: true,
+      campaign: 'freelance',
+    });
+    expect(store.get('campaign')).toBe('default');
+  });
+
   it('serializes a switch that arrives while a rename is in flight', async () => {
     const fn = await loadBackground();
 
@@ -446,6 +526,44 @@ describe('background worker', () => {
       to: 'new',
       campaigns: [{ name: 'new' }],
     });
+    expect(store.get('campaign')).toBe('other');
+  });
+
+  it('serializes a removal that arrives while a switch is in flight', async () => {
+    const fn = await loadBackground();
+
+    let releaseRemoval: () => void = () => {};
+    const removalGate = new Promise<void>((resolve) => {
+      releaseRemoval = resolve;
+    });
+    mocks.callTool
+      .mockReturnValueOnce(
+        removalGate.then(() => okResult(JSON.stringify({ campaign: 'freelance', removed: true }))),
+      )
+      .mockResolvedValueOnce(okResult(JSON.stringify({ campaigns: [{ name: 'default' }] })));
+
+    const removal = fn({ type: 'bridge/removeCampaign', campaign: 'freelance' });
+    const switchCampaign = fn({ type: 'bridge/setCampaign', campaign: 'other' });
+
+    let switchSettled = false;
+    void switchCampaign.then(() => {
+      switchSettled = true;
+    });
+
+    // The switch is queued behind the removal, so it must not complete while
+    // the removal is still waiting on the bridge.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(switchSettled).toBe(false);
+
+    releaseRemoval();
+
+    expect(await removal).toEqual({
+      type: 'bridge/removeCampaign',
+      ok: true,
+      campaign: 'freelance',
+      campaigns: [{ name: 'default' }],
+    });
+    expect(await switchCampaign).toEqual({ type: 'bridge/setting', ok: true });
     expect(store.get('campaign')).toBe('other');
   });
 

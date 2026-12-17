@@ -6,6 +6,7 @@ import {
   resolveDataRoot,
   findCampaignFromCwd,
   isUnder,
+  listCampaigns,
 } from '../../lib/paths.js';
 import { pathExists } from '../../lib/fs.js';
 import { withCampaignLifecycleLock } from './locks.js';
@@ -89,7 +90,9 @@ export function resolveCampaignToRemove(nameFlag: string | undefined): string {
  * @throws {RemoveCancelled} 'cancelled' on Ctrl+C/Esc, 'declined' on No.
  */
 async function confirmRemoval(name: string): Promise<void> {
-  clackLog.warn('This permanently deletes the campaign folder and everything in it.');
+  clackLog.warn(
+    'This permanently deletes the campaign folder and everything in it. Back up the folder first if you need it — deletion cannot be undone.',
+  );
   const confirmed = await confirm({
     message: `Remove campaign "${name}"?`,
     initialValue: false,
@@ -118,7 +121,7 @@ async function confirmRemoval(name: string): Promise<void> {
  */
 export async function removeCampaign(
   name: string,
-  opts: { skipConfirm?: boolean } = {},
+  opts: { skipConfirm?: boolean; preventLastCampaign?: boolean } = {},
 ): Promise<void> {
   const validationError = validateName(name);
   if (validationError) {
@@ -143,9 +146,40 @@ export async function removeCampaign(
 
   const start = performance.now();
   await withCampaignLifecycleLock(campaignPath, async () => {
+    if (opts.preventLastCampaign) {
+      // Re-check under the lock: an external removal could have made this
+      // campaign the last one after the pre-flight, and deleting it would
+      // leave the data root without a campaign. The campaigns-parent lock is
+      // shared with every create/rename/remove, so this check cannot be
+      // interleaved with another lifecycle operation.
+      await assertRemovableCampaign(name);
+    }
     await rm(campaignPath, { recursive: true, force: true });
   });
   clearConfigCache();
 
   log.debug({ name, durationMs: Math.round(performance.now() - start) }, 'campaign.removed');
+}
+
+/**
+ * Refuse to remove a campaign when it is the last one or no longer exists.
+ *
+ * Callers that must never leave the data root without a campaign (the extension
+ * bridge) set {@link removeCampaign}'s `preventLastCampaign`; the default keeps
+ * the CLI's current behaviour of allowing an explicit last-campaign removal.
+ *
+ * @param name - The campaign that is about to be removed.
+ * @throws {RemoveCampaignError} when the campaign is missing or is the last one.
+ */
+async function assertRemovableCampaign(name: string): Promise<void> {
+  if (!(await pathExists(resolveCampaignRoot(name)))) {
+    throw new RemoveCampaignError(`campaign "${name}" not found`);
+  }
+
+  const campaigns = await listCampaigns(resolveDataRoot());
+  if (campaigns.length <= 1) {
+    throw new RemoveCampaignError(
+      `refusing to remove the last campaign "${name}"; there is no other campaign to switch to`,
+    );
+  }
 }

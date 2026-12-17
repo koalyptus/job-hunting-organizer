@@ -15,13 +15,32 @@ export function registerRemoveCampaign(server: McpServer, _store: FileStore): vo
   server.registerTool(
     'remove_campaign',
     {
-      description: 'Permanently remove a campaign folder — destructive, cannot be undone',
+      description:
+        'Permanently remove a campaign folder — destructive, cannot be undone; requires confirm: true',
       inputSchema: RemoveCampaignInput,
     },
     async (args) => {
       try {
+        // Deletion is permanent, so the prompt is skipped only on an explicit
+        // confirmation. The old default (`args.confirm ?? true`) let any MCP
+        // caller delete without the user ever being asked.
+        if (args.confirm !== true) {
+          return {
+            content: [
+              {
+                type: 'text',
+                text: 'remove_campaign requires explicit confirmation: pass confirm: true after the user agrees to permanent deletion.',
+              },
+            ],
+            isError: true,
+          };
+        }
+
         mcpLogger.debug({ campaign: args.campaign }, 'tool.remove_campaign.start');
-        await removeCampaign(args.campaign, { skipConfirm: args.confirm ?? true });
+        await removeCampaign(args.campaign, {
+          skipConfirm: true,
+          preventLastCampaign: args.preventLastCampaign === true,
+        });
         mcpLogger.debug({ campaign: args.campaign }, 'tool.remove_campaign.done');
         return {
           content: [

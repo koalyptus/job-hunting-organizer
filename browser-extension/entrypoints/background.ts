@@ -97,7 +97,8 @@ function isCampaignMutation(request: BridgeRequest): boolean {
   return (
     request.type === 'bridge/setCampaign' ||
     request.type === 'bridge/createCampaign' ||
-    request.type === 'bridge/renameCampaign'
+    request.type === 'bridge/renameCampaign' ||
+    request.type === 'bridge/removeCampaign'
   );
 }
 
@@ -274,6 +275,52 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
         return response;
       } catch (err) {
         return { type: 'bridge/renameCampaign', ok: false, error: errorMessage(err) };
+      }
+    }
+
+    case 'bridge/removeCampaign': {
+      try {
+        // The extension's stored active campaign is authoritative. Deleting
+        // it would leave the extension pointing at a campaign that no longer
+        // exists, so the request is refused before the backend is touched.
+        const active = await getCampaign();
+
+        if (request.campaign === active) {
+          return {
+            type: 'bridge/removeCampaign',
+            ok: false,
+            error: `refusing to remove the active campaign "${active}"; switch to another campaign first`,
+          };
+        }
+
+        const mcp = await getClient();
+
+        // The backend re-checks the target and the last-campaign rule under
+        // the campaign lifecycle lock, so an external removal cannot slip in
+        // between a bridge-side check and the delete. The active campaign is
+        // extension state and is checked above.
+        await callToolText(mcp, 'remove_campaign', {
+          campaign: request.campaign,
+          confirm: true,
+          preventLastCampaign: true,
+        });
+
+        const response: Extract<BridgeResponse, { type: 'bridge/removeCampaign'; ok: true }> = {
+          type: 'bridge/removeCampaign',
+          ok: true,
+          campaign: request.campaign,
+        };
+
+        // Best-effort: the removal already landed, so a failed list refresh
+        // must not report it as failed.
+        const refreshed = await refreshCampaigns(mcp);
+        if (refreshed !== undefined) {
+          response.campaigns = refreshed;
+        }
+
+        return response;
+      } catch (err) {
+        return { type: 'bridge/removeCampaign', ok: false, error: errorMessage(err) };
       }
     }
 
