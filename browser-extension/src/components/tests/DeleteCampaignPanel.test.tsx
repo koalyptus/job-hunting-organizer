@@ -129,6 +129,36 @@ describe('DeleteCampaignPanel', () => {
     expect(onDelete).not.toHaveBeenCalled();
   });
 
+  it('keeps a pending confirmation when the campaign list read is failing', () => {
+    const { onDelete, rerender } = renderPanel();
+
+    selectTarget('freelance');
+    openConfirmation();
+    expect(screen.getByText('Delete campaign "freelance"?')).toBeTruthy();
+
+    rerender(
+      <DeleteCampaignPanel
+        campaigns={[]}
+        campaign="default"
+        campaignsError="Could not read campaigns."
+        onDelete={onDelete}
+      />,
+    );
+
+    // The list is unknown, not gone: keep the confirmation and the target.
+    expect(screen.getByText('Delete campaign "freelance"?')).toBeTruthy();
+    expect(screen.queryByText(/Confirmation cancelled/)).toBeNull();
+
+    rerender(
+      <DeleteCampaignPanel campaigns={['default']} campaign="default" onDelete={onDelete} />,
+    );
+
+    expect(
+      screen.getByText('Confirmation cancelled: "freelance" is no longer a deletable target.'),
+    ).toBeTruthy();
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
   it('renders a message and disables the form when there are no campaigns', () => {
     renderPanel({ campaigns: [] });
 

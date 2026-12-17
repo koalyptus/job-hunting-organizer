@@ -175,6 +175,7 @@ export function SettingsPage() {
           <DeleteCampaignPanel
             campaigns={campaigns}
             campaign={campaign}
+            campaignsError={campaignsError}
             disabled={
               offline ||
               loading ||

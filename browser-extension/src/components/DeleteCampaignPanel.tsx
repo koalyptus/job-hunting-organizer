@@ -22,6 +22,12 @@ export interface DeleteCampaignPanelProps {
   disabled?: boolean;
   /** True while the hook is deleting and reloading the campaign list. */
   deleting?: boolean;
+  /**
+   * Campaign list error from the last read. While set, the list is unknown,
+   * so a pending confirmation is kept instead of being cancelled as if the
+   * target were gone; the page shows the list error.
+   */
+  campaignsError?: string;
   /** Delete the campaign; resolves with whether the list was refreshed, rejects with the backend/bridge error. */
   onDelete: (campaign: string) => Promise<RemoveCampaignResult>;
 }
@@ -38,7 +44,9 @@ export interface DeleteCampaignPanelProps {
  * on success, clears the selection and shows a brief confirmation (noting
  * when the list could not be refreshed). If the active campaign changes or
  * the target disappears while a confirmation is open, the panel clears it
- * explicitly and shows a cancellation notice instead of dropping it silently.
+ * explicitly and shows a cancellation notice instead of dropping it silently;
+ * a failed list read keeps the confirmation because the target's existence
+ * is unknown then, and the page shows the list error.
  * A failure keeps the confirmation open with the error so the user can retry
  * or choose No; the target stays selected. The confirmation locks the select and the
  * trigger while it is open and moves focus to the question (and back to the
@@ -52,6 +60,7 @@ export function DeleteCampaignPanel({
   campaign,
   disabled = false,
   deleting = false,
+  campaignsError,
   onDelete,
 }: DeleteCampaignPanelProps) {
   const [selected, setSelected] = useState('');
@@ -70,6 +79,11 @@ export function DeleteCampaignPanel({
   // so; a campaign-keyed remount would have dropped it silently.
   useEffect(() => {
     if (selected === '') return;
+    // The active campaign is known even when the list read failed, so that
+    // case still cancels; a missing entry from a failed read is not evidence
+    // the target is gone, so keep the confirmation and let the page show the
+    // list error.
+    if (selected !== campaign && campaignsError !== undefined) return;
     if (selected === campaign || !campaigns.includes(selected)) {
       const cancelled = selected;
       setSelected('');
@@ -77,7 +91,7 @@ export function DeleteCampaignPanel({
       setError(undefined);
       setNotice(`Confirmation cancelled: "${cancelled}" is no longer a deletable target.`);
     }
-  }, [campaign, campaigns, selected]);
+  }, [campaign, campaigns, campaignsError, selected]);
 
   const pending = submitting || deleting;
   const blocked = disabled || pending || campaigns.length === 0;
