@@ -11,8 +11,11 @@ import {
   type GeneralConfigValues,
 } from '@/src/lib/settings/general';
 
-const INPUT_CLASS = 'border-input h-9 min-w-0 flex-1 rounded-md border bg-transparent px-2 text-sm';
+// Field inputs sit in a column flex container; `flex-1` would shrink
+// them below h-9, so keep the same height as every other tab.
+const FIELD_INPUT_CLASS = 'border-input h-9 rounded-md border bg-transparent px-2 text-sm';
 
+// The add-path input sits in a row and grows horizontally.
 const LIST_INPUT_CLASS =
   'border-input h-9 min-w-0 flex-1 rounded-md border bg-transparent px-2 text-sm';
 
@@ -156,7 +159,7 @@ export function GeneralPanel({
         >
           <select
             id="general-level"
-            className={INPUT_CLASS}
+            className={FIELD_INPUT_CLASS}
             value={levelDraft}
             onChange={(event) => {
               setLevelDraft(event.target.value as typeof levelDraft);
@@ -179,7 +182,7 @@ export function GeneralPanel({
         >
           <input
             id="general-file"
-            className={INPUT_CLASS}
+            className={FIELD_INPUT_CLASS}
             value={fileDraft}
             onChange={(event) => {
               setFileDraft(event.target.value);
@@ -219,7 +222,7 @@ export function GeneralPanel({
           <input
             id="general-timeout"
             type="number"
-            className={INPUT_CLASS}
+            className={FIELD_INPUT_CLASS}
             value={timeoutDraft}
             onChange={(event) => {
               setTimeoutDraft(event.target.value);
