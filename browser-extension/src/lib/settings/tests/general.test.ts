@@ -69,6 +69,22 @@ describe('extractGeneralConfigValues', () => {
     expect(extracted?.redactPaths).not.toBe(config.logging.redactPaths);
   });
 
+  it('reads a missing log file as the default', () => {
+    const loggingWithoutFile = {
+      level: 'warn',
+      disableFileLogging: true,
+      redactPaths: ['*.token'],
+    };
+
+    expect(extractGeneralConfigValues({ ...config, logging: loggingWithoutFile })?.file).toBe('');
+  });
+
+  it('rejects a non-string log file, including null', () => {
+    expect(
+      extractGeneralConfigValues({ ...config, logging: { ...config.logging, file: null } }),
+    ).toBeNull();
+  });
+
   it('accepts the timeout boundaries', () => {
     expect(
       extractGeneralConfigValues({ ...config, fetch: { timeoutMs: MIN_TIMEOUT_MS } })?.timeoutMs,

@@ -80,8 +80,9 @@ export function toGeneralConfigPatch(values: GeneralConfigValues): GeneralConfig
  *
  * Returns `null` when the logging or fetch section is missing or has a field
  * of the wrong type, so the UI can show an error instead of editing values
- * it did not actually read. The timeout must be a finite integer inside the
- * schema bounds.
+ * it did not actually read. A missing `file` means the default log path and
+ * is read as the empty string. The timeout must be a finite integer inside
+ * the schema bounds.
  *
  * @param config - Decoded `read_config` payload.
  * @returns The general values, or `null` when the payload is not usable.
@@ -94,13 +95,15 @@ export function extractGeneralConfigValues(config: unknown): GeneralConfigValues
     return null;
   }
 
-  const { level, file, disableFileLogging, redactPaths } = logging;
+  const { level, file: rawFile, disableFileLogging, redactPaths } = logging;
+  // A missing log file means the default path; read it as the empty string.
+  const filePath = rawFile === undefined ? '' : rawFile;
   const timeoutMs = fetchSection['timeoutMs'];
 
   if (
     typeof level !== 'string' ||
     !isLogLevel(level) ||
-    typeof file !== 'string' ||
+    typeof filePath !== 'string' ||
     typeof disableFileLogging !== 'boolean' ||
     !Array.isArray(redactPaths) ||
     !redactPaths.every((path) => typeof path === 'string') ||
@@ -114,7 +117,7 @@ export function extractGeneralConfigValues(config: unknown): GeneralConfigValues
 
   return {
     level,
-    file,
+    file: filePath,
     disableFileLogging,
     redactPaths: [...redactPaths],
     timeoutMs,

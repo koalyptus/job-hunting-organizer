@@ -7,6 +7,7 @@ export default defineConfig({
     alias: { '@': dirname(fileURLToPath(import.meta.url)) },
   },
   test: {
+    globalSetup: ['./global-setup.ts'],
     // Popup rendering is checked with react-dom/server, which needs no DOM.
     environment: 'node',
     // The popup entry smoke test imports the whole app (~4.4s), and the
