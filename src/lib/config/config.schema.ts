@@ -4,7 +4,7 @@ import { resolveDataRoot } from '../paths.js';
 import { ALL_LOG_LEVELS, type LogLevel } from '../constants.js';
 
 export const CURRENT_GLOBAL_CONFIG_VERSION = 1;
-export const CURRENT_CAMPAIGN_CONFIG_VERSION = 1;
+export const CURRENT_CAMPAIGN_CONFIG_VERSION = 2;
 
 function versionMismatchMessage(expected: number): string {
   return (
@@ -110,11 +110,6 @@ export const CampaignConfigSchema = z.object({
       message: versionMismatchMessage(CURRENT_CAMPAIGN_CONFIG_VERSION),
     })
     .default(CURRENT_CAMPAIGN_CONFIG_VERSION),
-  profile: z
-    .object({
-      path: z.string().default(''),
-    })
-    .default({ path: '' }),
   cv: z
     .object({
       path: z.string().default(''),
@@ -125,11 +120,6 @@ export const CampaignConfigSchema = z.object({
       url: z.string().default(''),
     })
     .default({ url: '' }),
-  applied: z
-    .object({
-      dir: z.string().default(''),
-    })
-    .default({ dir: '' }),
   knowledgeBase: z
     .object({
       dir: z.string().default(''),

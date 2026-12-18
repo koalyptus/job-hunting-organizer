@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BRIDGE_URL_ERROR, isValidBridgeUrl } from '@/src/bridge/settings';
 import {
-  CAMPAIGN_ADVANCED_FIELDS,
   CAMPAIGN_SETTINGS_FIELDS,
   GLOBAL_SETTINGS_FIELDS,
   LLM_ENTRY_FIELDS,
@@ -404,13 +403,11 @@ describe('validateSettingsValues: LLM entries', () => {
 });
 
 describe('validateSettingsValues: campaign settings', () => {
-  it('accepts paths, a LinkedIn URL and a valid maxChars without touching the filesystem', () => {
+  it('accepts the CV, LinkedIn and knowledge-base values without touching the filesystem', () => {
     const result = validateSettingsValues(
       {
-        'profile.path': '/does/not/exist/profile.md',
         'cv.path': '',
         'linkedin.url': 'https://www.linkedin.com/in/octocat',
-        'applied.dir': '/also/missing/applied',
         'knowledgeBase.dir': '',
         'knowledgeBase.maxChars': '200000',
       },
@@ -419,10 +416,8 @@ describe('validateSettingsValues: campaign settings', () => {
 
     expect(result.ok).toBe(true);
     expect(result.ok ? result.values : {}).toEqual({
-      'profile.path': '/does/not/exist/profile.md',
       'cv.path': '',
       'linkedin.url': 'https://www.linkedin.com/in/octocat',
-      'applied.dir': '/also/missing/applied',
       'knowledgeBase.dir': '',
       'knowledgeBase.maxChars': '200000',
     });
@@ -457,43 +452,6 @@ describe('validateSettingsValues: campaign settings', () => {
 
   it('accepts an all-empty campaign form', () => {
     expect(validateSettingsValues({}, CAMPAIGN_SETTINGS_FIELDS).ok).toBe(true);
-  });
-});
-
-describe('CAMPAIGN_ADVANCED_FIELDS', () => {
-  it('accepts trimmed paths and clears empty ones', () => {
-    const result = validateSettingsValues(
-      { 'applied.dir': '  /new/applied  ', 'profile.path': '  /new/profile.md  ' },
-      CAMPAIGN_ADVANCED_FIELDS,
-    );
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.values : {}).toEqual({
-      'applied.dir': '/new/applied',
-      'profile.path': '/new/profile.md',
-    });
-  });
-
-  it('accepts empty paths and clears them', () => {
-    const result = validateSettingsValues(
-      { 'applied.dir': '', 'profile.path': '' },
-      CAMPAIGN_ADVANCED_FIELDS,
-    );
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.values : {}).toEqual({ 'applied.dir': '', 'profile.path': '' });
-  });
-
-  it('rejects a NUL character in either path with a field-level error', () => {
-    expect(
-      validateSettingsValues(
-        { 'applied.dir': '/bad\0path', 'profile.path': '/profile.md' },
-        CAMPAIGN_ADVANCED_FIELDS,
-      ),
-    ).toEqual({
-      ok: false,
-      errors: { 'applied.dir': 'Applied folder must not contain a null character.' },
-    });
   });
 });
 

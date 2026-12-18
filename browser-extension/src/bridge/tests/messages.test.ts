@@ -28,18 +28,6 @@ describe('isBridgeRequest', () => {
         patch: { cv: { path: '/cv.pdf' }, linkedin: { url: 'https://lnkd.in/y' } },
       }),
     ).toBe(true);
-    expect(
-      isBridgeRequest({
-        type: 'bridge/setCampaignConfig',
-        patch: { applied: { dir: '/applications' }, profile: { path: '/profile.md' } },
-      }),
-    ).toBe(true);
-    expect(
-      isBridgeRequest({
-        type: 'bridge/setCampaignConfig',
-        patch: { profile: { path: '/profile.md' } },
-      }),
-    ).toBe(true);
     expect(isBridgeRequest({ type: 'bridge/globalGithubConfig' })).toBe(true);
     expect(
       isBridgeRequest({

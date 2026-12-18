@@ -23,7 +23,7 @@ The tool stores its state under **two** directories under the user's home: a sma
 ~/job-hunting-organizer-data/                  # data root (override with $JHO_DATA)
 └── campaigns/
     ├── default/                               # default campaign (auto-created on first `jho init`)
-    │   ├── config.json                        # per-campaign: profile path, CV path, LinkedIn URL, applied dir, KB dir
+    │   ├── config.json                        # per-campaign: CV path, LinkedIn URL, knowledge-base dir (profile and applied are fixed inside the campaign)
     │   ├── profile.md                         # candidate profile, target roles
     │   ├── backups/                           # profile backups on re-init (profile.YYYY-MM-DD_HH-mm-ss.md.bak)
     │   ├── applied/                           # folder per application

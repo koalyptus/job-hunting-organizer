@@ -34,8 +34,6 @@ describe('kb command', () => {
     const campaignRoot = join(dataRoot, 'campaigns', name);
     await mkdir(join(campaignRoot, 'knowledge-base'), { recursive: true });
     updateCampaignConfig(name, {
-      version: 1,
-      profile: { path: join(campaignRoot, 'profile.md') },
       cv: { path: '' },
       linkedin: { url: '' },
       knowledgeBase: { dir: join(campaignRoot, 'knowledge-base'), sources: [] },
@@ -66,8 +64,6 @@ describe('kb command', () => {
     const srcFile = join(srcDir, 'notes.md');
     await writeFile(srcFile, 'notes');
     updateCampaignConfig('default', {
-      version: 1,
-      profile: { path: '' },
       cv: { path: '' },
       linkedin: { url: '' },
       knowledgeBase: { dir: join(campaignRoot, 'knowledge-base'), sources: [srcDir] },

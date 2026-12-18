@@ -93,8 +93,6 @@ describe('useBridgeSettings', () => {
         ok: true,
         cvPath: '/cv/resume.pdf',
         linkedinUrl: '',
-        appliedDir: '/applied',
-        profilePath: '/profile.md',
       },
       'bridge/globalLlmConfig': { type: 'bridge/globalLlmConfig', ok: true, llm: [] },
       'bridge/globalGithubConfig': {
@@ -313,7 +311,7 @@ describe('campaign config', () => {
     expect(result.current.campaignConfigError).toBeUndefined();
   });
 
-  it('loads the applied folder and profile path of the active campaign', async () => {
+  it('loads the campaign config of the active campaign', async () => {
     responses = {
       'bridge/status': status('http://a/mcp', true, 'default'),
       'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
@@ -322,16 +320,10 @@ describe('campaign config', () => {
         ok: true,
         cvPath: '/cv/resume.pdf',
         linkedinUrl: 'https://www.linkedin.com/in/octocat',
-        appliedDir: '/applications',
-        profilePath: '/profile.md',
       },
     };
     const { result } = await mount();
 
-    expect(result.current.campaignPaths).toEqual({
-      appliedDir: '/applications',
-      profilePath: '/profile.md',
-    });
     expect(result.current.campaignConfigLoading).toBe(false);
     expect(result.current.campaignConfigError).toBeUndefined();
   });
@@ -412,7 +404,7 @@ describe('campaign config', () => {
     });
   });
 
-  it('saves an advanced paths patch and refreshes the values', async () => {
+  it('refreshes the campaign config after a successful save', async () => {
     let configCalls = 0;
     responses = {
       'bridge/status': status('http://a/mcp'),
@@ -420,21 +412,12 @@ describe('campaign config', () => {
       'bridge/campaignConfig': () => {
         configCalls += 1;
         return configCalls === 1
-          ? {
-              type: 'bridge/campaignConfig',
-              ok: true,
-              cvPath: '',
-              linkedinUrl: '',
-              appliedDir: '/old-applications',
-              profilePath: '/old-profile.md',
-            }
+          ? { type: 'bridge/campaignConfig', ok: true, cvPath: '', linkedinUrl: '' }
           : {
               type: 'bridge/campaignConfig',
               ok: true,
-              cvPath: '',
-              linkedinUrl: '',
-              appliedDir: '/new-applications',
-              profilePath: '/new-profile.md',
+              cvPath: '/new-cv.pdf',
+              linkedinUrl: 'https://lnkd.in/new',
             };
       },
       'bridge/setCampaignConfig': { type: 'bridge/setting', ok: true },
@@ -443,18 +426,18 @@ describe('campaign config', () => {
 
     await act(async () => {
       await result.current.saveCampaignConfig({
-        applied: { dir: '/new-applications' },
-        profile: { path: '/new-profile.md' },
+        cv: { path: '/new-cv.pdf' },
+        linkedin: { url: 'https://lnkd.in/new' },
       });
     });
 
     expect(send).toHaveBeenCalledWith({
       type: 'bridge/setCampaignConfig',
-      patch: { applied: { dir: '/new-applications' }, profile: { path: '/new-profile.md' } },
+      patch: { cv: { path: '/new-cv.pdf' }, linkedin: { url: 'https://lnkd.in/new' } },
     });
-    expect(result.current.campaignPaths).toEqual({
-      appliedDir: '/new-applications',
-      profilePath: '/new-profile.md',
+    expect(result.current.campaignConfig).toEqual({
+      cvPath: '/new-cv.pdf',
+      linkedinUrl: 'https://lnkd.in/new',
     });
   });
 
@@ -1242,8 +1225,6 @@ describe('campaigns', () => {
         ok: true,
         cvPath: '/cv/resume.pdf',
         linkedinUrl: '',
-        appliedDir: '/applied',
-        profilePath: '/profile.md',
       },
       'bridge/globalLlmConfig': { type: 'bridge/globalLlmConfig', ok: true, llm: [] },
       'bridge/globalGithubConfig': {
@@ -1283,8 +1264,6 @@ describe('campaign create', () => {
     ok: true,
     cvPath: '/cv/new.pdf',
     linkedinUrl: '',
-    appliedDir: '/applied',
-    profilePath: '/profile.md',
   };
 
   const llmConfig = { type: 'bridge/globalLlmConfig', ok: true, llm: [] };

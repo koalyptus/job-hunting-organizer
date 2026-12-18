@@ -17,7 +17,7 @@ M1 — configuration only (no MD/file editing, no Profile tab):
 - **Sources** — LinkedIn URL and CV path. Config only; no KB file add/ingest/re-sync yet (M2).
 - **LLM** — manage the LLM list: per-entry `baseUrl`, `apiKey`, `model`, `timeoutMs`, plus add/remove. Empty allowed.
 - **GitHub** — user, token, repos. Token redacted in the UI; empty means unset.
-- **Campaign** — campaign selector, applied dir, editable name (with confirmation), profile path. Renaming is bridge-backed (#189).
+- **Campaign** — campaign selector, editable name (with confirmation). The applied folder and profile stay at fixed paths inside the campaign; they are not config keys. Renaming is bridge-backed (#189).
 - **Knowledge base** — directory, `maxChars`, sources (config only; no file UI in M1).
 - **General** — logging level/file, fetch timeout, data root.
 
@@ -80,7 +80,7 @@ final authority on the name. [#196] adds `bridge/removeCampaign` with
 
 - **All values may be empty, with one exception.** Settings must not require a valid or complete setup; most values are format-only, and init keeps its stricter validation. The Bridge address is the exception: it must be non-empty and loopback-only, mirroring the bridge validation.
 - **The LLM list is an array.** The schema temporarily accepts a single object, but writes must emit the array; [#160] fixes the write path. A single object in storage is legacy input, not the canonical shape.
-- **Path fields are editable with an explicit confirmation.** `dataRoot`, `applied.dir` and `profile.path` are advanced fields. Changing them only rewrites config; existing data is not moved or migrated automatically.
+- **Configurable paths are limited to sources.** `cv.path`, `linkedin.url` and `knowledgeBase.*` are editable. `applied.dir` and `profile.path` were removed as unused keys: applied and profile live at fixed paths inside the campaign. Changing settings never moves existing data.
 - **No MD/file editing in M1.** No Profile tab and no editor in M1; profile.md content, target roles and rebuild, KB file operations and generated-document editing are M2 only.
 - **No profile.md import in M1.** Rebuild and target-role editing are M2 ([#167], [#168], [#171]); importing an existing profile.md is an open question below.
 - **Settings edits are patches, not init.** `init` remains the CLI first-run path; the extension never re-runs it. A first-run wizard in the extension is a separate workstream.
@@ -90,7 +90,7 @@ final authority on the name. [#196] adds `bridge/removeCampaign` with
 ## Open questions
 
 1. **LLM list at runtime.** With multiple entries, which one is primary/active for generation, or is there routing/round-robin? The M1 list UI must be useful before this is resolved.
-2. **Path fields: editable or read-only?** The plan above allows editing with confirmation; confirm that changing `dataRoot`/`applied.dir`/`profile.path` is intended in M1, or should they display with a warning only.
+2. **Path fields: applied/profile are not editable.** They are fixed internal paths; only CV/LinkedIn/knowledge-base settings are configurable. If external data locations are ever required, that is a separate feature with explicit migration.
 3. **profile.md import.** M2 has rebuild and target-role editing; is importing an existing profile.md (like `init --profile`) in M2 scope or later?
 4. **KB binary transfer.** How does a file selected in the browser reach the campaign: base64 in MCP arguments, or a path to a local/agent-owned folder? This affects [#169] and [#173].
 5. **Document scope.** Which generated MD documents appear in the Documents list (profile.md, cover-letter, prepare, retro, qa, and whether application-specific docs are shown), and is the list campaign-level or per-application?

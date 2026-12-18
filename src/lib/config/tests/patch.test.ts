@@ -3,11 +3,9 @@ import { mergeCampaignConfigPatch } from '../config.js';
 import type { CampaignConfig } from '../../../core/types.js';
 
 const baseConfig: CampaignConfig = {
-  version: 1,
-  profile: { path: '/data/profile.md' },
+  version: 2,
   cv: { path: '/data/cv.pdf' },
   linkedin: { url: 'https://www.linkedin.com/in/test' },
-  applied: { dir: '/data/applied' },
   knowledgeBase: { dir: '/data/kb', sources: ['/data/kb/cv.pdf'] },
 };
 
@@ -42,13 +40,16 @@ describe('mergeCampaignConfigPatch', () => {
 
   it('rejects an unknown top-level key', () => {
     expect(() => mergeCampaignConfigPatch(baseConfig, { bogus: 1 })).toThrow(
-      'Unknown campaign config key(s): bogus. Allowed keys: version, profile, cv, linkedin, applied, knowledgeBase.',
+      'Unknown campaign config key(s): bogus. Allowed keys: version, cv, linkedin, knowledgeBase.',
     );
   });
 
-  it('rejects an unknown nested key', () => {
-    expect(() => mergeCampaignConfigPatch(baseConfig, { profile: { bogus: 'x' } })).toThrow(
-      'Unknown key(s) in "profile" patch: bogus. Allowed keys: path.',
+  it('rejects the removed profile and applied sections', () => {
+    expect(() => mergeCampaignConfigPatch(baseConfig, { profile: { path: '/x' } })).toThrow(
+      /Unknown campaign config key\(s\): profile/,
+    );
+    expect(() => mergeCampaignConfigPatch(baseConfig, { applied: { dir: '/x' } })).toThrow(
+      /Unknown campaign config key\(s\): applied/,
     );
   });
 

@@ -270,11 +270,6 @@ export interface GlobalConfig {
 export interface CampaignConfig {
   /** Schema version. Mirrors `GlobalConfig.version` for consistency. */
   version: number;
-  /** Per-campaign profile location. */
-  profile: {
-    /** Absolute path to this campaign's `profile.md`. */
-    path: string;
-  };
   /** Per-campaign CV location. */
   cv: {
     /** Absolute path to this campaign's CV (`.pdf` / `.docx` / `.md`). */
@@ -284,11 +279,6 @@ export interface CampaignConfig {
   linkedin: {
     /** LinkedIn profile URL (e.g. `https://linkedin.com/in/username`). */
     url: string;
-  };
-  /** Per-campaign applications directory. */
-  applied: {
-    /** Absolute path to this campaign's `applied/` directory. */
-    dir: string;
   };
   /** Per-campaign knowledge base directory. */
   knowledgeBase: {

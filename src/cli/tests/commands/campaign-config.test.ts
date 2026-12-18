@@ -36,10 +36,8 @@ describe('campaign config command', () => {
     await writeFile(
       join(testHome, 'data', 'campaigns', 'default', 'config.json'),
       JSON.stringify({
-        version: 1,
-        profile: { path: '/tmp/profile.md' },
+        version: 2,
         cv: { path: '/tmp/cv.pdf' },
-        applied: { dir: '/tmp/applied' },
         knowledgeBase: { dir: '/tmp/kb' },
       }),
     );
@@ -73,22 +71,22 @@ describe('campaign config command', () => {
     const { stdout, exitCode } = await runWithCampaign('default', 'show');
     expect(exitCode).toBe(0);
     const parsed = JSON.parse(stdout);
-    expect(parsed).toHaveProperty('profile');
-    expect(parsed).toHaveProperty('applied');
+    expect(parsed.version).toBe(2);
+    expect(parsed).not.toHaveProperty('applied');
   });
 
   it('show --reveal outputs raw campaign config', async () => {
     const { stdout, exitCode } = await runWithCampaign('default', 'show', '--reveal');
     expect(exitCode).toBe(0);
     const parsed = JSON.parse(stdout);
-    expect(parsed).toHaveProperty('profile');
+    expect(parsed.version).toBe(2);
   });
 
   it('show (default without explicit subcommand) outputs campaign config', async () => {
     const { stdout, exitCode } = await runWithCampaign('default');
     expect(exitCode).toBe(0);
     const parsed = JSON.parse(stdout);
-    expect(parsed).toHaveProperty('profile');
+    expect(parsed.version).toBe(2);
   });
 
   it('path outputs a path containing config.json', async () => {
@@ -154,6 +152,6 @@ describe('campaign config command', () => {
 
     expect(exitCode).toBe(0);
     const parsed = JSON.parse(stdout);
-    expect(parsed).toHaveProperty('profile');
+    expect(parsed.version).toBe(2);
   });
 });
