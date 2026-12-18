@@ -93,8 +93,6 @@ describe('useBridgeSettings', () => {
         ok: true,
         cvPath: '/cv/resume.pdf',
         linkedinUrl: '',
-        appliedDir: '/applied',
-        profilePath: '/profile.md',
       },
       'bridge/globalLlmConfig': { type: 'bridge/globalLlmConfig', ok: true, llm: [] },
       'bridge/globalGithubConfig': {
@@ -313,7 +311,7 @@ describe('campaign config', () => {
     expect(result.current.campaignConfigError).toBeUndefined();
   });
 
-  it('loads the applied folder and profile path of the active campaign', async () => {
+  it('loads the campaign config of the active campaign', async () => {
     responses = {
       'bridge/status': status('http://a/mcp', true, 'default'),
       'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
@@ -406,7 +404,7 @@ describe('campaign config', () => {
     });
   });
 
-  it('saves a campaign config patch and refreshes the values', async () => {
+  it('refreshes the campaign config after a successful save', async () => {
     let configCalls = 0;
     responses = {
       'bridge/status': status('http://a/mcp'),
@@ -414,21 +412,12 @@ describe('campaign config', () => {
       'bridge/campaignConfig': () => {
         configCalls += 1;
         return configCalls === 1
-          ? {
-              type: 'bridge/campaignConfig',
-              ok: true,
-              cvPath: '',
-              linkedinUrl: '',
-              appliedDir: '/old-applications',
-              profilePath: '/old-profile.md',
-            }
+          ? { type: 'bridge/campaignConfig', ok: true, cvPath: '', linkedinUrl: '' }
           : {
               type: 'bridge/campaignConfig',
               ok: true,
               cvPath: '/new-cv.pdf',
               linkedinUrl: 'https://lnkd.in/new',
-              appliedDir: '/new-applications',
-              profilePath: '/new-profile.md',
             };
       },
       'bridge/setCampaignConfig': { type: 'bridge/setting', ok: true },
@@ -1236,8 +1225,6 @@ describe('campaigns', () => {
         ok: true,
         cvPath: '/cv/resume.pdf',
         linkedinUrl: '',
-        appliedDir: '/applied',
-        profilePath: '/profile.md',
       },
       'bridge/globalLlmConfig': { type: 'bridge/globalLlmConfig', ok: true, llm: [] },
       'bridge/globalGithubConfig': {
@@ -1277,8 +1264,6 @@ describe('campaign create', () => {
     ok: true,
     cvPath: '/cv/new.pdf',
     linkedinUrl: '',
-    appliedDir: '/applied',
-    profilePath: '/profile.md',
   };
 
   const llmConfig = { type: 'bridge/globalLlmConfig', ok: true, llm: [] };

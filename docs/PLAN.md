@@ -51,7 +51,7 @@ There is a small **config home** (holds the global `config.json` and `.locks/`) 
 ~/job-hunting-organizer-data/                           # data root (override with $JHO_DATA)
 └── campaigns/
     ├── default/                                        # default campaign
-    │   ├── config.json                                 # per-campaign: profile path, applied dir, KB dir
+    │   ├── config.json                                 # per-campaign: CV, LinkedIn, knowledge base (profile/applied fixed)
     │   ├── profile.md                                  # generated profile (per-campaign)
     │   ├── cv.<ext>                                    # user's CV (path configurable)
     │   ├── applied/                                    # per-application folders
@@ -65,7 +65,7 @@ There is a small **config home** (holds the global `config.json` and `.locks/`) 
 | --------------------------------------------- | ----------------------------------------------------------- | ---- |
 | `<configHome>/config.json`                    | Global settings (LLM, GitHub, calendar, logging)            | no   |
 | `<configHome>/.locks/`                        | proper-lockfile sidecars                                    | no   |
-| `<dataRoot>/campaigns/<name>/config.json`     | Per-campaign settings (profile path, applied dir, KB)       | no   |
+| `<dataRoot>/campaigns/<name>/config.json`     | Per-campaign settings (CV, LinkedIn, knowledge base)        | no   |
 | `<dataRoot>/campaigns/<name>/profile.md`      | Generated profile (per-campaign)                            | no   |
 | `<dataRoot>/campaigns/<name>/cv.<ext>`        | User's CV (path configurable)                               | no   |
 | `<dataRoot>/campaigns/<name>/applied/`        | Per-application folders                                     | no   |
@@ -508,7 +508,7 @@ identifier; the title is display-only.
 There are two config files, with **disjoint key sets by design**:
 
 - A **global** one at `<configHome>/config.json` (shared across every campaign): LLM endpoint, GitHub identity, logging defaults, and the location of the data root.
-- A **per-campaign** one at `<dataRoot>/campaigns/<name>/config.json` (varies per campaign): where this campaign's `profile.md`, CV, `applied/`, and knowledge base live.
+- A **per-campaign** one at `<dataRoot>/campaigns/<name>/config.json` (varies per campaign): CV, LinkedIn, and knowledge-base settings. `profile.md` and `applied/` live at fixed paths inside the campaign; the config no longer stores their locations.
 
 The two layers are *additive*, not an override cascade. `jho config` shows the global file; `jho campaign config` shows the campaign file. The CLI exposes a flat-merged view internally (global then campaign) for callers that want both, but the user-facing commands stay one-source-per-command — there is no merged `jho config show` view, on purpose.
 
@@ -528,11 +528,9 @@ The two layers are *additive*, not an override cascade. `jho config` shows the g
 
 ```json
 {
-  "version": 1,
-  "profile": { "path": "/home/<user>/job-hunting-organizer-data/campaigns/freelance/profile.md" },
+  "version": 2,
   "cv":      { "path": "/home/<user>/job-hunting-organizer-data/campaigns/freelance/cv.pdf" },
   "linkedin": { "url": "https://linkedin.com/in/example" },
-  "applied": { "dir": "/home/<user>/job-hunting-organizer-data/campaigns/freelance/applied" },
   "knowledgeBase": {
     "dir": "/home/<user>/job-hunting-organizer-data/campaigns/freelance/knowledge-base",
     "maxChars": 50000,
