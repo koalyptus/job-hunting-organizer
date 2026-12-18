@@ -10,6 +10,7 @@ import {
   setCampaign,
 } from '@/src/bridge/settings';
 import { extractCampaignConfigValues } from '@/src/lib/settings/sources';
+import { extractGeneralConfigValues } from '@/src/lib/settings/general';
 import { extractGithubConfigValues } from '@/src/lib/settings/github';
 import { toLlmEntries, type LlmTestResult } from '@/src/lib/settings/llm';
 import type { CampaignSummary } from '@/src/mcp/types';
@@ -418,6 +419,38 @@ async function handleMessage(request: BridgeRequest): Promise<BridgeResponse> {
     }
 
     case 'bridge/setGlobalGithub': {
+      try {
+        await callToolText(await getClient(), 'update_config', {
+          patch: request.patch,
+        });
+
+        return { type: 'bridge/setting', ok: true };
+      } catch (err) {
+        return { type: 'bridge/error', ok: false, error: errorMessage(err) };
+      }
+    }
+
+    case 'bridge/globalGeneralConfig': {
+      try {
+        const text = await callToolText(await getClient(), 'read_config', {});
+        const config = parsePayload(text);
+        const values = extractGeneralConfigValues(config);
+
+        if (values === null) {
+          return {
+            type: 'bridge/globalGeneralConfig',
+            ok: false,
+            error: 'Failed to read general settings.',
+          };
+        }
+
+        return { type: 'bridge/globalGeneralConfig', ok: true, ...values };
+      } catch (err) {
+        return { type: 'bridge/globalGeneralConfig', ok: false, error: errorMessage(err) };
+      }
+    }
+
+    case 'bridge/setGlobalGeneral': {
       try {
         await callToolText(await getClient(), 'update_config', {
           patch: request.patch,

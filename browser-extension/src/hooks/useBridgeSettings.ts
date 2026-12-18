@@ -8,6 +8,7 @@ import type {
   LlmTestRequest,
   LlmTestResult,
 } from '@/src/lib/settings/llm';
+import type { GeneralConfigPatch, GeneralConfigValues } from '@/src/lib/settings/general';
 import { BRIDGE_URL_ERROR, DEFAULT_CAMPAIGN, isValidBridgeUrl } from '@/src/bridge/settings';
 
 /** Campaign list read result: the names, plus why the read failed when it did. */
@@ -81,6 +82,12 @@ export interface BridgeSettingsState {
   githubLoading: boolean;
   /** Why the GitHub read failed, when it did. */
   githubError?: string;
+  /** Current general settings (logging and fetch timeout). */
+  generalValues: GeneralConfigValues;
+  /** True while the general settings read is in flight. */
+  generalLoading: boolean;
+  /** Why the general settings read failed, when it did. */
+  generalError?: string;
   /** True while the initial bridge read is in flight. */
   loading: boolean;
   /**
@@ -175,6 +182,14 @@ export interface BridgeSettingsState {
    */
   saveGlobalGithub: (patch: GithubConfigPatch) => Promise<void>;
   /**
+   * Merge a general settings patch (logging and fetch timeout) and refresh
+   * the bridge state.
+   *
+   * @param patch - The patch in the form `update_config` expects.
+   * @throws {Error} When the bridge rejects the patch or the save fails.
+   */
+  saveGeneral: (patch: GeneralConfigPatch) => Promise<void>;
+  /**
    * Test one provider connection without exposing the stored key.
    *
    * @param request - Entry index and/or overrides; omit `apiKey` to use the stored key.
@@ -228,6 +243,15 @@ export function useBridgeSettings(): BridgeSettingsState {
   });
   const [githubLoading, setGithubLoading] = useState(true);
   const [githubError, setGithubError] = useState<string | undefined>();
+  const [generalValues, setGeneralValues] = useState<GeneralConfigValues>({
+    level: 'info',
+    file: '',
+    disableFileLogging: false,
+    redactPaths: [],
+    timeoutMs: 30_000,
+  });
+  const [generalLoading, setGeneralLoading] = useState(true);
+  const [generalError, setGeneralError] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
   const [renaming, setRenaming] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -238,6 +262,7 @@ export function useBridgeSettings(): BridgeSettingsState {
     setLoading(true);
     setCampaignConfigLoading(true);
     setGithubLoading(true);
+    setGeneralLoading(true);
 
     let ok: boolean;
     let statusResponse: BridgeResponse | undefined;
@@ -252,6 +277,7 @@ export function useBridgeSettings(): BridgeSettingsState {
       setCampaignConfigLoading(false);
       setLlmConfigLoading(false);
       setGithubLoading(false);
+      setGeneralLoading(false);
       setLoading(false);
       return false;
     }
@@ -344,6 +370,32 @@ export function useBridgeSettings(): BridgeSettingsState {
       setGithubError('Failed to read GitHub settings.');
     }
     setGithubLoading(false);
+
+    let generalResponse: BridgeResponse | undefined;
+
+    try {
+      generalResponse = await send({ type: 'bridge/globalGeneralConfig' });
+    } catch {
+      generalResponse = undefined;
+    }
+
+    if (generalResponse?.type === 'bridge/globalGeneralConfig') {
+      if (generalResponse.ok) {
+        setGeneralValues({
+          level: generalResponse.level,
+          file: generalResponse.file,
+          disableFileLogging: generalResponse.disableFileLogging,
+          redactPaths: generalResponse.redactPaths,
+          timeoutMs: generalResponse.timeoutMs,
+        });
+        setGeneralError(undefined);
+      } else {
+        setGeneralError(generalResponse.error);
+      }
+    } else {
+      setGeneralError('Failed to read general settings.');
+    }
+    setGeneralLoading(false);
 
     setCampaign(
       statusResponse?.type === 'bridge/status' ? statusResponse.campaign : DEFAULT_CAMPAIGN,
@@ -644,6 +696,23 @@ export function useBridgeSettings(): BridgeSettingsState {
     [read],
   );
 
+  const saveGeneral = useCallback(
+    async (patch: GeneralConfigPatch) => {
+      const response = await send({ type: 'bridge/setGlobalGeneral', patch });
+
+      if (response?.type === 'bridge/error') {
+        throw new Error(response.error);
+      }
+
+      if (response?.type !== 'bridge/setting') {
+        throw new Error('Could not save the general settings.');
+      }
+
+      await read();
+    },
+    [read],
+  );
+
   const testLlm = useCallback(async (request: LlmTestRequest) => {
     try {
       const response = await send({ type: 'bridge/testLlm', ...request });
@@ -676,6 +745,9 @@ export function useBridgeSettings(): BridgeSettingsState {
     githubValues,
     githubLoading,
     githubError,
+    generalValues,
+    generalLoading,
+    generalError,
     loading,
     renaming,
     creating,
@@ -689,6 +761,7 @@ export function useBridgeSettings(): BridgeSettingsState {
     saveCampaignConfig,
     saveGlobalLlm,
     saveGlobalGithub,
+    saveGeneral,
     testLlm,
     refresh,
   };

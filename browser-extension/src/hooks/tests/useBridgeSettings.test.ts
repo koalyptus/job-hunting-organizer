@@ -1007,6 +1007,199 @@ describe('GitHub config', () => {
   });
 });
 
+describe('general config', () => {
+  const generalRead = (
+    level: string,
+    file: string,
+    disableFileLogging: boolean,
+    redactPaths: string[],
+    timeoutMs: number,
+  ) => ({
+    type: 'bridge/globalGeneralConfig',
+    ok: true as const,
+    level,
+    file,
+    disableFileLogging,
+    redactPaths,
+    timeoutMs,
+  });
+
+  const baseResponses = (general: unknown) => ({
+    'bridge/status': status('http://a/mcp'),
+    'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+    'bridge/campaignConfig': {
+      type: 'bridge/campaignConfig',
+      ok: true,
+      cvPath: '',
+      linkedinUrl: '',
+    },
+    'bridge/globalLlmConfig': { type: 'bridge/globalLlmConfig', ok: true, llm: [] },
+    'bridge/globalGithubConfig': {
+      type: 'bridge/globalGithubConfig',
+      ok: true,
+      user: '',
+      repos: [],
+      hasToken: false,
+    },
+    'bridge/globalGeneralConfig': general,
+  });
+
+  it('loads general values without redacting them', async () => {
+    responses = baseResponses(
+      generalRead('warn', '/tmp/jho.log', true, ['*.token', 'config.github.token'], 60_000),
+    );
+    const { result } = await mount();
+
+    expect(result.current.generalValues).toEqual({
+      level: 'warn',
+      file: '/tmp/jho.log',
+      disableFileLogging: true,
+      redactPaths: ['*.token', 'config.github.token'],
+      timeoutMs: 60_000,
+    });
+    expect(result.current.generalLoading).toBe(false);
+    expect(result.current.generalError).toBeUndefined();
+  });
+
+  it('reports the bridge error when the general read fails', async () => {
+    responses = baseResponses({
+      type: 'bridge/globalGeneralConfig',
+      ok: false,
+      error: 'config exploded',
+    });
+    const { result } = await mount();
+
+    expect(result.current.generalError).toBe('config exploded');
+    expect(result.current.generalLoading).toBe(false);
+  });
+
+  it('falls back to a generic error for an unexpected general reply', async () => {
+    responses = baseResponses(status('http://a/mcp'));
+    const { result } = await mount();
+
+    expect(result.current.generalError).toBe('Failed to read general settings.');
+  });
+
+  it('treats a rejected general request as a failed read', async () => {
+    responses = baseResponses(() => Promise.reject(new Error('bridge exploded')));
+    const { result } = await mount();
+
+    expect(result.current.generalError).toBe('Failed to read general settings.');
+  });
+
+  it('saves a general patch and refreshes the values', async () => {
+    let calls = 0;
+    responses = {
+      ...baseResponses(() => {
+        calls += 1;
+        return calls === 1
+          ? generalRead('info', '', false, ['*.token'], 30_000)
+          : generalRead('warn', '/tmp/jho.log', true, ['*.token', 'new.path'], 60_000);
+      }),
+      'bridge/setGlobalGeneral': { type: 'bridge/setting', ok: true },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await result.current.saveGeneral({
+        logging: {
+          level: 'warn',
+          file: '/tmp/jho.log',
+          disableFileLogging: true,
+          redactPaths: ['*.token', 'new.path'],
+        },
+        fetch: { timeoutMs: 60_000 },
+      });
+    });
+
+    expect(send).toHaveBeenCalledWith({
+      type: 'bridge/setGlobalGeneral',
+      patch: {
+        logging: {
+          level: 'warn',
+          file: '/tmp/jho.log',
+          disableFileLogging: true,
+          redactPaths: ['*.token', 'new.path'],
+        },
+        fetch: { timeoutMs: 60_000 },
+      },
+    });
+    expect(result.current.generalValues).toEqual({
+      level: 'warn',
+      file: '/tmp/jho.log',
+      disableFileLogging: true,
+      redactPaths: ['*.token', 'new.path'],
+      timeoutMs: 60_000,
+    });
+  });
+
+  it('surfaces the bridge error when it refuses the general save', async () => {
+    responses = {
+      ...baseResponses(generalRead('info', '', false, ['*.token'], 30_000)),
+      'bridge/setGlobalGeneral': { type: 'bridge/error', ok: false, error: 'config locked' },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(
+        result.current.saveGeneral({
+          logging: {
+            level: 'info',
+            file: '',
+            disableFileLogging: false,
+            redactPaths: ['*.token'],
+          },
+          fetch: { timeoutMs: 30_000 },
+        }),
+      ).rejects.toThrow('config locked');
+    });
+  });
+
+  it('falls back to a generic error for an unexpected general save reply', async () => {
+    responses = {
+      ...baseResponses(generalRead('info', '', false, ['*.token'], 30_000)),
+      'bridge/setGlobalGeneral': status('http://a/mcp'),
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(
+        result.current.saveGeneral({
+          logging: {
+            level: 'info',
+            file: '',
+            disableFileLogging: false,
+            redactPaths: ['*.token'],
+          },
+          fetch: { timeoutMs: 30_000 },
+        }),
+      ).rejects.toThrow('Could not save the general settings.');
+    });
+  });
+
+  it('falls back to a generic error when the bridge sends no general save reply', async () => {
+    responses = {
+      ...baseResponses(generalRead('info', '', false, ['*.token'], 30_000)),
+      'bridge/setGlobalGeneral': null,
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await expect(
+        result.current.saveGeneral({
+          logging: {
+            level: 'info',
+            file: '',
+            disableFileLogging: false,
+            redactPaths: ['*.token'],
+          },
+          fetch: { timeoutMs: 30_000 },
+        }),
+      ).rejects.toThrow('Could not save the general settings.');
+    });
+  });
+});
+
 describe('campaigns', () => {
   it('lists the campaigns and tracks the active campaign', async () => {
     responses = {

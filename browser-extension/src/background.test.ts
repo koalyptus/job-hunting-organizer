@@ -842,6 +842,136 @@ describe('background worker', () => {
     ).toEqual({ type: 'bridge/error', ok: false, error: 'invalid bridge message' });
   });
 
+  describe('general settings bridge', () => {
+    const generalConfig = {
+      logging: {
+        level: 'warn',
+        file: '/tmp/jho.log',
+        disableFileLogging: true,
+        redactPaths: ['*.token'],
+      },
+      fetch: { timeoutMs: 60_000 },
+    };
+
+    const generalPatch = {
+      logging: {
+        level: 'info',
+        file: '',
+        disableFileLogging: false,
+        redactPaths: ['*.token'],
+      },
+      fetch: { timeoutMs: 30_000 },
+    };
+
+    it('reads general settings through read_config', async () => {
+      mocks.callTool.mockResolvedValue(okResult(JSON.stringify(generalConfig)));
+      const fn = await loadBackground();
+
+      expect(await fn({ type: 'bridge/globalGeneralConfig' })).toEqual({
+        type: 'bridge/globalGeneralConfig',
+        ok: true,
+        level: 'warn',
+        file: '/tmp/jho.log',
+        disableFileLogging: true,
+        redactPaths: ['*.token'],
+        timeoutMs: 60_000,
+      });
+      expect(mocks.callTool).toHaveBeenCalledWith('read_config', {});
+    });
+
+    it('returns an error when the general read payload is not usable', async () => {
+      mocks.callTool.mockResolvedValue(
+        okResult(JSON.stringify({ logging: 'nope', fetch: { timeoutMs: 30_000 } })),
+      );
+      const fn = await loadBackground();
+
+      expect(await fn({ type: 'bridge/globalGeneralConfig' })).toEqual({
+        type: 'bridge/globalGeneralConfig',
+        ok: false,
+        error: 'Failed to read general settings.',
+      });
+    });
+
+    it('returns bridge/error when the general read tool fails', async () => {
+      mocks.callTool.mockResolvedValue({ isError: true, text: ['boom'] });
+      const fn = await loadBackground();
+
+      expect(await fn({ type: 'bridge/globalGeneralConfig' })).toEqual({
+        type: 'bridge/globalGeneralConfig',
+        ok: false,
+        error: 'boom',
+      });
+    });
+
+    it('saves a general patch through update_config', async () => {
+      const fn = await loadBackground();
+
+      expect(await fn({ type: 'bridge/setGlobalGeneral', patch: generalPatch })).toEqual({
+        type: 'bridge/setting',
+        ok: true,
+      });
+      expect(mocks.callTool).toHaveBeenCalledWith('update_config', { patch: generalPatch });
+    });
+
+    it('returns bridge/error when the general save rejects', async () => {
+      mocks.callTool.mockRejectedValue(new Error('config locked'));
+      const fn = await loadBackground();
+
+      expect(await fn({ type: 'bridge/setGlobalGeneral', patch: generalPatch })).toEqual({
+        type: 'bridge/error',
+        ok: false,
+        error: 'config locked',
+      });
+    });
+
+    it('rejects a setGlobalGeneral message whose patch is invalid', async () => {
+      const fn = await loadBackground();
+
+      expect(
+        await fn({
+          type: 'bridge/setGlobalGeneral',
+          patch: {
+            logging: {
+              level: 'info',
+              file: '',
+              disableFileLogging: false,
+              redactPaths: [],
+            },
+            fetch: { timeoutMs: '30000' },
+          },
+        }),
+      ).toEqual({ type: 'bridge/error', ok: false, error: 'invalid bridge message' });
+    });
+
+    it('rejects a setGlobalGeneral message whose sections are not objects', async () => {
+      const fn = await loadBackground();
+      const validLogging = {
+        level: 'info',
+        file: '',
+        disableFileLogging: false,
+        redactPaths: [],
+      };
+
+      expect(await fn({ type: 'bridge/setGlobalGeneral', patch: null })).toEqual({
+        type: 'bridge/error',
+        ok: false,
+        error: 'invalid bridge message',
+      });
+      expect(
+        await fn({
+          type: 'bridge/setGlobalGeneral',
+          patch: { logging: 'nope', fetch: { timeoutMs: 30_000 } },
+        }),
+      ).toEqual({ type: 'bridge/error', ok: false, error: 'invalid bridge message' });
+      expect(
+        await fn({
+          type: 'bridge/setGlobalGeneral',
+          patch: { logging: validLogging, fetch: [] },
+        }),
+      ).toEqual({ type: 'bridge/error', ok: false, error: 'invalid bridge message' });
+    });
+  });
+
   it('tests an LLM entry with the stored key', async () => {
     mocks.callTool.mockResolvedValue(okResult(JSON.stringify({ ok: true, model: 'gpt' })));
     const fn = await loadBackground();

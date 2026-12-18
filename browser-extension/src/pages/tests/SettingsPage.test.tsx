@@ -36,6 +36,16 @@ const bridgeSettings: BridgeSettingsState = {
   githubLoading: false,
   githubError: undefined,
   saveGlobalGithub: async () => {},
+  generalValues: {
+    level: 'info',
+    file: '',
+    disableFileLogging: false,
+    redactPaths: ['*.token'],
+    timeoutMs: 30_000,
+  },
+  generalLoading: false,
+  generalError: undefined,
+  saveGeneral: async () => {},
   testLlm: async () => ({ ok: true }),
   loading: false,
   renaming: false,
@@ -75,6 +85,11 @@ function openLlm(): void {
 function openGithub(): void {
   fireEvent.mouseDown(screen.getByRole('tab', { name: 'GitHub' }));
   fireEvent.click(screen.getByRole('tab', { name: 'GitHub' }));
+}
+
+function openGeneral(): void {
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'General' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'General' }));
 }
 
 function campaignSelect(): HTMLSelectElement {
@@ -481,6 +496,46 @@ describe('SettingsPage', () => {
         github: { user: 'new-user', repos: [] },
       }),
     );
+  });
+
+  describe('General tab', () => {
+    it('saves general edits through the hook', async () => {
+      const saveGeneral = vi.fn(async () => {});
+      renderPage({ saveGeneral });
+      openGeneral();
+
+      fireEvent.change(screen.getByLabelText(/Log level/i), { target: { value: 'warn' } });
+      fireEvent.change(screen.getByLabelText(/Fetch timeout/i), { target: { value: '60000' } });
+      fireEvent.click(saveButton());
+
+      await waitFor(() =>
+        expect(saveGeneral).toHaveBeenCalledWith({
+          logging: {
+            level: 'warn',
+            file: '',
+            disableFileLogging: false,
+            redactPaths: ['*.token'],
+          },
+          fetch: { timeoutMs: 60_000 },
+        }),
+      );
+    });
+
+    it('shows the read error and disables Save', () => {
+      renderPage({ generalError: 'Could not read general settings.' });
+      openGeneral();
+
+      expect(screen.getByText('Could not read general settings.')).toBeTruthy();
+      expect(saveButton().disabled).toBe(true);
+    });
+
+    it('shows a loading state and disables controls', () => {
+      renderPage({ generalLoading: true });
+      openGeneral();
+
+      expect(screen.getByText('Loading general settings…')).toBeTruthy();
+      expect(saveButton().disabled).toBe(true);
+    });
   });
 
   describe('Campaign tab', () => {
