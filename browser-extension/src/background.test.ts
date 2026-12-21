@@ -584,6 +584,7 @@ describe('background worker', () => {
       ok: true,
       cvPath: '/cv/resume.pdf',
       linkedinUrl: 'https://www.linkedin.com/in/octocat',
+      knowledgeBase: { dir: '', maxChars: '', sources: [] },
     });
     expect(mocks.callTool).toHaveBeenCalledWith('read_campaign_config', { campaign: 'default' });
   });
@@ -619,12 +620,56 @@ describe('background worker', () => {
       ok: true,
       cvPath: '',
       linkedinUrl: '',
+      knowledgeBase: { dir: '', maxChars: '', sources: [] },
+    });
+  });
+
+  it('reads the knowledge base section of the campaign config', async () => {
+    mocks.callTool.mockResolvedValue(
+      okResult(
+        JSON.stringify({
+          cv: { path: '/cv.pdf' },
+          linkedin: { url: '' },
+          knowledgeBase: {
+            dir: '/kb/notes',
+            maxChars: 50000,
+            sources: ['/kb/a.md', '/kb/b'],
+          },
+        }),
+      ),
+    );
+    const fn = await loadBackground();
+
+    expect(await fn({ type: 'bridge/campaignConfig' })).toEqual({
+      type: 'bridge/campaignConfig',
+      ok: true,
+      cvPath: '/cv.pdf',
+      linkedinUrl: '',
+      knowledgeBase: {
+        dir: '/kb/notes',
+        maxChars: '50000',
+        sources: ['/kb/a.md', '/kb/b'],
+      },
     });
   });
 
   it('saves a campaign config patch through update_campaign_config', async () => {
     const fn = await loadBackground();
     const patch = { cv: { path: '/cv/new.pdf' }, linkedin: { url: 'https://lnkd.in/y' } };
+
+    expect(await fn({ type: 'bridge/setCampaignConfig', patch })).toEqual({
+      type: 'bridge/setting',
+      ok: true,
+    });
+    expect(mocks.callTool).toHaveBeenCalledWith('update_campaign_config', {
+      campaign: 'default',
+      patch,
+    });
+  });
+
+  it('saves a knowledge base patch through update_campaign_config', async () => {
+    const fn = await loadBackground();
+    const patch = { knowledgeBase: { dir: '/kb/new', sources: ['/kb/new/a.md'] } };
 
     expect(await fn({ type: 'bridge/setCampaignConfig', patch })).toEqual({
       type: 'bridge/setting',

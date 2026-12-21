@@ -281,10 +281,8 @@ export const GLOBAL_SETTINGS_FIELDS: readonly FieldSpec[] = [
   { key: 'logging.file', label: 'Log file', kind: 'path' },
 ];
 
-/** Fields for a campaign config. */
-export const CAMPAIGN_SETTINGS_FIELDS: readonly FieldSpec[] = [
-  { key: 'cv.path', label: 'CV path', kind: 'path' },
-  { key: 'linkedin.url', label: 'LinkedIn URL', kind: 'url' },
+/** Fields for the Knowledge base tab: the folder and the per-document limit. */
+export const KNOWLEDGE_BASE_FIELDS: readonly FieldSpec[] = [
   { key: 'knowledgeBase.dir', label: 'Knowledge base folder', kind: 'path' },
   {
     key: 'knowledgeBase.maxChars',
@@ -294,4 +292,11 @@ export const CAMPAIGN_SETTINGS_FIELDS: readonly FieldSpec[] = [
     integer: true,
     empty: 'omit',
   },
+];
+
+/** Fields for a campaign config. */
+export const CAMPAIGN_SETTINGS_FIELDS: readonly FieldSpec[] = [
+  { key: 'cv.path', label: 'CV path', kind: 'path' },
+  { key: 'linkedin.url', label: 'LinkedIn URL', kind: 'url' },
+  ...KNOWLEDGE_BASE_FIELDS,
 ];

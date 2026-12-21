@@ -28,6 +28,20 @@ describe('isBridgeRequest', () => {
         patch: { cv: { path: '/cv.pdf' }, linkedin: { url: 'https://lnkd.in/y' } },
       }),
     ).toBe(true);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: {
+          knowledgeBase: { dir: '/kb/notes', maxChars: 50000, sources: ['/kb/a.md'] },
+        },
+      }),
+    ).toBe(true);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { knowledgeBase: { dir: '/kb/notes', sources: [] } },
+      }),
+    ).toBe(true);
     expect(isBridgeRequest({ type: 'bridge/globalGithubConfig' })).toBe(true);
     expect(
       isBridgeRequest({
@@ -139,9 +153,63 @@ describe('isBridgeRequest', () => {
     expect(
       isBridgeRequest({
         type: 'bridge/setCampaignConfig',
-        patch: { applied: { dir: '/applications' }, profile: { path: 7 } },
+        patch: { knowledgeBase: { dir: '/kb', maxChars: 0, sources: [] } },
       }),
     ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { knowledgeBase: { dir: '/kb', maxChars: 1.5, sources: [] } },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { knowledgeBase: { dir: '/kb', maxChars: '50000', sources: [] } },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { knowledgeBase: { maxChars: 5, sources: [] } },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { knowledgeBase: { dir: '/kb', sources: '/a' } },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { knowledgeBase: { dir: '/kb', sources: ['/a', 3] } },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { knowledgeBase: { dir: '/kb', evil: 1, sources: [] } },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({
+        type: 'bridge/setCampaignConfig',
+        patch: { knowledgeBase: { dir: 7, sources: [] } },
+      }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({ type: 'bridge/setCampaignConfig', patch: { knowledgeBase: [] } }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({ type: 'bridge/setCampaignConfig', patch: { knowledgeBase: null } }),
+    ).toBe(false);
+    expect(
+      isBridgeRequest({ type: 'bridge/setCampaignConfig', patch: { knowledgeBase: 'nope' } }),
+    ).toBe(false);
+    expect(isBridgeRequest({ type: 'bridge/setCampaignConfig', patch: { knowledgeBase: 7 } })).toBe(
+      false,
+    );
     expect(isBridgeRequest({ type: 'bridge/setGlobalGithub' })).toBe(false);
     expect(isBridgeRequest({ type: 'bridge/setGlobalGithub', patch: null })).toBe(false);
     expect(isBridgeRequest({ type: 'bridge/setGlobalGithub', patch: [] })).toBe(false);

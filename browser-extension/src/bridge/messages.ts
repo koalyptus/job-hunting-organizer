@@ -3,6 +3,7 @@ import type {
   CampaignConfigValues,
   CampaignSourcesPatch,
 } from '@/src/lib/settings/sources';
+import type { KnowledgeBasePatch } from '@/src/lib/settings/knowledge-base';
 import type { GithubConfigPatch, GithubConfigValues } from '@/src/lib/settings/github';
 import type {
   GeneralConfigPatch,
@@ -169,9 +170,45 @@ function isCampaignSourcesPatch(value: unknown): value is CampaignSourcesPatch {
   return isStringSection(value, 'cv', 'path') && isStringSection(value, 'linkedin', 'url');
 }
 
-/** Check the section form of a campaign config patch: sources only. */
+/** Check the section form of a campaign config patch: sources or knowledge base. */
 function isCampaignConfigPatch(value: unknown): value is CampaignConfigPatch {
-  return isCampaignSourcesPatch(value);
+  return isCampaignSourcesPatch(value) || isKnowledgeBasePatch(value);
+}
+
+/** Check the section form of a knowledge base patch. */
+function isKnowledgeBasePatch(value: unknown): value is KnowledgeBasePatch {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+
+  const section = (value as Record<string, unknown>)['knowledgeBase'];
+
+  if (typeof section !== 'object' || section === null || Array.isArray(section)) {
+    return false;
+  }
+
+  const patch = section as Record<string, unknown>;
+
+  // The write path spreads the raw section, so a key the form does not offer
+  // would be persisted: reject it here instead of letting the server strip it.
+  if (
+    !Object.keys(patch).every((key) => key === 'dir' || key === 'maxChars' || key === 'sources')
+  ) {
+    return false;
+  }
+
+  if (typeof patch['dir'] !== 'string') {
+    return false;
+  }
+
+  const maxChars = patch['maxChars'];
+  const sources = patch['sources'];
+
+  return (
+    (maxChars === undefined || (Number.isInteger(maxChars) && (maxChars as number) > 0)) &&
+    Array.isArray(sources) &&
+    sources.every((entry) => typeof entry === 'string')
+  );
 }
 
 /** Check the patch form of the General settings. */

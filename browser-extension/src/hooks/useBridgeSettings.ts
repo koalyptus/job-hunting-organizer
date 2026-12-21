@@ -237,6 +237,7 @@ export function useBridgeSettings(): BridgeSettingsState {
   const [campaignConfig, setCampaignConfig] = useState<CampaignConfigValues>({
     cvPath: '',
     linkedinUrl: '',
+    knowledgeBase: { dir: '', maxChars: '', sources: [] },
   });
   const [campaignConfigLoading, setCampaignConfigLoading] = useState(true);
   const [campaignConfigError, setCampaignConfigError] = useState<string | undefined>();
@@ -325,6 +326,7 @@ export function useBridgeSettings(): BridgeSettingsState {
         setCampaignConfig({
           cvPath: configResponse.cvPath,
           linkedinUrl: configResponse.linkedinUrl,
+          knowledgeBase: configResponse.knowledgeBase,
         });
         setCampaignConfigError(undefined);
       } else {
