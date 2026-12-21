@@ -997,6 +997,39 @@ describe('background worker', () => {
         expect.objectContaining({ patch: expect.objectContaining({ dataRoot: '/tmp/evil' }) }),
       );
     });
+
+    it('rejects a setGlobalGeneral patch with extra keys inside logging or fetch', async () => {
+      const fn = await loadBackground();
+
+      expect(
+        await fn({
+          type: 'bridge/setGlobalGeneral',
+          patch: {
+            ...generalPatch,
+            logging: { ...generalPatch.logging, evil: 1 },
+          },
+        }),
+      ).toEqual({ type: 'bridge/error', ok: false, error: 'invalid bridge message' });
+
+      expect(
+        await fn({
+          type: 'bridge/setGlobalGeneral',
+          patch: {
+            ...generalPatch,
+            fetch: { ...generalPatch.fetch, evil: 1 },
+          },
+        }),
+      ).toEqual({ type: 'bridge/error', ok: false, error: 'invalid bridge message' });
+
+      expect(mocks.callTool).not.toHaveBeenCalledWith(
+        'update_config',
+        expect.objectContaining({
+          patch: expect.objectContaining({
+            logging: expect.objectContaining({ evil: 1 }),
+          }),
+        }),
+      );
+    });
   });
 
   it('tests an LLM entry with the stored key', async () => {

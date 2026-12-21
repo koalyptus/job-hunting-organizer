@@ -202,6 +202,20 @@ function isGeneralPatch(value: unknown): value is GeneralConfigPatch {
 
   const loggingSection = logging as Record<string, unknown>;
   const fetchValues = fetchSection as Record<string, unknown>;
+
+  // Reject unknown keys inside each section too: updateGlobalConfig spreads
+  // the raw nested values, so they would be persisted even though the schema
+  // strips them from the parsed copy.
+  if (
+    !Object.keys(loggingSection).every(
+      (key) =>
+        key === 'level' || key === 'file' || key === 'disableFileLogging' || key === 'redactPaths',
+    ) ||
+    !Object.keys(fetchValues).every((key) => key === 'timeoutMs')
+  ) {
+    return false;
+  }
+
   const redactPaths = loggingSection['redactPaths'];
 
   return (
