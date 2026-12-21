@@ -970,6 +970,33 @@ describe('background worker', () => {
         }),
       ).toEqual({ type: 'bridge/error', ok: false, error: 'invalid bridge message' });
     });
+
+    it('rejects a setGlobalGeneral patch with extra top-level keys', async () => {
+      const fn = await loadBackground();
+
+      expect(
+        await fn({
+          type: 'bridge/setGlobalGeneral',
+          patch: { ...generalPatch, dataRoot: '/tmp/evil' },
+        }),
+      ).toEqual({ type: 'bridge/error', ok: false, error: 'invalid bridge message' });
+
+      expect(
+        await fn({
+          type: 'bridge/setGlobalGeneral',
+          patch: {
+            ...generalPatch,
+            llm: [],
+            github: { user: 'x', repos: [], hasToken: false },
+          },
+        }),
+      ).toEqual({ type: 'bridge/error', ok: false, error: 'invalid bridge message' });
+
+      expect(mocks.callTool).not.toHaveBeenCalledWith(
+        'update_config',
+        expect.objectContaining({ patch: expect.objectContaining({ dataRoot: '/tmp/evil' }) }),
+      );
+    });
   });
 
   it('tests an LLM entry with the stored key', async () => {

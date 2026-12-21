@@ -181,6 +181,14 @@ function isGeneralPatch(value: unknown): value is GeneralConfigPatch {
   }
 
   const patch = value as Record<string, unknown>;
+
+  // The General endpoint owns only the logging and fetch sections; any
+  // other top-level key would be merged into the stored config by
+  // update_config, so reject it instead of silently writing it.
+  if (!Object.keys(patch).every((key) => key === 'logging' || key === 'fetch')) {
+    return false;
+  }
+
   const logging = patch['logging'];
   const fetchSection = patch['fetch'];
 
