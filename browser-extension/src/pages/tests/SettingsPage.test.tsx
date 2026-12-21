@@ -45,7 +45,7 @@ const bridgeSettings: BridgeSettingsState = {
   },
   generalLoading: false,
   generalError: undefined,
-  saveGeneral: async () => {},
+  saveGeneral: async () => true,
   testLlm: async () => ({ ok: true }),
   loading: false,
   renaming: false,
@@ -500,7 +500,7 @@ describe('SettingsPage', () => {
 
   describe('General tab', () => {
     it('saves general edits through the hook', async () => {
-      const saveGeneral = vi.fn(async () => {});
+      const saveGeneral = vi.fn(async () => true);
       renderPage({ saveGeneral });
       openGeneral();
 

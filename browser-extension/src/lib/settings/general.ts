@@ -9,8 +9,13 @@
  * nothing (see issue #163).
  */
 
-/** Log levels offered in the General tab, most verbose first. */
-export const GENERAL_LOG_LEVELS = ['debug', 'info', 'warn', 'error', 'fatal', 'silent'] as const;
+import { LOG_LEVELS } from './validation';
+
+/**
+ * Log levels offered in the General tab. This is the same list the settings
+ * form and the server schema accept, so every stored level can be displayed.
+ */
+export const GENERAL_LOG_LEVELS = LOG_LEVELS;
 
 export type GeneralLogLevel = (typeof GENERAL_LOG_LEVELS)[number];
 

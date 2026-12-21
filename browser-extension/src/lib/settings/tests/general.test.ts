@@ -69,6 +69,13 @@ describe('extractGeneralConfigValues', () => {
     expect(extracted?.redactPaths).not.toBe(config.logging.redactPaths);
   });
 
+  it('reads the trace level', () => {
+    expect(
+      extractGeneralConfigValues({ ...config, logging: { ...config.logging, level: 'trace' } })
+        ?.level,
+    ).toBe('trace');
+  });
+
   it('reads a missing log file as the default', () => {
     const loggingWithoutFile = {
       level: 'warn',

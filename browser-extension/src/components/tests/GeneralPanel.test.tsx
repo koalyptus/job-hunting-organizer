@@ -16,7 +16,7 @@ const okProps: GeneralPanelProps = {
   values,
   loading: false,
   onRefresh: async () => {},
-  onSave: async () => {},
+  onSave: async () => true,
 };
 
 function setup(overrides: Partial<GeneralPanelProps> = {}) {
@@ -109,6 +109,33 @@ describe('GeneralPanel', () => {
     );
   });
 
+  it('keeps the submitted values when the post-save refresh fails', async () => {
+    const { onSave, rerender, props } = setup({ onSave: async () => false });
+
+    fireEvent.change(levelSelect(), { target: { value: 'error' } });
+    fireEvent.change(fileInput(), { target: { value: '/tmp/new.log' } });
+    submitForm();
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    rerender(<GeneralPanel {...props} values={values} />);
+
+    expect(levelSelect().value).toBe('error');
+    expect(fileInput().value).toBe('/tmp/new.log');
+  });
+
+  it('does not offer to remove or add LLM API-key redaction paths', () => {
+    setup({ values: { ...values, redactPaths: ['llm.apiKey', '*.token'] } });
+
+    expect(screen.getByText('Always included')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Remove llm.apiKey' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Remove *.token' })).toBeTruthy();
+
+    fireEvent.change(redactInput(), { target: { value: 'llm[*].apiKey' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add path' }));
+    expect(screen.getByText('That path is always included.')).toBeTruthy();
+    expect(screen.getAllByText('llm.apiKey')).toHaveLength(1);
+  });
+
   it('rejects an out-of-range timeout without saving', async () => {
     const { onSave } = setup();
 
@@ -180,8 +207,8 @@ describe('GeneralPanel', () => {
     let resolveSave!: () => void;
     const { onSave } = setup({
       onSave: () =>
-        new Promise<void>((resolve) => {
-          resolveSave = resolve;
+        new Promise<boolean>((resolve) => {
+          resolveSave = () => resolve(true);
         }),
     });
 

@@ -188,7 +188,7 @@ export interface BridgeSettingsState {
    * @param patch - The patch in the form `update_config` expects.
    * @throws {Error} When the bridge rejects the patch or the save fails.
    */
-  saveGeneral: (patch: GeneralConfigPatch) => Promise<void>;
+  saveGeneral: (patch: GeneralConfigPatch) => Promise<boolean>;
   /**
    * Test one provider connection without exposing the stored key.
    *
@@ -697,7 +697,7 @@ export function useBridgeSettings(): BridgeSettingsState {
   );
 
   const saveGeneral = useCallback(
-    async (patch: GeneralConfigPatch) => {
+    async (patch: GeneralConfigPatch): Promise<boolean> => {
       const response = await send({ type: 'bridge/setGlobalGeneral', patch });
 
       if (response?.type === 'bridge/error') {
@@ -708,7 +708,7 @@ export function useBridgeSettings(): BridgeSettingsState {
         throw new Error('Could not save the general settings.');
       }
 
-      await read();
+      return await read();
     },
     [read],
   );

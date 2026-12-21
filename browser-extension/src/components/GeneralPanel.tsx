@@ -19,6 +19,16 @@ const FIELD_INPUT_CLASS = 'border-input h-9 rounded-md border bg-transparent px-
 const LIST_INPUT_CLASS =
   'border-input h-9 min-w-0 flex-1 rounded-md border bg-transparent px-2 text-sm';
 
+// The server re-adds these paths on every write (the same list as
+// LLM_API_KEY_REDACT_PATHS in the server config), so they cannot be
+// removed from the stored list.
+const PROTECTED_REDACT_PATHS = new Set([
+  'llm[*].apiKey',
+  '*.llm[*].apiKey',
+  'llm.apiKey',
+  '*.llm.apiKey',
+]);
+
 /** Props for {@link GeneralPanel}. */
 export interface GeneralPanelProps {
   /** Current general settings. The panel shows a placeholder until the read finishes. */
@@ -32,7 +42,7 @@ export interface GeneralPanelProps {
   /** Re-read the settings (retry after a read error). */
   onRefresh: () => Promise<void>;
   /** Save the merged general patch through `update_config`. */
-  onSave: (patch: GeneralConfigPatch) => Promise<void>;
+  onSave: (patch: GeneralConfigPatch) => Promise<boolean>;
 }
 
 /**
@@ -94,6 +104,11 @@ export function GeneralPanel({
       return;
     }
 
+    if (PROTECTED_REDACT_PATHS.has(path)) {
+      setRedactError('That path is always included.');
+      return;
+    }
+
     setRedactDraft((current) => [...current, path]);
     setRedactInput('');
     setRedactError(undefined);
@@ -123,17 +138,30 @@ export function GeneralPanel({
     setSaveError(undefined);
     setSubmitting(true);
 
+    const patch = toGeneralConfigPatch({
+      level: levelDraft,
+      file: fileDraft,
+      disableFileLogging: disableDraft,
+      redactPaths: redactDraft,
+      timeoutMs: timeout,
+    });
+
     try {
-      await onSave(
-        toGeneralConfigPatch({
-          level: levelDraft,
-          file: fileDraft,
-          disableFileLogging: disableDraft,
-          redactPaths: redactDraft,
-          timeoutMs: timeout,
-        }),
-      );
-      setDirty(false);
+      const refreshed = await onSave(patch);
+
+      if (refreshed) {
+        setDirty(false);
+      } else {
+        // The save succeeded but the follow-up read failed. Hold the
+        // submitted values and keep the form dirty so the effect cannot
+        // reset the drafts to the stale values the read did not return.
+        setLevelDraft(patch.logging.level);
+        setFileDraft(patch.logging.file);
+        setDisableDraft(patch.logging.disableFileLogging);
+        setTimeoutDraft(String(patch.fetch.timeoutMs));
+        setRedactDraft([...patch.logging.redactPaths]);
+        setDirty(true);
+      }
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'Could not save general settings.');
     } finally {
@@ -240,28 +268,36 @@ export function GeneralPanel({
         <h3 className="text-sm font-semibold">Advanced: redaction paths</h3>
         <p className="text-xs text-muted-foreground">
           Log paths whose values are replaced with a redaction placeholder. Paths for LLM API keys
-          are always included.
+          are always included and cannot be removed.
         </p>
 
         <ul className="flex flex-col gap-1">
-          {redactDraft.map((path, index) => (
-            <li
-              key={`${path}-${index}`}
-              className="flex items-center justify-between gap-2 rounded-md border border-border px-2 py-1 text-sm"
-            >
-              <span className="truncate">{path}</span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => removeRedactPath(index)}
-                disabled={readonly || submitting}
-                aria-label={`Remove ${path}`}
+          {redactDraft.map((path, index) => {
+            const protectedPath = PROTECTED_REDACT_PATHS.has(path);
+
+            return (
+              <li
+                key={`${path}-${index}`}
+                className="flex items-center justify-between gap-2 rounded-md border border-border px-2 py-1 text-sm"
               >
-                Remove
-              </Button>
-            </li>
-          ))}
+                <span className="truncate">{path}</span>
+                {protectedPath ? (
+                  <span className="text-xs text-muted-foreground">Always included</span>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => removeRedactPath(index)}
+                    disabled={readonly || submitting}
+                    aria-label={`Remove ${path}`}
+                  >
+                    Remove
+                  </Button>
+                )}
+              </li>
+            );
+          })}
         </ul>
 
         <div className="flex items-center gap-2">
