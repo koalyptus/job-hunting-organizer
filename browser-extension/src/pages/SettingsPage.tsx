@@ -3,6 +3,7 @@ import { CampaignPanel } from '@/src/components/CampaignPanel';
 import { CampaignSelector } from '@/src/components/CampaignSelector';
 import { CreateCampaignPanel } from '@/src/components/CreateCampaignPanel';
 import { DeleteCampaignPanel } from '@/src/components/DeleteCampaignPanel';
+import { GeneralPanel } from '@/src/components/GeneralPanel';
 import { GithubPanel } from '@/src/components/GithubPanel';
 import { LLMProviderPanel } from '@/src/components/LLMProviderPanel';
 import { OfflineBanner } from '@/src/components/OfflineBanner';
@@ -54,6 +55,10 @@ export function SettingsPage() {
     githubLoading,
     githubError,
     saveGlobalGithub,
+    generalValues,
+    generalLoading,
+    generalError,
+    saveGeneral,
     testLlm,
   } = useBridgeSettings();
   const [actionError, setActionError] = useState<string | undefined>();
@@ -93,12 +98,24 @@ export function SettingsPage() {
       ) : null}
 
       <TabsList>
+        <TabsTrigger value="general">General</TabsTrigger>
         <TabsTrigger value="bridge">Bridge</TabsTrigger>
         <TabsTrigger value="sources">Sources</TabsTrigger>
         <TabsTrigger value="campaign">Campaign</TabsTrigger>
         <TabsTrigger value="llm">LLM</TabsTrigger>
         <TabsTrigger value="github">GitHub</TabsTrigger>
       </TabsList>
+
+      <TabsContent value="general">
+        <GeneralPanel
+          values={generalValues}
+          loading={generalLoading}
+          error={generalError}
+          disabled={offline}
+          onRefresh={refresh}
+          onSave={saveGeneral}
+        />
+      </TabsContent>
 
       <TabsContent value="bridge">
         <SettingsPanel

@@ -4,6 +4,12 @@ import type {
   CampaignSourcesPatch,
 } from '@/src/lib/settings/sources';
 import type { GithubConfigPatch, GithubConfigValues } from '@/src/lib/settings/github';
+import type {
+  GeneralConfigPatch,
+  GeneralConfigValues,
+  GeneralLogLevel,
+} from '@/src/lib/settings/general';
+import { GENERAL_LOG_LEVELS } from '@/src/lib/settings/general';
 import type { CampaignSummary } from '@/src/mcp/types';
 import type {
   LlmEntryConfig,
@@ -29,6 +35,8 @@ export type BridgeRequest =
   | { type: 'bridge/setGlobalLlm'; llm: LlmListPatchEntry[] }
   | { type: 'bridge/globalGithubConfig' }
   | { type: 'bridge/setGlobalGithub'; patch: GithubConfigPatch }
+  | { type: 'bridge/globalGeneralConfig' }
+  | { type: 'bridge/setGlobalGeneral'; patch: GeneralConfigPatch }
   | ({ type: 'bridge/testLlm' } & LlmTestRequest);
 
 /** Message returned by the background worker. */
@@ -73,6 +81,8 @@ export type BridgeResponse =
   | { type: 'bridge/globalLlmConfig'; ok: false; error: string }
   | ({ type: 'bridge/globalGithubConfig'; ok: true } & GithubConfigValues)
   | { type: 'bridge/globalGithubConfig'; ok: false; error: string }
+  | ({ type: 'bridge/globalGeneralConfig'; ok: true } & GeneralConfigValues)
+  | { type: 'bridge/globalGeneralConfig'; ok: false; error: string }
   | { type: 'bridge/testLlm'; ok: true; result: LlmTestResult }
   | { type: 'bridge/testLlm'; ok: false; error: string }
   | { type: 'bridge/setting'; ok: true }
@@ -143,6 +153,12 @@ export function isBridgeRequest(message: unknown): message is BridgeRequest {
     case 'bridge/setGlobalGithub':
       return isGithubPatch(candidate.patch);
 
+    case 'bridge/globalGeneralConfig':
+      return true;
+
+    case 'bridge/setGlobalGeneral':
+      return isGeneralPatch(candidate.patch);
+
     default:
       return false;
   }
@@ -156,6 +172,61 @@ function isCampaignSourcesPatch(value: unknown): value is CampaignSourcesPatch {
 /** Check the section form of a campaign config patch: sources only. */
 function isCampaignConfigPatch(value: unknown): value is CampaignConfigPatch {
   return isCampaignSourcesPatch(value);
+}
+
+/** Check the patch form of the General settings. */
+function isGeneralPatch(value: unknown): value is GeneralConfigPatch {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+
+  const patch = value as Record<string, unknown>;
+
+  // The General endpoint owns only the logging and fetch sections; any
+  // other top-level key would be merged into the stored config by
+  // update_config, so reject it instead of silently writing it.
+  if (!Object.keys(patch).every((key) => key === 'logging' || key === 'fetch')) {
+    return false;
+  }
+
+  const logging = patch['logging'];
+  const fetchSection = patch['fetch'];
+
+  if (typeof logging !== 'object' || logging === null || Array.isArray(logging)) {
+    return false;
+  }
+
+  if (typeof fetchSection !== 'object' || fetchSection === null || Array.isArray(fetchSection)) {
+    return false;
+  }
+
+  const loggingSection = logging as Record<string, unknown>;
+  const fetchValues = fetchSection as Record<string, unknown>;
+
+  // Reject unknown keys inside each section too: updateGlobalConfig spreads
+  // the raw nested values, so they would be persisted even though the schema
+  // strips them from the parsed copy.
+  if (
+    !Object.keys(loggingSection).every(
+      (key) =>
+        key === 'level' || key === 'file' || key === 'disableFileLogging' || key === 'redactPaths',
+    ) ||
+    !Object.keys(fetchValues).every((key) => key === 'timeoutMs')
+  ) {
+    return false;
+  }
+
+  const redactPaths = loggingSection['redactPaths'];
+
+  return (
+    isLogLevel(loggingSection['level']) &&
+    typeof loggingSection['file'] === 'string' &&
+    typeof loggingSection['disableFileLogging'] === 'boolean' &&
+    Array.isArray(redactPaths) &&
+    redactPaths.every((path) => typeof path === 'string') &&
+    typeof fetchValues['timeoutMs'] === 'number' &&
+    Number.isInteger(fetchValues['timeoutMs'])
+  );
 }
 
 /** Check a github patch: a `github` object with a string user, string repos, and an optional string token. */
@@ -179,6 +250,11 @@ function isGithubPatch(value: unknown): value is GithubConfigPatch {
     section['repos'].every((repo) => typeof repo === 'string') &&
     (token === undefined || typeof token === 'string')
   );
+}
+
+/** True when the value is one of the log levels the UI offers. */
+function isLogLevel(value: unknown): value is GeneralLogLevel {
+  return typeof value === 'string' && (GENERAL_LOG_LEVELS as readonly string[]).includes(value);
 }
 
 /** Check one string field of a patch section. */
