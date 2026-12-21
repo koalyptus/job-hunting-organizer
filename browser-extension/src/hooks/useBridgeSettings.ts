@@ -221,6 +221,13 @@ async function send(request: BridgeRequest): Promise<BridgeResponse | undefined>
  *
  * @returns The current settings state and the actions.
  */
+interface ReadResult {
+  /** True when every section read succeeded. */
+  ok: boolean;
+  /** True when the general settings read succeeded. */
+  generalOk: boolean;
+}
+
 export function useBridgeSettings(): BridgeSettingsState {
   const [url, setUrl] = useState('');
   const [reachable, setReachable] = useState<boolean | null>(null);
@@ -258,13 +265,14 @@ export function useBridgeSettings(): BridgeSettingsState {
   const [deleting, setDeleting] = useState(false);
   const [switching, setSwitching] = useState(false);
 
-  const runRead = useCallback(async (): Promise<boolean> => {
+  const runRead = useCallback(async (): Promise<ReadResult> => {
     setLoading(true);
     setCampaignConfigLoading(true);
     setGithubLoading(true);
     setGeneralLoading(true);
 
     let ok: boolean;
+    let generalOk = true;
     let statusResponse: BridgeResponse | undefined;
 
     try {
@@ -279,7 +287,7 @@ export function useBridgeSettings(): BridgeSettingsState {
       setGithubLoading(false);
       setGeneralLoading(false);
       setLoading(false);
-      return false;
+      return { ok: false, generalOk: false };
     }
 
     if (statusResponse?.type === 'bridge/status') {
@@ -391,9 +399,11 @@ export function useBridgeSettings(): BridgeSettingsState {
         setGeneralError(undefined);
       } else {
         setGeneralError(generalResponse.error);
+        generalOk = false;
       }
     } else {
       setGeneralError('Failed to read general settings.');
+      generalOk = false;
     }
     setGeneralLoading(false);
 
@@ -401,18 +411,25 @@ export function useBridgeSettings(): BridgeSettingsState {
       statusResponse?.type === 'bridge/status' ? statusResponse.campaign : DEFAULT_CAMPAIGN,
     );
     setLoading(false);
-    return ok;
+    return { ok, generalOk };
   }, []);
 
   // Serialise reads so a refresh issued during a rename cannot finish after
   // the rename's read and restore the previous active campaign.
-  const readQueue = useRef<Promise<boolean>>(Promise.resolve<boolean>(true));
+  const readQueue = useRef<Promise<ReadResult>>(
+    Promise.resolve<ReadResult>({ ok: true, generalOk: true }),
+  );
 
-  const read = useCallback((): Promise<boolean> => {
+  const readDetailed = useCallback((): Promise<ReadResult> => {
     const result = readQueue.current.then(runRead);
     readQueue.current = result;
     return result;
   }, [runRead]);
+
+  const read = useCallback(
+    (): Promise<boolean> => readDetailed().then((result) => result.ok),
+    [readDetailed],
+  );
 
   const refresh = useCallback(async () => {
     await read();
@@ -708,9 +725,10 @@ export function useBridgeSettings(): BridgeSettingsState {
         throw new Error('Could not save the general settings.');
       }
 
-      return await read();
+      const result = await readDetailed();
+      return result.generalOk;
     },
-    [read],
+    [readDetailed],
   );
 
   const testLlm = useCallback(async (request: LlmTestRequest) => {

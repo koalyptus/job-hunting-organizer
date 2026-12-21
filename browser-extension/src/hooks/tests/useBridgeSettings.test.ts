@@ -1133,6 +1133,40 @@ describe('general config', () => {
     });
   });
 
+  it('returns false when the post-save general read fails', async () => {
+    let calls = 0;
+    responses = {
+      ...baseResponses(() => {
+        calls += 1;
+        return calls === 1
+          ? generalRead('info', '', false, ['*.token'], 30_000)
+          : {
+              type: 'bridge/globalGeneralConfig',
+              ok: false as const,
+              error: 'general read failed',
+            };
+      }),
+      'bridge/setGlobalGeneral': { type: 'bridge/setting', ok: true },
+    };
+    const { result } = await mount();
+
+    let refreshed: boolean | undefined;
+    await act(async () => {
+      refreshed = await result.current.saveGeneral({
+        logging: {
+          level: 'warn',
+          file: '/tmp/jho.log',
+          disableFileLogging: true,
+          redactPaths: ['*.token'],
+        },
+        fetch: { timeoutMs: 60_000 },
+      });
+    });
+
+    expect(refreshed).toBe(false);
+    expect(result.current.generalError).toBe('general read failed');
+  });
+
   it('surfaces the bridge error when it refuses the general save', async () => {
     responses = {
       ...baseResponses(generalRead('info', '', false, ['*.token'], 30_000)),
