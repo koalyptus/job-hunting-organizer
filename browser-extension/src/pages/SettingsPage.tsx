@@ -155,7 +155,12 @@ export function SettingsPage() {
             loading={campaignConfigLoading}
             error={campaignConfigError}
             disabled={
-              offline || campaignConfigError !== undefined || creating || deleting || switching
+              offline ||
+              campaignConfigError !== undefined ||
+              renaming ||
+              creating ||
+              deleting ||
+              switching
             }
             onSave={saveCampaignConfig}
           />
@@ -186,7 +191,7 @@ export function SettingsPage() {
             values={campaignConfig.knowledgeBase}
             loading={campaignConfigLoading}
             error={campaignConfigError}
-            disabled={offline || creating || deleting || switching}
+            disabled={offline || renaming || creating || deleting || switching}
             onSave={saveCampaignConfig}
           />
         </div>

@@ -355,6 +355,14 @@ describe('SettingsPage', () => {
     expect(saveButton().disabled).toBe(true);
   });
 
+  it('disables the source save while renaming', () => {
+    renderPage({ renaming: true });
+
+    openSources();
+
+    expect(saveButton().disabled).toBe(true);
+  });
+
   it('resets drafts when the campaign changes', () => {
     const view = renderPage();
 
@@ -695,6 +703,13 @@ describe('SettingsPage', () => {
 
     it('disables the panel while a campaign action runs', () => {
       renderPage({ creating: true });
+      openKnowledgeBase();
+
+      expect(kbSaveButton().disabled).toBe(true);
+    });
+
+    it('disables the panel while renaming', () => {
+      renderPage({ renaming: true });
       openKnowledgeBase();
 
       expect(kbSaveButton().disabled).toBe(true);
