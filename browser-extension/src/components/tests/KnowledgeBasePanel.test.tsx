@@ -187,6 +187,29 @@ describe('KnowledgeBasePanel', () => {
     expect(first.value).toBe('/kb/notes/edited.md');
   });
 
+  it('trims an edited row before saving', async () => {
+    const { onSave } = renderPanel({
+      values: {
+        dir: '/kb/notes',
+        maxChars: '200000',
+        sources: ['/kb/notes/a.md'],
+      },
+    });
+
+    fireEvent.change(sourceInput(), { target: { value: '  /kb/notes/new  ' } });
+    fireEvent.click(saveButton());
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith({
+        knowledgeBase: {
+          dir: '/kb/notes',
+          maxChars: 200000,
+          sources: ['/kb/notes/new'],
+        },
+      }),
+    );
+  });
+
   it('blocks editing a row to a duplicate and saves nothing', async () => {
     const { onSave } = renderPanel({
       values: {

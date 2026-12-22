@@ -127,7 +127,7 @@ export function KnowledgeBasePanel({
     setSubmitting(true);
 
     try {
-      await onSave(toKnowledgeBasePatch(result.values, sourcesDraft));
+      await onSave(toKnowledgeBasePatch(result.values, trimmedSources));
       setDirty(false);
     } catch (err) {
       setSaveError(
