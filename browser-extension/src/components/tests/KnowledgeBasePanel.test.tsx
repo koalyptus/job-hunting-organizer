@@ -177,6 +177,32 @@ describe('KnowledgeBasePanel', () => {
     );
   });
 
+  it('keeps the input mounted while editing a row', () => {
+    renderPanel();
+
+    const first = sourceInput();
+    fireEvent.change(first, { target: { value: '/kb/notes/edited.md' } });
+
+    expect(sourceInput()).toBe(first);
+    expect(first.value).toBe('/kb/notes/edited.md');
+  });
+
+  it('blocks editing a row to a duplicate and saves nothing', async () => {
+    const { onSave } = renderPanel({
+      values: {
+        dir: '/kb/notes',
+        maxChars: '200000',
+        sources: ['/kb/notes/a.md', '/kb/notes/b.md'],
+      },
+    });
+
+    fireEvent.change(sourceInput(2), { target: { value: '/kb/notes/a.md' } });
+    fireEvent.click(saveButton());
+
+    expect(await screen.findByText('That source is already in the list.')).toBeTruthy();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it('blocks a non-positive or fractional limit with a field error and saves nothing', async () => {
     const { onSave } = renderPanel();
 

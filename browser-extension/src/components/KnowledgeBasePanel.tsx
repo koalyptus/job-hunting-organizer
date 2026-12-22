@@ -115,6 +115,12 @@ export function KnowledgeBasePanel({
       return;
     }
 
+    const trimmedSources = sourcesDraft.map((source) => source.trim());
+    if (new Set(trimmedSources).size !== trimmedSources.length) {
+      setSourceError('That source is already in the list.');
+      return;
+    }
+
     setFieldErrors({});
     setSourceError(undefined);
     setSaveError(undefined);
@@ -194,7 +200,7 @@ export function KnowledgeBasePanel({
 
         <ul className="flex flex-col gap-1">
           {sourcesDraft.map((source, index) => (
-            <li key={`${source}-${index}`} className="flex items-center gap-2">
+            <li key={index} className="flex items-center gap-2">
               <input
                 aria-label={`Source ${index + 1}`}
                 className={FIELD_INPUT_CLASS}
