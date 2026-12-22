@@ -18,7 +18,7 @@ M1 — configuration only (no MD/file editing, no Profile tab):
 - **LLM** — manage the LLM list: per-entry `baseUrl`, `apiKey`, `model`, `timeoutMs`, plus add/remove. Empty allowed.
 - **GitHub** — user, token, repos. Token redacted in the UI; empty means unset.
 - **Campaign** — campaign selector, editable name (with confirmation). The applied folder and profile stay at fixed paths inside the campaign; they are not config keys. Renaming is bridge-backed (#189).
-- **Knowledge base** — directory, `maxChars`, sources (config only; no file UI in M1).
+- **Knowledge base** — `maxChars`, sources (config only; no file UI in M1); `knowledgeBase.dir` remains in the config for compatibility/read.
 - **General** — logging level/file, fetch timeout, data root.
 
 M2 — files and MD editing:

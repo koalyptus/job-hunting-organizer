@@ -32,13 +32,13 @@ export interface KnowledgeBasePanelProps {
 }
 
 /**
- * Settings panel for the campaign knowledge base: the folder, the per-document
- * character limit and the source list.
+ * Settings panel for the campaign knowledge base: the per-document character
+ * limit and the source list.
  *
- * All three are config values. Nothing here ingests, copies or re-syncs files:
+ * The folder itself is managed by the tool (created at init) and is not
+ * editable here. Nothing in this panel ingests, copies or re-syncs files:
  * adding or ingesting files and re-syncing are M2 work (issue #173). An empty
- * folder clears the setting, an empty limit leaves the stored limit alone and
- * an empty source list clears the list.
+ * limit leaves the stored limit alone and an empty source list clears the list.
  *
  * @param props - Component props.
  * @returns The knowledge base panel JSX.
