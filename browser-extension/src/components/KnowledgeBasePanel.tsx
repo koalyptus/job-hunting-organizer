@@ -50,7 +50,6 @@ export function KnowledgeBasePanel({
   disabled = false,
   onSave,
 }: KnowledgeBasePanelProps) {
-  const [dirDraft, setDirDraft] = useState(values.dir);
   const [maxCharsDraft, setMaxCharsDraft] = useState(values.maxChars);
   const [sourcesDraft, setSourcesDraft] = useState<string[]>([...values.sources]);
   const [sourceInput, setSourceInput] = useState('');
@@ -66,7 +65,6 @@ export function KnowledgeBasePanel({
   // clears `dirty` and the refreshed values replace the drafts.
   useEffect(() => {
     if (!dirty) {
-      setDirDraft(values.dir);
       setMaxCharsDraft(values.maxChars);
       setSourcesDraft([...values.sources]);
     }
@@ -104,7 +102,7 @@ export function KnowledgeBasePanel({
     }
 
     const result = validateSettingsValues(
-      { 'knowledgeBase.dir': dirDraft, 'knowledgeBase.maxChars': maxCharsDraft },
+      { 'knowledgeBase.maxChars': maxCharsDraft },
       KNOWLEDGE_BASE_FIELDS,
     );
     const sourceValidationError = validateKnowledgeBaseSources(sourcesDraft);
@@ -127,7 +125,9 @@ export function KnowledgeBasePanel({
     setSubmitting(true);
 
     try {
-      await onSave(toKnowledgeBasePatch(result.values, trimmedSources));
+      await onSave(
+        toKnowledgeBasePatch({ ...result.values, 'knowledgeBase.dir': values.dir }, trimmedSources),
+      );
       setDirty(false);
     } catch (err) {
       setSaveError(
@@ -145,32 +145,11 @@ export function KnowledgeBasePanel({
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold">Knowledge base</h2>
         <p className="text-xs text-muted-foreground">
-          The folder this campaign reads as its knowledge base and the files and folders it ingests.
-          This tab edits config only: adding or ingesting files and re-syncing the knowledge base
-          are M2 work (issue #173).
+          The folder itself is managed by the tool and is not editable here; this tab edits the
+          per-document limit and the sources. Config only: adding or ingesting files and re-syncing
+          the knowledge base are M2 work (issue #173).
         </p>
       </section>
-
-      <SettingsField
-        id="kb-dir"
-        label="Knowledge base folder"
-        description="Folder the campaign reads as its knowledge base. Saved as typed."
-        status={values.dir === '' ? 'not-set' : 'set'}
-        error={fieldErrors['knowledgeBase.dir']}
-      >
-        <input
-          id="kb-dir"
-          className={FIELD_INPUT_CLASS}
-          value={dirDraft}
-          onChange={(event) => {
-            setDirDraft(event.target.value);
-            setDirty(true);
-          }}
-          placeholder="/path/to/knowledge-base"
-          disabled={readonly || submitting}
-          spellCheck={false}
-        />
-      </SettingsField>
 
       <SettingsField
         id="kb-max-chars"

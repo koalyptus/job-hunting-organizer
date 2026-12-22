@@ -105,10 +105,6 @@ function openKnowledgeBase(): void {
   fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }));
 }
 
-function kbDirInput(): HTMLInputElement {
-  return screen.getByLabelText(/Knowledge base folder/i) as HTMLInputElement;
-}
-
 function kbMaxCharsInput(): HTMLInputElement {
   return screen.getByLabelText(/Knowledge base max characters/i) as HTMLInputElement;
 }
@@ -594,11 +590,11 @@ describe('SettingsPage', () => {
   });
 
   describe('Knowledge base tab', () => {
-    it('shows the folder, limit and sources of the active campaign', () => {
+    it('shows the limit and sources of the active campaign', () => {
       renderPage();
       openKnowledgeBase();
 
-      expect(kbDirInput().value).toBe('/kb/interview-notes');
+      expect(screen.queryByLabelText(/Knowledge base folder/i)).toBeNull();
       expect(kbMaxCharsInput().value).toBe('200000');
       expect(kbSourceInputs()).toHaveLength(1);
       expect(kbSourceInput().value).toBe('/kb/interview-notes/research.md');
@@ -610,7 +606,6 @@ describe('SettingsPage', () => {
       renderPage({ saveCampaignConfig });
       openKnowledgeBase();
 
-      fireEvent.change(kbDirInput(), { target: { value: '  /kb/new  ' } });
       fireEvent.change(kbMaxCharsInput(), { target: { value: '50000' } });
       fireEvent.change(kbAddSourceInput(), { target: { value: ' /kb/new/extra.md ' } });
       fireEvent.click(screen.getByRole('button', { name: 'Add source' }));
@@ -619,7 +614,7 @@ describe('SettingsPage', () => {
       await waitFor(() =>
         expect(saveCampaignConfig).toHaveBeenCalledWith({
           knowledgeBase: {
-            dir: '/kb/new',
+            dir: '/kb/interview-notes',
             maxChars: 50000,
             sources: ['/kb/interview-notes/research.md', '/kb/new/extra.md'],
           },
@@ -632,14 +627,13 @@ describe('SettingsPage', () => {
       renderPage({ saveCampaignConfig });
       openKnowledgeBase();
 
-      fireEvent.change(kbDirInput(), { target: { value: '/kb/other' } });
       fireEvent.change(kbMaxCharsInput(), { target: { value: '' } });
       fireEvent.click(kbSaveButton());
 
       await waitFor(() =>
         expect(saveCampaignConfig).toHaveBeenCalledWith({
           knowledgeBase: {
-            dir: '/kb/other',
+            dir: '/kb/interview-notes',
             sources: ['/kb/interview-notes/research.md'],
           },
         }),

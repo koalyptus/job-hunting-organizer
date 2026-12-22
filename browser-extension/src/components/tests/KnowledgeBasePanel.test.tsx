@@ -18,7 +18,7 @@ function renderPanel(overrides: Partial<KnowledgeBasePanelProps> = {}) {
   return { ...utils, onSave };
 }
 
-const dirInput = () => screen.getByLabelText(/Knowledge base folder/i) as HTMLInputElement;
+const form = () => saveButton().closest('form') as HTMLFormElement;
 const maxCharsInput = () =>
   screen.getByLabelText(/Knowledge base max characters/i) as HTMLInputElement;
 const sourceInputs = () => screen.queryAllByLabelText(/^Source \d+$/) as HTMLInputElement[];
@@ -29,30 +29,26 @@ const saveButton = () => screen.getByRole('button', { name: /sav/i }) as HTMLBut
 afterEach(cleanup);
 
 describe('KnowledgeBasePanel', () => {
-  it('shows the description, the current values and their state', () => {
+  it('shows the description and the current values', () => {
     renderPanel();
 
     expect(screen.getByText(/config only/i)).toBeTruthy();
-    expect(dirInput().value).toBe('/kb/notes');
+    expect(screen.queryByLabelText(/Knowledge base folder/i)).toBeNull();
     expect(maxCharsInput().value).toBe('200000');
     expect(sourceInputs()).toHaveLength(1);
     expect(sourceInput().value).toBe('/kb/notes/research.md');
-    expect(screen.getByText('Set')).toBeTruthy();
   });
 
-  it('marks an empty folder as not set', () => {
+  it('shows an empty limit and no sources', () => {
     renderPanel({ values: { dir: '', maxChars: '', sources: [] } });
 
-    expect(dirInput().value).toBe('');
     expect(maxCharsInput().value).toBe('');
     expect(sourceInputs()).toHaveLength(0);
-    expect(screen.getByText('Not set')).toBeTruthy();
   });
 
   it('saves the edited section as a trimmed patch with a numeric limit', async () => {
     const { onSave } = renderPanel();
 
-    fireEvent.change(dirInput(), { target: { value: '  /kb/new  ' } });
     fireEvent.change(maxCharsInput(), { target: { value: '50000' } });
     fireEvent.change(addSourceInput(), { target: { value: ' /kb/new/extra.md ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add source' }));
@@ -61,7 +57,7 @@ describe('KnowledgeBasePanel', () => {
     await waitFor(() =>
       expect(onSave).toHaveBeenCalledWith({
         knowledgeBase: {
-          dir: '/kb/new',
+          dir: '/kb/notes',
           maxChars: 50000,
           sources: ['/kb/notes/research.md', '/kb/new/extra.md'],
         },
@@ -265,8 +261,7 @@ describe('KnowledgeBasePanel', () => {
   it('does not save while disabled, even when the form is submitted', () => {
     const { onSave } = renderPanel({ disabled: true });
 
-    fireEvent.change(dirInput(), { target: { value: '/kb/other' } });
-    fireEvent.submit(dirInput().closest('form') as HTMLFormElement);
+    fireEvent.submit(form());
 
     expect(onSave).not.toHaveBeenCalled();
   });
@@ -276,7 +271,7 @@ describe('KnowledgeBasePanel', () => {
 
     expect(saveButton().disabled).toBe(true);
 
-    fireEvent.submit(dirInput().closest('form') as HTMLFormElement);
+    fireEvent.submit(form());
 
     expect(onSave).not.toHaveBeenCalled();
   });
@@ -292,7 +287,7 @@ describe('KnowledgeBasePanel', () => {
 
     expect(saveButton().disabled).toBe(true);
 
-    fireEvent.submit(dirInput().closest('form') as HTMLFormElement);
+    fireEvent.submit(form());
 
     expect(onSave).not.toHaveBeenCalled();
   });
@@ -337,7 +332,7 @@ describe('KnowledgeBasePanel', () => {
     expect(saveButton().disabled).toBe(true);
     expect(saveButton().textContent).toBe('Saving…');
 
-    fireEvent.submit(dirInput().closest('form') as HTMLFormElement);
+    fireEvent.submit(form());
     expect(onSave).toHaveBeenCalledTimes(1);
 
     release();
@@ -346,7 +341,7 @@ describe('KnowledgeBasePanel', () => {
 
   it('follows new saved values when the user is not editing', () => {
     const { rerender } = render(<KnowledgeBasePanel {...okProps} />);
-    expect(dirInput().value).toBe('/kb/notes');
+    expect(maxCharsInput().value).toBe('200000');
 
     rerender(
       <KnowledgeBasePanel
@@ -354,7 +349,6 @@ describe('KnowledgeBasePanel', () => {
         values={{ dir: '/kb/other', maxChars: '1000', sources: [] }}
       />,
     );
-    expect(dirInput().value).toBe('/kb/other');
     expect(maxCharsInput().value).toBe('1000');
     expect(sourceInputs()).toHaveLength(0);
   });
@@ -362,7 +356,7 @@ describe('KnowledgeBasePanel', () => {
   it('keeps the drafts when the user is editing', () => {
     const { rerender } = render(<KnowledgeBasePanel {...okProps} />);
 
-    fireEvent.change(dirInput(), { target: { value: '/kb/draft' } });
+    fireEvent.change(maxCharsInput(), { target: { value: '5000' } });
     rerender(
       <KnowledgeBasePanel
         {...okProps}
@@ -370,6 +364,6 @@ describe('KnowledgeBasePanel', () => {
       />,
     );
 
-    expect(dirInput().value).toBe('/kb/draft');
+    expect(maxCharsInput().value).toBe('5000');
   });
 });
