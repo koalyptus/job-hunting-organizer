@@ -105,10 +105,6 @@ function openKnowledgeBase(): void {
   fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }));
 }
 
-function kbMaxCharsInput(): HTMLInputElement {
-  return screen.getByLabelText(/Knowledge base max characters/i) as HTMLInputElement;
-}
-
 function kbSourceInputs(): HTMLInputElement[] {
   return screen.getAllByLabelText(/^Source \d+$/) as HTMLInputElement[];
 }
@@ -590,23 +586,23 @@ describe('SettingsPage', () => {
   });
 
   describe('Knowledge base tab', () => {
-    it('shows the limit and sources of the active campaign', () => {
+    it('shows the sources of the active campaign', () => {
       renderPage();
       openKnowledgeBase();
 
       expect(screen.queryByLabelText(/Knowledge base folder/i)).toBeNull();
-      expect(kbMaxCharsInput().value).toBe('200000');
+      expect(screen.queryByLabelText(/Knowledge base max characters/i)).toBeNull();
       expect(kbSourceInputs()).toHaveLength(1);
       expect(kbSourceInput().value).toBe('/kb/interview-notes/research.md');
+      expect(screen.getByText(/absolute paths/i)).toBeTruthy();
       expect(screen.getByText(/config only/i)).toBeTruthy();
     });
 
-    it('saves only the knowledge base section through the hook', async () => {
+    it('saves only the sources through the hook', async () => {
       const saveCampaignConfig = vi.fn(async () => {});
       renderPage({ saveCampaignConfig });
       openKnowledgeBase();
 
-      fireEvent.change(kbMaxCharsInput(), { target: { value: '50000' } });
       fireEvent.change(kbAddSourceInput(), { target: { value: ' /kb/new/extra.md ' } });
       fireEvent.click(screen.getByRole('button', { name: 'Add source' }));
       fireEvent.click(kbSaveButton());
@@ -615,26 +611,29 @@ describe('SettingsPage', () => {
         expect(saveCampaignConfig).toHaveBeenCalledWith({
           knowledgeBase: {
             dir: '/kb/interview-notes',
-            maxChars: 50000,
+            maxChars: 200000,
             sources: ['/kb/interview-notes/research.md', '/kb/new/extra.md'],
           },
         }),
       );
     });
 
-    it('leaves the stored max characters alone when the field is emptied', async () => {
+    it('preserves the stored limit when saving sources', async () => {
       const saveCampaignConfig = vi.fn(async () => {});
       renderPage({ saveCampaignConfig });
       openKnowledgeBase();
 
-      fireEvent.change(kbMaxCharsInput(), { target: { value: '' } });
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Remove /kb/interview-notes/research.md' }),
+      );
       fireEvent.click(kbSaveButton());
 
       await waitFor(() =>
         expect(saveCampaignConfig).toHaveBeenCalledWith({
           knowledgeBase: {
             dir: '/kb/interview-notes',
-            sources: ['/kb/interview-notes/research.md'],
+            maxChars: 200000,
+            sources: [],
           },
         }),
       );
@@ -659,18 +658,6 @@ describe('SettingsPage', () => {
           },
         }),
       );
-    });
-
-    it('blocks an invalid max characters and saves nothing', () => {
-      const saveCampaignConfig = vi.fn(async () => {});
-      renderPage({ saveCampaignConfig });
-      openKnowledgeBase();
-
-      fireEvent.change(kbMaxCharsInput(), { target: { value: '0' } });
-      fireEvent.click(kbSaveButton());
-
-      expect(screen.getByText('Knowledge base max characters must be at least 1.')).toBeTruthy();
-      expect(saveCampaignConfig).not.toHaveBeenCalled();
     });
 
     it('blocks a blank source entry and saves nothing', () => {

@@ -1,13 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '@/src/components/ui/button';
-import { SettingsField } from '@/src/components/SettingsField';
 import {
   toKnowledgeBasePatch,
   validateKnowledgeBaseSources,
   type KnowledgeBasePatch,
   type KnowledgeBaseValues,
 } from '@/src/lib/settings/knowledge-base';
-import { KNOWLEDGE_BASE_FIELDS, validateSettingsValues } from '@/src/lib/settings/validation';
 
 // Field inputs sit in a column flex container; `flex-1` would shrink them
 // below h-9, so keep the same height as every other tab.
@@ -32,13 +30,12 @@ export interface KnowledgeBasePanelProps {
 }
 
 /**
- * Settings panel for the campaign knowledge base: the per-document character
- * limit and the source list.
+ * Settings panel for the campaign knowledge base: the source list.
  *
- * The folder itself is managed by the tool (created at init) and is not
- * editable here. Nothing in this panel ingests, copies or re-syncs files:
- * adding or ingesting files and re-syncing are M2 work (issue #173). An empty
- * limit leaves the stored limit alone and an empty source list clears the list.
+ * The folder is tool-managed (created at init) and the character limit is
+ * advanced config; neither is editable here. Nothing in this panel ingests,
+ * copies or re-syncs files: adding or ingesting files and re-syncing are M2
+ * work (issue #173). An empty source list clears the list.
  *
  * @param props - Component props.
  * @returns The knowledge base panel JSX.
@@ -50,12 +47,10 @@ export function KnowledgeBasePanel({
   disabled = false,
   onSave,
 }: KnowledgeBasePanelProps) {
-  const [maxCharsDraft, setMaxCharsDraft] = useState(values.maxChars);
   const [sourcesDraft, setSourcesDraft] = useState<string[]>([...values.sources]);
   const [sourceInput, setSourceInput] = useState('');
   const [sourceError, setSourceError] = useState<string | undefined>();
   const [dirty, setDirty] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saveError, setSaveError] = useState<string | undefined>();
   const [submitting, setSubmitting] = useState(false);
 
@@ -65,7 +60,6 @@ export function KnowledgeBasePanel({
   // clears `dirty` and the refreshed values replace the drafts.
   useEffect(() => {
     if (!dirty) {
-      setMaxCharsDraft(values.maxChars);
       setSourcesDraft([...values.sources]);
     }
   }, [values, dirty]);
@@ -108,14 +102,9 @@ export function KnowledgeBasePanel({
       return;
     }
 
-    const result = validateSettingsValues(
-      { 'knowledgeBase.maxChars': maxCharsDraft },
-      KNOWLEDGE_BASE_FIELDS,
-    );
     const sourceValidationError = validateKnowledgeBaseSources(sourcesDraft);
 
-    if (!result.ok || sourceValidationError !== undefined) {
-      setFieldErrors(result.ok ? {} : result.errors);
+    if (sourceValidationError !== undefined) {
       setSourceError(sourceValidationError);
       return;
     }
@@ -126,14 +115,24 @@ export function KnowledgeBasePanel({
       return;
     }
 
-    setFieldErrors({});
+    // Preserve the stored limit: the UI no longer edits it, so a save must
+    // not clear it. Unset (empty) is omitted so the backend keeps its value.
+    const currentMaxChars =
+      /^\d+$/.test(values.maxChars) && Number(values.maxChars) > 0 ? values.maxChars : undefined;
+
     setSourceError(undefined);
     setSaveError(undefined);
     setSubmitting(true);
 
     try {
       await onSave(
-        toKnowledgeBasePatch({ ...result.values, 'knowledgeBase.dir': values.dir }, trimmedSources),
+        toKnowledgeBasePatch(
+          {
+            'knowledgeBase.dir': values.dir,
+            ...(currentMaxChars === undefined ? {} : { 'knowledgeBase.maxChars': currentMaxChars }),
+          },
+          trimmedSources,
+        ),
       );
       setDirty(false);
     } catch (err) {
@@ -152,31 +151,11 @@ export function KnowledgeBasePanel({
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold">Knowledge base</h2>
         <p className="text-xs text-muted-foreground">
-          The folder itself is managed by the tool and is not editable here; this tab edits the
-          per-document limit and the sources. Config only: adding or ingesting files and re-syncing
-          the knowledge base are M2 work (issue #173).
+          The folder is managed by the tool and the character limit is advanced config; neither is
+          editable here. This tab edits the sources. Config only: adding or ingesting files and
+          re-syncing the knowledge base are M2 work (issue #173).
         </p>
       </section>
-
-      <SettingsField
-        id="kb-max-chars"
-        label="Knowledge base max characters"
-        description="Character cap on the total knowledge base text sent to LLM commands (not per document). When the KB is larger, the remaining content is cut; raise it if answers miss KB content, lower it to keep prompts small. Leave empty to keep the current limit."
-        error={fieldErrors['knowledgeBase.maxChars']}
-      >
-        <input
-          id="kb-max-chars"
-          type="number"
-          className={FIELD_INPUT_CLASS}
-          value={maxCharsDraft}
-          onChange={(event) => {
-            setMaxCharsDraft(event.target.value);
-            setDirty(true);
-          }}
-          placeholder="Leave empty to keep the current limit"
-          disabled={readonly || submitting}
-        />
-      </SettingsField>
 
       <section className="flex flex-col gap-2" aria-label="Knowledge base sources">
         <h3 className="text-sm font-semibold">Sources</h3>
