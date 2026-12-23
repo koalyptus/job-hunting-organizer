@@ -161,7 +161,7 @@ export function KnowledgeBasePanel({
       <SettingsField
         id="kb-max-chars"
         label="Knowledge base max characters"
-        description="Maximum characters read per document. Leave empty to keep the current limit."
+        description="Character cap on the total knowledge base text sent to LLM commands (not per document). When the KB is larger, the remaining content is cut; raise it if answers miss KB content, lower it to keep prompts small. Leave empty to keep the current limit."
         error={fieldErrors['knowledgeBase.maxChars']}
       >
         <input

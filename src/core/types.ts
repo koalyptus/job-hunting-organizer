@@ -286,8 +286,9 @@ export interface CampaignConfig {
     dir: string;
     /**
      * Optional character cap for the KB context fed to LLM commands.
-     * When set and exceeded, content is truncated oldest-first and a
-     * `kb.truncated` warning is logged. Undefined means no limit.
+     * Docs are included in folder order until the budget is exhausted; the
+     * rest is dropped and a `kb.truncated` warning is logged. Undefined means
+     * no limit.
      */
     maxChars?: number | undefined;
     /**

@@ -34,6 +34,7 @@ describe('KnowledgeBasePanel', () => {
 
     expect(screen.getByText(/config only/i)).toBeTruthy();
     expect(screen.queryByLabelText(/Knowledge base folder/i)).toBeNull();
+    expect(screen.getByText(/total knowledge base text/i)).toBeTruthy();
     expect(maxCharsInput().value).toBe('200000');
     expect(sourceInputs()).toHaveLength(1);
     expect(sourceInput().value).toBe('/kb/notes/research.md');
