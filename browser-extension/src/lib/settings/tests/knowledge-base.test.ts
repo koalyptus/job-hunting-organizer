@@ -107,4 +107,16 @@ describe('validateKnowledgeBaseSources', () => {
       'Knowledge base sources must not contain a null character.',
     );
   });
+
+  it('rejects a relative path', () => {
+    expect(validateKnowledgeBaseSources(['notes/me.md'])).toBe(
+      'Knowledge base sources must be absolute paths (for example /home/me/notes/me.md or C:\\notes\\me.md).',
+    );
+  });
+
+  it('accepts Windows absolute paths', () => {
+    expect(
+      validateKnowledgeBaseSources(['C:\\notes\\me.md', '\\\\server\\share\\me.md']),
+    ).toBeUndefined();
+  });
 });

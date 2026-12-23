@@ -95,23 +95,34 @@ export function extractKnowledgeBaseValues(config: unknown): KnowledgeBaseValues
 }
 
 /**
- * Validate the source list entries.
+ * Whether a path is absolute for POSIX or Windows (drive letter or UNC).
+ */
+function isAbsolutePath(value: string): boolean {
+  return value.startsWith('/') || /^[A-Za-z]:[\\/]/.test(value) || value.startsWith('\\\\');
+}
+
+/**
+ * Validate the source list: no blank entries, no NUL characters, and
+ * absolute paths (relative paths resolve against the MCP server's CWD,
+ * which users can't see, so they are rejected rather than guessed).
  *
- * Entries are paths: they must not be blank and must not contain a NUL
- * character (a path cannot contain one on any supported platform). Nothing
- * else is checked — the extension never touches the filesystem.
- *
- * @param sources - Source paths as held in the form.
- * @returns An error message, or undefined when the list is acceptable.
+ * @param sources - Source paths in form order.
+ * @returns An error message, or `undefined` when the list is valid.
  */
 export function validateKnowledgeBaseSources(sources: readonly string[]): string | undefined {
   for (const source of sources) {
-    if (source.trim() === '') {
+    const trimmed = source.trim();
+
+    if (trimmed === '') {
       return 'Knowledge base sources must not contain blank entries.';
     }
 
-    if (source.includes('\0')) {
+    if (trimmed.includes('\0')) {
       return 'Knowledge base sources must not contain a null character.';
+    }
+
+    if (!isAbsolutePath(trimmed)) {
+      return 'Knowledge base sources must be absolute paths (for example /home/me/notes/me.md or C:\\notes\\me.md).';
     }
   }
 

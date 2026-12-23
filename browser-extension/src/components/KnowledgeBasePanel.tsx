@@ -83,6 +83,12 @@ export function KnowledgeBasePanel({
       return;
     }
 
+    const validationError = validateKnowledgeBaseSources([source]);
+    if (validationError !== undefined) {
+      setSourceError(validationError);
+      return;
+    }
+
     setSourcesDraft((current) => [...current, source]);
     setSourceInput('');
     setSourceError(undefined);
@@ -175,7 +181,8 @@ export function KnowledgeBasePanel({
       <section className="flex flex-col gap-2" aria-label="Knowledge base sources">
         <h3 className="text-sm font-semibold">Sources</h3>
         <p className="text-xs text-muted-foreground">
-          Files and folders this campaign ingests. An empty list means no sources.
+          Files and folders this campaign ingests, as absolute paths (for example
+          /home/me/notes/me.md). An empty list means no sources.
         </p>
 
         <ul className="flex flex-col gap-1">
@@ -233,7 +240,7 @@ export function KnowledgeBasePanel({
                 addSource();
               }
             }}
-            placeholder="/path/to/file-or-folder"
+            placeholder="/absolute/path/to/file-or-folder"
             disabled={readonly || submitting}
             spellCheck={false}
           />

@@ -246,6 +246,26 @@ describe('KnowledgeBasePanel', () => {
     expect(screen.queryByText('That source is already in the list.')).toBeNull();
   });
 
+  it('rejects a relative source when adding it', () => {
+    renderPanel();
+
+    fireEvent.change(addSourceInput(), { target: { value: 'notes/me.md' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add source' }));
+
+    expect(screen.getByText(/must be absolute paths/i)).toBeTruthy();
+    expect(sourceInputs()).toHaveLength(1);
+  });
+
+  it('blocks saving a relative source row', async () => {
+    const { onSave } = renderPanel();
+
+    fireEvent.change(sourceInput(1), { target: { value: 'notes/me.md' } });
+    fireEvent.click(saveButton());
+
+    expect(await screen.findByText(/must be absolute paths/i)).toBeTruthy();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it('blocks a non-positive or fractional limit with a field error and saves nothing', async () => {
     const { onSave } = renderPanel();
 
