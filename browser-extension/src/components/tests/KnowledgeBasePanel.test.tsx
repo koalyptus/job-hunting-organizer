@@ -222,6 +222,30 @@ describe('KnowledgeBasePanel', () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it('clears the source error after removing the row that caused it', () => {
+    renderPanel();
+
+    fireEvent.change(addSourceInput(), { target: { value: '/kb/notes/research.md' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add source' }));
+    expect(screen.getByText('That source is already in the list.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove /kb/notes/research.md' }));
+
+    expect(screen.queryByText('That source is already in the list.')).toBeNull();
+  });
+
+  it('clears the source error after editing the row to a valid path', () => {
+    renderPanel();
+
+    fireEvent.change(addSourceInput(), { target: { value: '/kb/notes/research.md' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add source' }));
+    expect(screen.getByText('That source is already in the list.')).toBeTruthy();
+
+    fireEvent.change(sourceInput(1), { target: { value: '/kb/notes/other.md' } });
+
+    expect(screen.queryByText('That source is already in the list.')).toBeNull();
+  });
+
   it('blocks a non-positive or fractional limit with a field error and saves nothing', async () => {
     const { onSave } = renderPanel();
 

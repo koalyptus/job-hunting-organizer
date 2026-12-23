@@ -91,6 +91,7 @@ export function KnowledgeBasePanel({
 
   function removeSource(index: number): void {
     setSourcesDraft((current) => current.filter((_, position) => position !== index));
+    setSourceError(undefined);
     setDirty(true);
   }
 
@@ -190,6 +191,7 @@ export function KnowledgeBasePanel({
                       position === index ? event.target.value : entry,
                     ),
                   );
+                  setSourceError(undefined);
                   setDirty(true);
                 }}
                 // Enter must not implicitly submit the form: the rows are
