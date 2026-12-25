@@ -1,0 +1,166 @@
+# KB transfer contract (spike #209)
+
+Part of [#169] (sub-issue 1 of 4). This document records the transport decision
+and the extension -> bridge -> MCP contract for adding files to a campaign
+knowledge base (KB). It is a contract, not an implementation: no file is copied
+and no source is recorded here. Ingest and source recording follow in #210,
+re-sync in #211, and the MCP tool surface in #212.
+
+## Decision
+
+**Base64 file contents over the existing MCP bridge.** The extension sends
+files as `{ name, dataBase64 }` to the bridge, which calls the MCP tool. The
+path form (`jho kb add <path>`, MCP `kb_add` with `paths`) stays available on
+the CLI/local path and is **not** exposed over HTTP. There is no new upload
+endpoint and no client-supplied destination path.
+
+Rationale:
+
+- A browser extension cannot expose a real filesystem path for a
+  user-selected `File`; browser security suppresses or empties paths. A
+  path-only contract would make the UI impossible.
+- The bridge is already the established channel: MCP over Streamable HTTP on
+  loopback, with extension-origin and DNS-rebinding protections. Reusing it
+  avoids a second server, auth model, CORS policy, upload lifecycle, and
+  partial-write story.
+- MCP tool arguments are JSON, so base64 is the natural binary encoding. The
+  cost is ~33% size overhead and a JSON string per file; KB documents are
+  small, and hard limits keep a batch bounded.
+- Path trust belongs to the local operator, not the browser. Letting a bridge
+  client name arbitrary local paths (for example `~/.ssh/id_rsa`) would turn a
+  browser-origin request into a local file read and copy. The bridge therefore
+  carries contents, never paths.
+
+Trade-offs and rejected alternatives:
+
+- **Separate multipart upload endpoint:** faster for very large files, but it
+  adds a second unauthenticated loopback surface, its own session/partial-write
+  handling, and a second path-safety story. Not worth it for KB-sized documents.
+- **Paths over the bridge:** rejected as above; it is the local CLI trust
+  model, not a browser one.
+- **Chunked/streaming transfer:** MCP tool arguments are one JSON call; chunking
+  adds protocol complexity for no KB-size benefit. Revisit only if file limits
+  become a real user-facing problem.
+- **MCP content blocks instead of tool arguments:** content blocks are for model
+  input, not a tool input schema; arguments keep the contract inspectable and
+  testable.
+
+## Wire contract
+
+Extension (UI) -> background: `bridge/kbAddFiles` with `{ campaign, files }`,
+where each file is `{ name, dataBase64 }`. The TypeScript types are added in
+`browser-extension/src/bridge/messages.ts`; the background case and the MCP tool
+land with #212 (tool) and #173 (UI).
+
+Background -> MCP: the file-based tool takes `{ campaign, files }` with the
+same per-file shape. The path-based tool keeps its current `paths` shape.
+
+- `name`: a relative path under the campaign KB, using `/` separators. Backslashes
+  from Windows clients are normalized to `/`. Absolute paths, drive letters,
+  `.`/`..`/empty segments, control characters, Windows-illegal characters
+  (`< > : " | ? *`), and trailing dots/spaces are rejected. Windows device
+  basenames (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`, with or
+  without an extension) are rejected so writes work on Windows too. Each path
+  component is limited to 255 UTF-8 bytes (OS `NAME_MAX`), independent of the
+  255-character whole-path limit. The server derives the destination from the
+  validated name; the client never chooses a destination outside the KB.
+- `dataBase64`: standard base64 (RFC 4648), padded, no `data:` prefix, no
+  whitespace, and canonical (re-encoding the decoded bytes reproduces the input).
+  Bytes are opaque; no charset is assumed.
+- Allowed extensions: `.pdf`, `.docx`, `.md`, `.txt` (case-insensitive), matching
+  the existing ingestion set.
+- Reserved basename: `my-voice.md` (the tool-owned voice guide) is rejected, not
+  overwritten.
+
+## Limits
+
+Defaults, enforced server-side (the client may precheck, but the server is
+authoritative):
+
+| Limit           | Default                        | Rationale                                                    |
+| --------------- | ------------------------------ | ------------------------------------------------------------ |
+| Files per batch | 20                             | Bounds picker batches and result size                        |
+| Size per file   | 5 MiB                          | KB documents are small; large PDFs are the realistic ceiling |
+| Total per batch | 10 MiB                         | Bounds the JSON/base64 payload and decoded memory per call   |
+| Path length     | 255 characters                 | Filename/path sanity                                         |
+| Component bytes | 255                            | OS `NAME_MAX` per path segment (UTF-8)                       |
+| Extensions      | `.pdf`, `.docx`, `.md`, `.txt` | Matches existing ingestion                                   |
+| Reserved name   | `my-voice.md`                  | Tool-owned voice guide                                       |
+
+- An oversized file is rejected before decoding whenever its encoded length
+  exceeds the budget, which bounds the decoded allocation; the encoded string
+  itself is already in memory when it arrives. A padded string that fits the
+  length but decodes past the limit is caught by the decoded-size check. A batch
+  that exceeds the file count is rejected before processing. A file that would
+  exceed the batch total is reported as that file's failure; earlier files
+  remain accepted.
+
+## Path safety
+
+- **Bridge/HTTP:** the wire format has no path field, so traversal, absolute
+  paths, and symlink sources are structurally impossible. The destination is
+  always `<campaign>/knowledge-base/<validated name>`, never outside the KB.
+  The server must also refuse to write through a pre-existing symlink at the
+  destination (replace/unlink first or use `O_NOFOLLOW`); that write-path rule
+  is carried by #210.
+- **CLI/local path mode:** absolute paths and paths relative to the campaign
+  root are accepted (existing behavior; relative is resolved against the
+  campaign root, not the process cwd). The local operator is the trust boundary
+  and symlinks in the source are followed. This mode is not exposed by the HTTP
+  bridge: #212 registers the file-based tool for HTTP and keeps the path-based
+  tool on stdio/CLI.
+- **If a path mode is ever added to the bridge:** resolve against an explicit
+  allowlisted root, reject absolute paths and `..`, `lstat` and reject symlinks
+  that resolve outside the root, reject non-regular files (devices, FIFOs,
+  sockets), and cap bytes while copying so a huge source cannot exhaust memory.
+  Not shipped by this spike.
+- **Collisions/dedupe:** #210 decides whether a re-add is a no-op or a clear
+  error/suffix. This contract only guarantees a safe destination inside the KB.
+
+## Error shape
+
+Per-file failures do not fail the batch. The MCP result is JSON text:
+
+```json
+{
+  "ok": true,
+  "copied": ["notes/tips.md"],
+  "failures": [
+    {
+      "name": "bad.exe",
+      "code": "UNSUPPORTED_TYPE",
+      "message": "Unsupported file type \".exe\" for \"bad.exe\"; allowed: .pdf, .docx, .md, .txt."
+    }
+  ]
+}
+```
+
+`copied` paths are relative to `knowledge-base/`. A batch-level violation
+(empty batch, too many files) returns an MCP error (`isError: true`) with
+`{ "ok": false, "error": { "code": "TOO_MANY_FILES", "message": "..." } }`.
+If every file fails per-file validation, the result is still `ok: true` with an
+empty `copied` and the failures, so the UI can show each reason.
+
+Codes: `INVALID_REQUEST`, `TOO_MANY_FILES`, `FILE_TOO_LARGE`, `BATCH_TOO_LARGE`,
+`UNSUPPORTED_TYPE`, `INVALID_FILENAME`, `RESERVED_FILE`, `WINDOWS_RESERVED_NAME`,
+`INVALID_BASE64`, `EMPTY_FILE`.
+
+## Non-goals and compatibility
+
+- No ingest, copy, dedupe, source recording, or re-sync in this spike (#210,
+  #211). The codec returns decoded bytes and normalized names for the caller.
+- No MCP tool registration or exposure in this spike (#212). The extension
+  types are declared, not wired into a bridge case that would call a
+  not-yet-existing tool.
+- No UI file picker (#173).
+- Existing `jho kb add`, `jho kb update`, and path-based `kb_add` behavior is
+  unchanged; `knowledge-base.sources` semantics are unchanged (#211).
+
+## Status
+
+Recorded for #169. Implementation follows in #210 (add/ingest), #211 (re-sync),
+and #212 (MCP tool surface). The only code in this spike is the pure codec
+(`src/workflow/campaign/kb-transfer.ts`) and the extension wire types; neither
+performs ingestion.
+
+[#169]: https://github.com/koalyptus/job-hunting-organizer/issues/169

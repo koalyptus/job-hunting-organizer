@@ -90,6 +90,64 @@ export type BridgeResponse =
   | { type: 'bridge/error'; ok: false; error: string };
 
 /**
+ * One file in the knowledge-base transfer contract (see
+ * docs/kb-transfer-contract.md): a safe client-relative path and the raw bytes
+ * as standard base64. The code union mirrors
+ * `src/workflow/campaign/kb-transfer.ts`; the extension keeps its own copy so
+ * the browser bundle does not pull in the Node codec's Buffer/runtime.
+ */
+export interface KbFileTransfer {
+  /** Relative path under the campaign knowledge base; no absolute paths or `..`. */
+  name: string;
+  /** Standard base64 (RFC 4648, padded) of the raw file bytes. */
+  dataBase64: string;
+}
+
+/** Stable machine code for a per-file KB transfer failure. */
+export type KbTransferErrorCode =
+  | 'INVALID_REQUEST'
+  | 'TOO_MANY_FILES'
+  | 'FILE_TOO_LARGE'
+  | 'BATCH_TOO_LARGE'
+  | 'UNSUPPORTED_TYPE'
+  | 'INVALID_FILENAME'
+  | 'RESERVED_FILE'
+  | 'WINDOWS_RESERVED_NAME'
+  | 'INVALID_BASE64'
+  | 'EMPTY_FILE';
+
+/** One file that failed validation. */
+export interface KbFileTransferFailure {
+  /** Path as sent, or `(entry)`/`(batch)` when the entry itself was malformed. */
+  name: string;
+  /** Machine-readable reason. */
+  code: KbTransferErrorCode;
+  /** Human-readable explanation. */
+  message: string;
+}
+
+/**
+ * UI -> background: add files to the campaign KB as base64 contents.
+ *
+ * Not part of `BridgeRequest` yet: the background case and the MCP tool land
+ * with #212 (tool) and #173 (UI). Exporting the wire shape now keeps the
+ * contract in one place before those land.
+ */
+export interface KbAddFilesRequest {
+  type: 'bridge/kbAddFiles';
+  campaign: string;
+  files: KbFileTransfer[];
+}
+
+/**
+ * Background -> UI: per-file results. `copied` paths are relative to the
+ * campaign knowledge base.
+ */
+export type KbAddFilesResponse =
+  | { type: 'bridge/kbAddFiles'; ok: true; copied: string[]; failures: KbFileTransferFailure[] }
+  | { type: 'bridge/kbAddFiles'; ok: false; error: string };
+
+/**
  * Narrow an untrusted runtime message to a recognised bridge request.
  *
  * @param message - Raw message received from the extension runtime.
