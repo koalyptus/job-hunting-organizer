@@ -188,6 +188,16 @@ describe('decodeKbTransfers rejects unsupported and reserved files', () => {
       expect(result.failures[0]?.code).toBe('WINDOWS_RESERVED_NAME');
     },
   );
+
+  it.each(['CON/notes.md', 'LPT1/docs.txt', 'dir/COM1.md'])(
+    'rejects a Windows device name in any path component: %s',
+    (name) => {
+      const result = decodeKbTransfers([file(name, 'x')]);
+
+      expect(result.accepted).toEqual([]);
+      expect(result.failures[0]?.code).toBe('WINDOWS_RESERVED_NAME');
+    },
+  );
 });
 
 describe('decodeKbTransfers validates base64', () => {

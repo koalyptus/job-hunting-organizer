@@ -241,12 +241,14 @@ function checkEntry(entry: unknown, limits: KbTransferLimits): CheckedEntry {
     };
   }
 
-  if (isWindowsReservedDevice(name.slice(name.lastIndexOf('/') + 1))) {
+  const reservedComponent = name.split('/').find((segment) => isWindowsReservedDevice(segment));
+
+  if (reservedComponent !== undefined) {
     return {
       failure: makeFailure(
         candidate.name,
         'WINDOWS_RESERVED_NAME',
-        `"${candidate.name}" is a reserved Windows device name and cannot be added.`,
+        `"${reservedComponent}" in "${candidate.name}" is a reserved Windows device name and cannot be added.`,
       ),
     };
   }
