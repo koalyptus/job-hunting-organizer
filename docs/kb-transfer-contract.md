@@ -14,6 +14,15 @@ path form (`jho kb add <path>`, MCP `kb_add` with `paths`) stays available on
 the CLI/local path and is **not** exposed over HTTP. There is no new upload
 endpoint and no client-supplied destination path.
 
+**Enforcement status (known gap):** the path form is intended not to be exposed
+over HTTP, but the current runtime still registers the filesystem-based
+`kb_add` on both transports — `startServer()` calls `registerTools()` for HTTP
+and stdio, and `registerTools()` always registers `kb_add` with its `paths`
+input. This spike does not change registration. #212 must make tool
+registration transport-aware (register the file-based tool for HTTP and keep
+the path-based tool on stdio/CLI) before the boundary is enforced. Until then,
+treat path-over-HTTP exposure as a known gap, not a closed one.
+
 Rationale:
 
 - A browser extension cannot expose a real filesystem path for a
@@ -59,8 +68,9 @@ same per-file shape. The path-based tool keeps its current `paths` shape.
   from Windows clients are normalized to `/`. Absolute paths, drive letters,
   `.`/`..`/empty segments, control characters, Windows-illegal characters
   (`< > : " | ? *`), and trailing dots/spaces are rejected. Windows device
-  basenames (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`, with or
-  without an extension) are rejected so writes work on Windows too. Each path
+  names in any path component (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`,
+  `LPT1`-`LPT9`, with or without an extension) are rejected so writes work on
+  Windows too. Each path
   component is limited to 255 UTF-8 bytes (OS `NAME_MAX`), independent of the
   255-character whole-path limit. The server derives the destination from the
   validated name; the client never chooses a destination outside the KB.
@@ -106,9 +116,9 @@ authoritative):
 - **CLI/local path mode:** absolute paths and paths relative to the campaign
   root are accepted (existing behavior; relative is resolved against the
   campaign root, not the process cwd). The local operator is the trust boundary
-  and symlinks in the source are followed. This mode is not exposed by the HTTP
-  bridge: #212 registers the file-based tool for HTTP and keeps the path-based
-  tool on stdio/CLI.
+  and symlinks in the source are followed. This mode is intended not to be
+  exposed by the HTTP bridge, but registration is currently transport-agnostic;
+  #212 must close that gap (see Enforcement status above).
 - **If a path mode is ever added to the bridge:** resolve against an explicit
   allowlisted root, reject absolute paths and `..`, `lstat` and reject symlinks
   that resolve outside the root, reject non-regular files (devices, FIFOs,
