@@ -58,30 +58,53 @@ describe('toCampaignConfigPatch', () => {
 });
 
 describe('extractCampaignConfigValues', () => {
-  it('reads the CV path and LinkedIn URL from a config payload', () => {
+  it('reads the CV path, LinkedIn URL and knowledge base from a config payload', () => {
     expect(
       extractCampaignConfigValues({
         cv: { path: '/cv/resume.pdf' },
         linkedin: { url: 'https://lnkd.in/y' },
+        knowledgeBase: { dir: '/kb/notes', maxChars: 50000, sources: ['/kb/a.md'] },
         applied: { dir: '/applications' },
       }),
-    ).toEqual({ cvPath: '/cv/resume.pdf', linkedinUrl: 'https://lnkd.in/y' });
+    ).toEqual({
+      cvPath: '/cv/resume.pdf',
+      linkedinUrl: 'https://lnkd.in/y',
+      knowledgeBase: {
+        dir: '/kb/notes',
+        maxChars: '50000',
+        sources: ['/kb/a.md'],
+      },
+    });
   });
 
   it('degrades missing or malformed sections to empty strings', () => {
-    expect(extractCampaignConfigValues({})).toEqual({ cvPath: '', linkedinUrl: '' });
+    expect(extractCampaignConfigValues({})).toEqual({
+      cvPath: '',
+      linkedinUrl: '',
+      knowledgeBase: { dir: '', maxChars: '', sources: [] },
+    });
     expect(extractCampaignConfigValues({ cv: {}, linkedin: { url: 7 } })).toEqual({
       cvPath: '',
       linkedinUrl: '',
+      knowledgeBase: { dir: '', maxChars: '', sources: [] },
     });
     expect(extractCampaignConfigValues({ cv: null, linkedin: 'nope' })).toEqual({
       cvPath: '',
       linkedinUrl: '',
+      knowledgeBase: { dir: '', maxChars: '', sources: [] },
     });
   });
 
   it('returns empty values for a non-object payload', () => {
-    expect(extractCampaignConfigValues(null)).toEqual({ cvPath: '', linkedinUrl: '' });
-    expect(extractCampaignConfigValues('nope')).toEqual({ cvPath: '', linkedinUrl: '' });
+    expect(extractCampaignConfigValues(null)).toEqual({
+      cvPath: '',
+      linkedinUrl: '',
+      knowledgeBase: { dir: '', maxChars: '', sources: [] },
+    });
+    expect(extractCampaignConfigValues('nope')).toEqual({
+      cvPath: '',
+      linkedinUrl: '',
+      knowledgeBase: { dir: '', maxChars: '', sources: [] },
+    });
   });
 });

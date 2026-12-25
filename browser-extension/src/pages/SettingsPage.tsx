@@ -5,6 +5,7 @@ import { CreateCampaignPanel } from '@/src/components/CreateCampaignPanel';
 import { DeleteCampaignPanel } from '@/src/components/DeleteCampaignPanel';
 import { GeneralPanel } from '@/src/components/GeneralPanel';
 import { GithubPanel } from '@/src/components/GithubPanel';
+import { KnowledgeBasePanel } from '@/src/components/KnowledgeBasePanel';
 import { LLMProviderPanel } from '@/src/components/LLMProviderPanel';
 import { OfflineBanner } from '@/src/components/OfflineBanner';
 import { SettingsPanel } from '@/src/components/SettingsPanel';
@@ -101,6 +102,7 @@ export function SettingsPage() {
         <TabsTrigger value="general">General</TabsTrigger>
         <TabsTrigger value="bridge">Bridge</TabsTrigger>
         <TabsTrigger value="sources">Sources</TabsTrigger>
+        <TabsTrigger value="knowledge-base">Knowledge base</TabsTrigger>
         <TabsTrigger value="campaign">Campaign</TabsTrigger>
         <TabsTrigger value="llm">LLM</TabsTrigger>
         <TabsTrigger value="github">GitHub</TabsTrigger>
@@ -153,8 +155,43 @@ export function SettingsPage() {
             loading={campaignConfigLoading}
             error={campaignConfigError}
             disabled={
-              offline || campaignConfigError !== undefined || creating || deleting || switching
+              offline ||
+              campaignConfigError !== undefined ||
+              renaming ||
+              creating ||
+              deleting ||
+              switching
             }
+            onSave={saveCampaignConfig}
+          />
+        </div>
+      </TabsContent>
+
+      <TabsContent value="knowledge-base">
+        <div className="flex flex-col gap-6">
+          <CampaignSelector
+            campaigns={campaigns}
+            campaign={campaign}
+            disabled={
+              offline ||
+              loading ||
+              campaigns.length === 0 ||
+              renaming ||
+              creating ||
+              deleting ||
+              switching
+            }
+            loading={loading}
+            error={campaignError}
+            onChange={handleCampaignChange}
+          />
+
+          <KnowledgeBasePanel
+            key={campaign}
+            values={campaignConfig.knowledgeBase}
+            loading={campaignConfigLoading}
+            error={campaignConfigError}
+            disabled={offline || renaming || creating || deleting || switching}
             onSave={saveCampaignConfig}
           />
         </div>

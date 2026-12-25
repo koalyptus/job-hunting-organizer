@@ -17,7 +17,15 @@ const bridgeSettings: BridgeSettingsState = {
   campaigns: ['default', 'freelance'],
   campaign: 'default',
   campaignsError: undefined,
-  campaignConfig: { cvPath: '/cv/resume.pdf', linkedinUrl: 'https://www.linkedin.com/in/octocat' },
+  campaignConfig: {
+    cvPath: '/cv/resume.pdf',
+    linkedinUrl: 'https://www.linkedin.com/in/octocat',
+    knowledgeBase: {
+      dir: '/kb/interview-notes',
+      maxChars: '200000',
+      sources: ['/kb/interview-notes/research.md'],
+    },
+  },
   campaignConfigLoading: false,
   campaignConfigError: undefined,
   llmEntries: [
@@ -90,6 +98,27 @@ function openGithub(): void {
 function openGeneral(): void {
   fireEvent.mouseDown(screen.getByRole('tab', { name: 'General' }));
   fireEvent.click(screen.getByRole('tab', { name: 'General' }));
+}
+
+function openKnowledgeBase(): void {
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Knowledge base' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }));
+}
+
+function kbSourceInputs(): HTMLInputElement[] {
+  return screen.getAllByLabelText(/^Source \d+$/) as HTMLInputElement[];
+}
+
+function kbSourceInput(index = 1): HTMLInputElement {
+  return screen.getByLabelText(`Source ${index}`) as HTMLInputElement;
+}
+
+function kbAddSourceInput(): HTMLInputElement {
+  return screen.getByLabelText('Add knowledge base source') as HTMLInputElement;
+}
+
+function kbSaveButton(): HTMLButtonElement {
+  return screen.getByRole('button', { name: /save/i }) as HTMLButtonElement;
 }
 
 function campaignSelect(): HTMLSelectElement {
@@ -271,7 +300,13 @@ describe('SettingsPage', () => {
   });
 
   it('marks unset sources as not set', () => {
-    renderPage({ campaignConfig: { cvPath: '', linkedinUrl: '' } });
+    renderPage({
+      campaignConfig: {
+        cvPath: '',
+        linkedinUrl: '',
+        knowledgeBase: { dir: '', maxChars: '', sources: [] },
+      },
+    });
 
     openSources();
 
@@ -312,6 +347,14 @@ describe('SettingsPage', () => {
     expect(saveButton().disabled).toBe(true);
   });
 
+  it('disables the source save while renaming', () => {
+    renderPage({ renaming: true });
+
+    openSources();
+
+    expect(saveButton().disabled).toBe(true);
+  });
+
   it('resets drafts when the campaign changes', () => {
     const view = renderPage();
 
@@ -322,7 +365,11 @@ describe('SettingsPage', () => {
     vi.mocked(useBridgeSettings).mockReturnValue({
       ...bridgeSettings,
       campaign: 'freelance',
-      campaignConfig: { cvPath: '/cv/other.pdf', linkedinUrl: '' },
+      campaignConfig: {
+        cvPath: '/cv/other.pdf',
+        linkedinUrl: '',
+        knowledgeBase: { dir: '', maxChars: '', sources: [] },
+      },
     });
     view.rerender(<SettingsPage />);
 
@@ -535,6 +582,118 @@ describe('SettingsPage', () => {
 
       expect(screen.getByText('Loading general settings…')).toBeTruthy();
       expect(saveButton().disabled).toBe(true);
+    });
+  });
+
+  describe('Knowledge base tab', () => {
+    it('shows the sources of the active campaign', () => {
+      renderPage();
+      openKnowledgeBase();
+
+      expect(screen.queryByLabelText(/Knowledge base folder/i)).toBeNull();
+      expect(screen.queryByLabelText(/Knowledge base max characters/i)).toBeNull();
+      expect(kbSourceInputs()).toHaveLength(1);
+      expect(kbSourceInput().value).toBe('/kb/interview-notes/research.md');
+      expect(screen.getByText(/absolute paths/i)).toBeTruthy();
+      expect(screen.getByText(/config only/i)).toBeTruthy();
+    });
+
+    it('saves only the sources through the hook', async () => {
+      const saveCampaignConfig = vi.fn(async () => {});
+      renderPage({ saveCampaignConfig });
+      openKnowledgeBase();
+
+      fireEvent.change(kbAddSourceInput(), { target: { value: ' /kb/new/extra.md ' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add source' }));
+      fireEvent.click(kbSaveButton());
+
+      await waitFor(() =>
+        expect(saveCampaignConfig).toHaveBeenCalledWith({
+          knowledgeBase: {
+            dir: '/kb/interview-notes',
+            maxChars: 200000,
+            sources: ['/kb/interview-notes/research.md', '/kb/new/extra.md'],
+          },
+        }),
+      );
+    });
+
+    it('preserves the stored limit when saving sources', async () => {
+      const saveCampaignConfig = vi.fn(async () => {});
+      renderPage({ saveCampaignConfig });
+      openKnowledgeBase();
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Remove /kb/interview-notes/research.md' }),
+      );
+      fireEvent.click(kbSaveButton());
+
+      await waitFor(() =>
+        expect(saveCampaignConfig).toHaveBeenCalledWith({
+          knowledgeBase: {
+            dir: '/kb/interview-notes',
+            maxChars: 200000,
+            sources: [],
+          },
+        }),
+      );
+    });
+
+    it('clears the sources when the list is emptied', async () => {
+      const saveCampaignConfig = vi.fn(async () => {});
+      renderPage({ saveCampaignConfig });
+      openKnowledgeBase();
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Remove /kb/interview-notes/research.md' }),
+      );
+      fireEvent.click(kbSaveButton());
+
+      await waitFor(() =>
+        expect(saveCampaignConfig).toHaveBeenCalledWith({
+          knowledgeBase: {
+            dir: '/kb/interview-notes',
+            maxChars: 200000,
+            sources: [],
+          },
+        }),
+      );
+    });
+
+    it('blocks a blank source entry and saves nothing', () => {
+      const saveCampaignConfig = vi.fn(async () => {});
+      renderPage({ saveCampaignConfig });
+      openKnowledgeBase();
+
+      fireEvent.change(kbSourceInput(), { target: { value: '   ' } });
+      fireEvent.click(kbSaveButton());
+
+      expect(
+        screen.getByText('Knowledge base sources must not contain blank entries.'),
+      ).toBeTruthy();
+      expect(saveCampaignConfig).not.toHaveBeenCalled();
+    });
+
+    it('shows the read error and disables Save', () => {
+      renderPage({ campaignConfigError: 'Could not read campaign config.' });
+      openKnowledgeBase();
+
+      expect(screen.getByText('Could not read campaign config.')).toBeTruthy();
+      expect(kbSaveButton().disabled).toBe(true);
+    });
+
+    it('disables the panel while a campaign action runs', () => {
+      renderPage({ creating: true });
+      openKnowledgeBase();
+
+      expect(kbSaveButton().disabled).toBe(true);
+    });
+
+    it('disables the panel while renaming', () => {
+      renderPage({ renaming: true });
+      openKnowledgeBase();
+
+      expect(kbSaveButton().disabled).toBe(true);
     });
   });
 

@@ -299,6 +299,11 @@ describe('campaign config', () => {
         ok: true,
         cvPath: '/cv/resume.pdf',
         linkedinUrl: 'https://www.linkedin.com/in/octocat',
+        knowledgeBase: {
+          dir: '/kb/notes',
+          maxChars: '200000',
+          sources: ['/kb/notes/research.md'],
+        },
       },
     };
     const { result } = await mount();
@@ -306,6 +311,11 @@ describe('campaign config', () => {
     expect(result.current.campaignConfig).toEqual({
       cvPath: '/cv/resume.pdf',
       linkedinUrl: 'https://www.linkedin.com/in/octocat',
+      knowledgeBase: {
+        dir: '/kb/notes',
+        maxChars: '200000',
+        sources: ['/kb/notes/research.md'],
+      },
     });
     expect(result.current.campaignConfigLoading).toBe(false);
     expect(result.current.campaignConfigError).toBeUndefined();
@@ -340,7 +350,11 @@ describe('campaign config', () => {
     };
     const { result } = await mount();
 
-    expect(result.current.campaignConfig).toEqual({ cvPath: '', linkedinUrl: '' });
+    expect(result.current.campaignConfig).toEqual({
+      cvPath: '',
+      linkedinUrl: '',
+      knowledgeBase: { dir: '', maxChars: '', sources: [] },
+    });
     expect(result.current.campaignConfigError).toBe('config exploded');
     expect(result.current.campaignConfigLoading).toBe(false);
   });
@@ -381,6 +395,11 @@ describe('campaign config', () => {
               ok: true,
               cvPath: '/new.pdf',
               linkedinUrl: 'https://lnkd.in/y',
+              knowledgeBase: {
+                dir: '/kb/new',
+                maxChars: '50000',
+                sources: ['/kb/new/a.md'],
+              },
             };
       },
       'bridge/setCampaignConfig': { type: 'bridge/setting', ok: true },
@@ -401,6 +420,11 @@ describe('campaign config', () => {
     expect(result.current.campaignConfig).toEqual({
       cvPath: '/new.pdf',
       linkedinUrl: 'https://lnkd.in/y',
+      knowledgeBase: {
+        dir: '/kb/new',
+        maxChars: '50000',
+        sources: ['/kb/new/a.md'],
+      },
     });
   });
 
@@ -418,6 +442,11 @@ describe('campaign config', () => {
               ok: true,
               cvPath: '/new-cv.pdf',
               linkedinUrl: 'https://lnkd.in/new',
+              knowledgeBase: {
+                dir: '/kb/new',
+                maxChars: '50000',
+                sources: ['/kb/new/a.md'],
+              },
             };
       },
       'bridge/setCampaignConfig': { type: 'bridge/setting', ok: true },
@@ -438,6 +467,57 @@ describe('campaign config', () => {
     expect(result.current.campaignConfig).toEqual({
       cvPath: '/new-cv.pdf',
       linkedinUrl: 'https://lnkd.in/new',
+      knowledgeBase: {
+        dir: '/kb/new',
+        maxChars: '50000',
+        sources: ['/kb/new/a.md'],
+      },
+    });
+  });
+
+  it('saves a knowledge base patch alone and refreshes the values', async () => {
+    let configCalls = 0;
+    responses = {
+      'bridge/status': status('http://a/mcp'),
+      'bridge/campaigns': { type: 'bridge/campaigns', ok: true, campaigns: [{ name: 'default' }] },
+      'bridge/campaignConfig': () => {
+        configCalls += 1;
+        return configCalls === 1
+          ? { type: 'bridge/campaignConfig', ok: true, cvPath: '/cv.pdf', linkedinUrl: '' }
+          : {
+              type: 'bridge/campaignConfig',
+              ok: true,
+              cvPath: '/cv.pdf',
+              linkedinUrl: '',
+              knowledgeBase: {
+                dir: '/kb/new',
+                maxChars: '50000',
+                sources: ['/kb/new/a.md'],
+              },
+            };
+      },
+      'bridge/setCampaignConfig': { type: 'bridge/setting', ok: true },
+    };
+    const { result } = await mount();
+
+    await act(async () => {
+      await result.current.saveCampaignConfig({
+        knowledgeBase: { dir: '/kb/new', maxChars: 50000, sources: ['/kb/new/a.md'] },
+      });
+    });
+
+    expect(send).toHaveBeenCalledWith({
+      type: 'bridge/setCampaignConfig',
+      patch: { knowledgeBase: { dir: '/kb/new', maxChars: 50000, sources: ['/kb/new/a.md'] } },
+    });
+    expect(result.current.campaignConfig).toEqual({
+      cvPath: '/cv.pdf',
+      linkedinUrl: '',
+      knowledgeBase: {
+        dir: '/kb/new',
+        maxChars: '50000',
+        sources: ['/kb/new/a.md'],
+      },
     });
   });
 

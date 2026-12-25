@@ -529,6 +529,48 @@ describe('background worker', () => {
     expect(store.get('campaign')).toBe('other');
   });
 
+  it('queues a config save behind an in-flight rename', async () => {
+    const fn = await loadBackground();
+
+    let releaseSave: () => void = () => {};
+    const saveGate = new Promise<void>((resolve) => {
+      releaseSave = resolve;
+    });
+    mocks.callTool
+      .mockReturnValueOnce(saveGate.then(() => okResult('{}'))) // update_campaign_config
+      .mockResolvedValueOnce(
+        okResult(JSON.stringify({ from: 'default', to: 'new', renamed: true })),
+      ) // rename_campaign
+      .mockResolvedValueOnce(okResult(JSON.stringify({ campaigns: [{ name: 'new' }] }))); // list_campaigns
+
+    const save = fn({
+      type: 'bridge/setCampaignConfig',
+      patch: { knowledgeBase: { dir: '/kb/notes', maxChars: 1000, sources: [] } },
+    });
+    const rename = fn({ type: 'bridge/renameCampaign', from: 'default', to: 'new' });
+
+    // The save holds its MCP call, so a queued rename must not start yet.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(mocks.callTool).toHaveBeenCalledTimes(1);
+    expect(mocks.callTool).toHaveBeenNthCalledWith(
+      1,
+      'update_campaign_config',
+      expect.objectContaining({ campaign: 'default' }),
+    );
+
+    releaseSave();
+
+    expect(await save).toEqual({ type: 'bridge/setting', ok: true });
+    expect(await rename).toEqual({
+      type: 'bridge/renameCampaign',
+      ok: true,
+      from: 'default',
+      to: 'new',
+      campaigns: [{ name: 'new' }],
+    });
+    expect(store.get('campaign')).toBe('new');
+  });
+
   it('serializes a removal that arrives while a switch is in flight', async () => {
     const fn = await loadBackground();
 
@@ -584,6 +626,7 @@ describe('background worker', () => {
       ok: true,
       cvPath: '/cv/resume.pdf',
       linkedinUrl: 'https://www.linkedin.com/in/octocat',
+      knowledgeBase: { dir: '', maxChars: '', sources: [] },
     });
     expect(mocks.callTool).toHaveBeenCalledWith('read_campaign_config', { campaign: 'default' });
   });
@@ -619,12 +662,56 @@ describe('background worker', () => {
       ok: true,
       cvPath: '',
       linkedinUrl: '',
+      knowledgeBase: { dir: '', maxChars: '', sources: [] },
+    });
+  });
+
+  it('reads the knowledge base section of the campaign config', async () => {
+    mocks.callTool.mockResolvedValue(
+      okResult(
+        JSON.stringify({
+          cv: { path: '/cv.pdf' },
+          linkedin: { url: '' },
+          knowledgeBase: {
+            dir: '/kb/notes',
+            maxChars: 50000,
+            sources: ['/kb/a.md', '/kb/b'],
+          },
+        }),
+      ),
+    );
+    const fn = await loadBackground();
+
+    expect(await fn({ type: 'bridge/campaignConfig' })).toEqual({
+      type: 'bridge/campaignConfig',
+      ok: true,
+      cvPath: '/cv.pdf',
+      linkedinUrl: '',
+      knowledgeBase: {
+        dir: '/kb/notes',
+        maxChars: '50000',
+        sources: ['/kb/a.md', '/kb/b'],
+      },
     });
   });
 
   it('saves a campaign config patch through update_campaign_config', async () => {
     const fn = await loadBackground();
     const patch = { cv: { path: '/cv/new.pdf' }, linkedin: { url: 'https://lnkd.in/y' } };
+
+    expect(await fn({ type: 'bridge/setCampaignConfig', patch })).toEqual({
+      type: 'bridge/setting',
+      ok: true,
+    });
+    expect(mocks.callTool).toHaveBeenCalledWith('update_campaign_config', {
+      campaign: 'default',
+      patch,
+    });
+  });
+
+  it('saves a knowledge base patch through update_campaign_config', async () => {
+    const fn = await loadBackground();
+    const patch = { knowledgeBase: { dir: '/kb/new', sources: ['/kb/new/a.md'] } };
 
     expect(await fn({ type: 'bridge/setCampaignConfig', patch })).toEqual({
       type: 'bridge/setting',

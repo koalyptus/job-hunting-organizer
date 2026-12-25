@@ -1,4 +1,9 @@
 import type { FieldSpec, SettingsValues } from './validation';
+import {
+  extractKnowledgeBaseValues,
+  type KnowledgeBasePatch,
+  type KnowledgeBaseValues,
+} from './knowledge-base';
 
 /**
  * Fields for the Sources tab: the two campaign settings that say what the
@@ -18,13 +23,17 @@ export interface CampaignConfigValues {
   cvPath: string;
   /** LinkedIn URL from `campaign.linkedin.url`, empty when unset. */
   linkedinUrl: string;
+  /** Knowledge base folder, limit and sources of the active campaign. */
+  knowledgeBase: KnowledgeBaseValues;
 }
 
 /**
  * Campaign config patch in the section form `update_campaign_config` merges.
  *
- * The patch keys are top-level sections, not dot paths: the tool merges
- * `cv` and `linkedin` key-by-key into the stored config.
+ * The patch keys are top-level sections, not dot paths: the tool merges each
+ * section key-by-key into the stored config. Either the sources sections or
+ * the knowledge base section may be sent alone; the panel sends only what it
+ * edited so a save cannot clear the other half.
  */
 export interface CampaignSourcesPatch {
   cv: { path: string };
@@ -32,7 +41,7 @@ export interface CampaignSourcesPatch {
 }
 
 /** Any campaign config section patch the bridge can send. */
-export type CampaignConfigPatch = CampaignSourcesPatch;
+export type CampaignConfigPatch = CampaignSourcesPatch | KnowledgeBasePatch;
 
 /**
  * Build the section patch the bridge sends for validated Sources values.
@@ -63,6 +72,7 @@ export function extractCampaignConfigValues(config: unknown): CampaignConfigValu
   return {
     cvPath: configString(record, 'cv', 'path'),
     linkedinUrl: configString(record, 'linkedin', 'url'),
+    knowledgeBase: extractKnowledgeBaseValues(config),
   };
 }
 

@@ -96,7 +96,8 @@ function isCampaignMutation(request: BridgeRequest): boolean {
     request.type === 'bridge/setCampaign' ||
     request.type === 'bridge/createCampaign' ||
     request.type === 'bridge/renameCampaign' ||
-    request.type === 'bridge/removeCampaign'
+    request.type === 'bridge/removeCampaign' ||
+    request.type === 'bridge/setCampaignConfig'
   );
 }
 
