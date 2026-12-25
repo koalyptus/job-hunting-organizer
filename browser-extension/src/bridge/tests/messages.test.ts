@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isBridgeRequest } from '../messages';
+import type { KbAddFilesResponse } from '../messages';
 
 describe('isBridgeRequest', () => {
   it('accepts every known request shape', () => {
@@ -246,5 +247,36 @@ describe('isBridgeRequest', () => {
         patch: { github: { user: 'octocat', repos: [], token: 1 } },
       }),
     ).toBe(false);
+  });
+});
+
+describe('KbAddFilesResponse', () => {
+  it('models a batch error with a stable code and message', () => {
+    const response: KbAddFilesResponse = {
+      type: 'bridge/kbAddFiles',
+      ok: false,
+      error: { code: 'TOO_MANY_FILES', message: 'A batch may contain at most 20 files.' },
+    };
+
+    expect(response.ok).toBe(false);
+    if (!response.ok) {
+      expect(response.error.code).toBe('TOO_MANY_FILES');
+      expect(response.error.message).toContain('20');
+    }
+  });
+
+  it('models a partial success with per-file failures', () => {
+    const response: KbAddFilesResponse = {
+      type: 'bridge/kbAddFiles',
+      ok: true,
+      copied: ['notes/tips.md'],
+      failures: [{ name: 'bad.exe', code: 'UNSUPPORTED_TYPE', message: 'Unsupported file type.' }],
+    };
+
+    expect(response.ok).toBe(true);
+    if (response.ok) {
+      expect(response.copied).toEqual(['notes/tips.md']);
+      expect(response.failures[0]?.code).toBe('UNSUPPORTED_TYPE');
+    }
   });
 });

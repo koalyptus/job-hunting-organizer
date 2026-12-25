@@ -141,11 +141,16 @@ export interface KbAddFilesRequest {
 
 /**
  * Background -> UI: per-file results. `copied` paths are relative to the
- * campaign knowledge base.
+ * campaign knowledge base. Batch-level failures carry a stable code/message
+ * pair, matching the documented MCP error shape.
  */
 export type KbAddFilesResponse =
   | { type: 'bridge/kbAddFiles'; ok: true; copied: string[]; failures: KbFileTransferFailure[] }
-  | { type: 'bridge/kbAddFiles'; ok: false; error: string };
+  | {
+      type: 'bridge/kbAddFiles';
+      ok: false;
+      error: { code: KbTransferErrorCode; message: string };
+    };
 
 /**
  * Narrow an untrusted runtime message to a recognised bridge request.
