@@ -11,8 +11,10 @@ re-sync in #211, and the MCP tool surface in #212.
 **Base64 file contents over the existing MCP bridge.** The extension sends
 files as `{ name, dataBase64 }` to the bridge, which calls the MCP tool. The
 path form (`jho kb add <path>`, MCP `kb_add` with `paths`) stays available on
-the CLI/local path and is **not** exposed over HTTP. There is no new upload
-endpoint and no client-supplied destination path.
+the CLI/local path and is **intended** not to be exposed over HTTP (see
+Enforcement status below; the current runtime still registers the path-based
+tool on both transports). There is no new upload endpoint and no
+client-supplied destination path.
 
 **Enforcement status (known gap):** the path form is intended not to be exposed
 over HTTP, but the current runtime still registers the filesystem-based
