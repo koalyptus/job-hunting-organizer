@@ -70,9 +70,9 @@ same per-file shape. The path-based tool keeps its current `paths` shape.
   from Windows clients are normalized to `/`. Absolute paths, drive letters,
   `.`/`..`/empty segments, control characters, Windows-illegal characters
   (`< > : " | ? *`), and trailing dots/spaces are rejected. Windows device
-  names in any path component (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`,
-  `LPT1`-`LPT9`, with or without an extension) are rejected so writes work on
-  Windows too. Each path
+  names in any path component (`CON`, `PRN`, `AUX`, `NUL`, `CONIN$`,
+  `CONOUT$`, `CLOCK$`, `COM1`-`COM9`, `LPT1`-`LPT9`, with or without an
+  extension) are rejected so writes work on Windows too. Each path
   component is limited to 255 UTF-8 bytes (OS `NAME_MAX`), independent of the
   255-character whole-path limit. The server derives the destination from the
   validated name; the client never chooses a destination outside the KB.

@@ -405,6 +405,9 @@ const WINDOWS_DEVICE_NAMES = new Set([
   'prn',
   'aux',
   'nul',
+  'conin$',
+  'conout$',
+  'clock$',
   ...Array.from({ length: 9 }, (_, index) => `com${index + 1}`),
   ...Array.from({ length: 9 }, (_, index) => `lpt${index + 1}`),
 ]);

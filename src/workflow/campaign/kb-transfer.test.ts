@@ -179,25 +179,38 @@ describe('decodeKbTransfers rejects unsupported and reserved files', () => {
     expect(result.failures[0]?.code).toBe('RESERVED_FILE');
   });
 
-  it.each(['CON.md', 'con.MD', 'con .md', 'NUL.txt', 'aux.md', 'prn.pdf', 'COM1.md', 'LPT9.txt'])(
-    'rejects the Windows device name %s',
-    (name) => {
-      const result = decodeKbTransfers([file(name, 'x')]);
+  it.each([
+    'CON.md',
+    'con.MD',
+    'con .md',
+    'CONIN$.md',
+    'CONOUT$.md',
+    'CLOCK$.md',
+    'NUL.txt',
+    'aux.md',
+    'prn.pdf',
+    'COM1.md',
+    'LPT9.txt',
+  ])('rejects the Windows device name %s', (name) => {
+    const result = decodeKbTransfers([file(name, 'x')]);
 
-      expect(result.accepted).toEqual([]);
-      expect(result.failures[0]?.code).toBe('WINDOWS_RESERVED_NAME');
-    },
-  );
+    expect(result.accepted).toEqual([]);
+    expect(result.failures[0]?.code).toBe('WINDOWS_RESERVED_NAME');
+  });
 
-  it.each(['CON/notes.md', 'LPT1/docs.txt', 'dir/COM1.md'])(
-    'rejects a Windows device name in any path component: %s',
-    (name) => {
-      const result = decodeKbTransfers([file(name, 'x')]);
+  it.each([
+    'CON/notes.md',
+    'LPT1/docs.txt',
+    'dir/COM1.md',
+    'CONIN$/notes.md',
+    'dir/CONOUT$.md',
+    'CLOCK$/x.md',
+  ])('rejects a Windows device name in any path component: %s', (name) => {
+    const result = decodeKbTransfers([file(name, 'x')]);
 
-      expect(result.accepted).toEqual([]);
-      expect(result.failures[0]?.code).toBe('WINDOWS_RESERVED_NAME');
-    },
-  );
+    expect(result.accepted).toEqual([]);
+    expect(result.failures[0]?.code).toBe('WINDOWS_RESERVED_NAME');
+  });
 });
 
 describe('decodeKbTransfers validates base64', () => {
