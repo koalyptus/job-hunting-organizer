@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { writeFile } from 'node:fs/promises';
+import { writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { runCommand } from '../../src/cli/tests/helpers.js';
 import { kbCommand } from '../../src/cli/commands/kb.js';
@@ -28,6 +28,48 @@ describe('CLI: kb command', () => {
 
     expect(exitCode).toBe(0);
     expect(stdout).toContain('Copied');
+    const config = JSON.parse(
+      await readFile(join(env.dataRoot, 'campaigns', 'default', 'config.json'), 'utf8'),
+    );
+    expect(config.knowledgeBase.sources).toContain(filePath);
+    expect(
+      await readFile(
+        join(env.dataRoot, 'campaigns', 'default', 'knowledge-base', 'sample.md'),
+        'utf8',
+      ),
+    ).toContain('Sample Doc');
+  });
+
+  it('kb add copies valid paths and reports missing ones without failing the batch', async () => {
+    const goodPath = join(env.testHome, 'good.md');
+    await writeFile(goodPath, '# Good');
+    const missingPath = join(env.testHome, 'missing.md');
+
+    const { stdout, stderr, exitCode } = await runCommand(kbCommand, [
+      'kb',
+      'add',
+      goodPath,
+      missingPath,
+    ]);
+
+    expect(exitCode).toBe(1);
+    expect(stdout).toContain('Copied 1 knowledge-base doc');
+    expect(stderr).toContain('missing.md');
+    expect(stderr).toContain('Source not found');
+    expect(stderr).toContain('Finished with 1 error(s)');
+  });
+
+  it('kb add treats a re-add of identical content as a no-op', async () => {
+    const filePath = join(env.testHome, 'sample.md');
+    await writeFile(filePath, '# Sample Doc\n\nSame content.');
+
+    const first = await runCommand(kbCommand, ['kb', 'add', filePath]);
+    expect(first.exitCode).toBe(0);
+
+    const second = await runCommand(kbCommand, ['kb', 'add', filePath]);
+    expect(second.exitCode).toBe(0);
+    expect(second.stdout).toContain('Skipped 1 file(s)');
+    expect(second.stdout).toContain('already up to date');
   });
 
   it('kb update re-syncs knowledge base', async () => {
