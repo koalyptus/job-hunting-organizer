@@ -52,7 +52,7 @@ export interface KbIngestResult {
   ignored: string[];
   /** Per-file/source failures; the batch never throws for these. */
   failures: KbIngestFailure[];
-  /** Absolute source paths that contained at least one supported document. */
+  /** Absolute source paths that produced at least one ingested document. */
   ingestedSources: string[];
 }
 
@@ -105,8 +105,10 @@ export async function ingestKnowledgeBase(campaignRoot: string, source: string):
  * content at the same relative path is replaced (`copied`). While scanning a
  * folder, unsupported extensions and the tool-owned `my-voice.md` are collected
  * in `ignored`. Missing sources and copy failures are collected in `failures`;
- * other files in the batch still process. Relative source paths resolve against
- * the campaign root.
+ * other files in the batch still process. A source is listed in
+ * `ingestedSources` only once it has produced at least one ingested document
+ * (copied or skipped), so a source whose files all fail is not recorded.
+ * Relative source paths resolve against the campaign root.
  *
  * @param campaignRoot - Absolute path to the campaign root.
  * @param sources - Absolute or relative file/folder paths to ingest.
@@ -194,17 +196,17 @@ async function ingestSource(
       return;
     }
 
-    result.ingestedSources.push(source);
-    await ingestOneFile(kbDir, source, basename(source), source, options, result);
+    const ingested = await ingestOneFile(kbDir, source, basename(source), source, options, result);
+    if (ingested) {
+      result.ingestedSources.push(source);
+    }
     return;
   }
 
   if (stats.isDirectory()) {
-    let sawSupported = false;
+    let outcome: WalkOutcome;
     try {
-      await walkIngest(kbDir, source, source, options, result, () => {
-        sawSupported = true;
-      });
+      outcome = await walkIngest(kbDir, source, source, options, result);
     } catch (err) {
       result.failures.push(
         makeIngestFailure(
@@ -215,9 +217,9 @@ async function ingestSource(
       );
       return;
     }
-    if (sawSupported) {
+    if (outcome.hadSuccess) {
       result.ingestedSources.push(source);
-    } else {
+    } else if (!outcome.sawSupported) {
       result.failures.push(
         makeIngestFailure(
           source,
@@ -234,14 +236,20 @@ async function ingestSource(
   );
 }
 
+interface WalkOutcome {
+  sawSupported: boolean;
+  hadSuccess: boolean;
+}
+
 async function walkIngest(
   kbDir: string,
   dir: string,
   sourceRoot: string,
   options: IngestOptions,
   result: KbIngestResult,
-  onSupported: () => void,
-): Promise<void> {
+): Promise<WalkOutcome> {
+  let sawSupported = false;
+  let hadSuccess = false;
   const items = await readdir(dir, { withFileTypes: true });
   for (const item of items) {
     const abs = join(dir, item.name);
@@ -249,7 +257,9 @@ async function walkIngest(
       if (item.name === KB_GITHUB) {
         continue;
       }
-      await walkIngest(kbDir, abs, sourceRoot, options, result, onSupported);
+      const child = await walkIngest(kbDir, abs, sourceRoot, options, result);
+      sawSupported = sawSupported || child.sawSupported;
+      hadSuccess = hadSuccess || child.hadSuccess;
       continue;
     }
     if (!item.isFile()) {
@@ -262,10 +272,13 @@ async function walkIngest(
       result.ignored.push(relative(sourceRoot, abs).split('\\').join('/'));
       continue;
     }
-    onSupported();
+    sawSupported = true;
     const rel = relative(sourceRoot, abs).split('\\').join('/');
-    await ingestOneFile(kbDir, abs, rel, abs, options, result);
+    if (await ingestOneFile(kbDir, abs, rel, abs, options, result)) {
+      hadSuccess = true;
+    }
   }
+  return { sawSupported, hadSuccess };
 }
 
 async function ingestOneFile(
@@ -275,7 +288,7 @@ async function ingestOneFile(
   displayName: string,
   options: IngestOptions,
   result: KbIngestResult,
-): Promise<void> {
+): Promise<boolean> {
   const dest = join(kbDir, relativePath);
   try {
     await mkdir(dirname(dest), { recursive: true });
@@ -297,7 +310,7 @@ async function ingestOneFile(
           `Destination "${relativePath}" is a symlink; refusing to write through it.`,
         ),
       );
-      return;
+      return false;
     }
     if (destStat?.isDirectory()) {
       result.failures.push(
@@ -307,16 +320,17 @@ async function ingestOneFile(
           `Destination "${relativePath}" is a directory.`,
         ),
       );
-      return;
+      return false;
     }
 
     if (options.dedupe && destStat && (await filesEqual(source, dest))) {
       result.skipped.push(relativePath);
-      return;
+      return true;
     }
 
     await copyFile(source, dest);
     result.copied.push(relativePath);
+    return true;
   } catch (err) {
     result.failures.push(
       makeIngestFailure(
@@ -325,6 +339,7 @@ async function ingestOneFile(
         `Failed to copy "${source}" to "${relativePath}": ${errorMessage(err)}`,
       ),
     );
+    return false;
   }
 }
 

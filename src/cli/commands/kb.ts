@@ -33,8 +33,9 @@ const addCommand = new Command('add')
         paths.map((p) => resolve(campaignRoot, p)),
       );
 
-      // Update knowledgeBase.sources with sources that yielded a supported doc
-      // (deduped). A source that was already up to date still counts as ingested.
+      // Update knowledgeBase.sources with sources that produced at least one
+      // ingested doc (copied or skipped); a source whose files all fail is not
+      // recorded, so `jho kb update` cannot re-pull a source that copies nothing.
       if (result.ingestedSources.length > 0) {
         const config = loadCampaignConfig(campaign);
         const existingSources = config.knowledgeBase?.sources ?? [];

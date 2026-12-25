@@ -144,9 +144,11 @@ source, a symlinked destination, or a copy failure is a per-file entry in
 
 Path-based results (`jho kb add`, path-based `kb_add`) include `skipped` and
 `ignored` alongside the contract's `copied`/`failures`, plus `ingestedSources`
-(the absolute source paths that contained at least one supported document, used
-to update `knowledgeBase.sources`). The file-based tool (#212) uses the same
-result fields. Path-mode failure codes: `INVALID_REQUEST`,
+(the absolute source paths that produced at least one ingested document —
+copied or skipped — used to update `knowledgeBase.sources`; a source whose
+files all fail is not listed). The file-based tool (#212) uses the same result
+fields, with `ingestedSources` empty because it carries no source paths.
+Path-mode failure codes: `INVALID_REQUEST`,
 `SOURCE_NOT_FOUND`, `UNSUPPORTED_TYPE`, `NO_SUPPORTED_DOCS`, `RESERVED_FILE`,
 `SYMLINK_DESTINATION`, `COPY_FAILED`, `INVALID_SOURCE`.
 

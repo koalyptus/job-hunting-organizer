@@ -1322,6 +1322,7 @@ describe('MCP tool handlers: kb_add and kb_update (real core)', () => {
     expect(parsed.copied).toContain('notes.md');
     expect(parsed.failures).toHaveLength(1);
     expect(parsed.failures[0].code).toBe('SOURCE_NOT_FOUND');
+    expect(parsed.ingestedSources).toContain(tmpDir);
   });
 
   it('kb_update syncs knowledge base', async () => {

@@ -144,6 +144,8 @@ describe('kb_add tool', () => {
     expect(updateCampaignConfig).toHaveBeenCalledWith('default', {
       knowledgeBase: { sources: ['/old', '/new'] },
     });
+    const parsed = JSON.parse(getTextContent(result));
+    expect(parsed.ingestedSources).toEqual(['/old', '/new']);
   });
 
   it('falls back to empty array when knowledgeBase.sources is undefined', async () => {

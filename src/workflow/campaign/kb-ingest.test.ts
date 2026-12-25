@@ -471,6 +471,46 @@ describe('kb-ingest batch dedupe and per-file failures', () => {
     },
   );
 
+  it('does not record a single-file source whose copy fails', async () => {
+    await mkdir(join(campaignRoot, 'knowledge-base', 'notes.md'), { recursive: true });
+    const source = await writeSource('notes.md', 'new content');
+
+    const result = await ingestKnowledgeBaseBatch(campaignRoot, [source]);
+
+    expect(result.copied).toEqual([]);
+    expect(result.failures).toHaveLength(1);
+    expect(result.failures[0]?.code).toBe('COPY_FAILED');
+    expect(result.ingestedSources).toEqual([]);
+  });
+
+  it('does not record a folder whose files all fail', async () => {
+    await writeFile(join(campaignRoot, 'knowledge-base', 'sub'), 'not a directory');
+    const folder = join(testDir, 'source', 'allfail');
+    await mkdir(join(folder, 'sub'), { recursive: true });
+    await writeFile(join(folder, 'sub', 'notes.md'), 'notes');
+
+    const result = await ingestKnowledgeBaseBatch(campaignRoot, [folder]);
+
+    expect(result.copied).toEqual([]);
+    expect(result.failures).toHaveLength(1);
+    expect(result.ingestedSources).toEqual([]);
+  });
+
+  it('records a folder once at least one file is ingested', async () => {
+    await writeFile(join(campaignRoot, 'knowledge-base', 'sub'), 'not a directory');
+    const folder = join(testDir, 'source', 'partial');
+    await mkdir(join(folder, 'sub'), { recursive: true });
+    await writeFile(join(folder, 'sub', 'notes.md'), 'notes');
+    await writeFile(join(folder, 'good.md'), 'good');
+
+    const result = await ingestKnowledgeBaseBatch(campaignRoot, [folder]);
+
+    expect(result.copied).toEqual(['good.md']);
+    expect(result.failures).toHaveLength(1);
+    expect(result.failures[0]?.message).toContain('sub/notes.md');
+    expect(result.ingestedSources).toEqual([folder]);
+  });
+
   it('rejects an empty batch', async () => {
     const result = await ingestKnowledgeBaseBatch(campaignRoot, []);
 

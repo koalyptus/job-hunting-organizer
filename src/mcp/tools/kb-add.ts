@@ -83,6 +83,7 @@ export function registerKbAdd(server: McpServer, _store: FileStore): void {
                   copied: result.copied,
                   skipped: result.skipped,
                   ignored: result.ignored,
+                  ingestedSources: result.ingestedSources,
                   failures: result.failures,
                 },
                 null,
