@@ -86,7 +86,7 @@ final authority on the name. [#196] adds `bridge/removeCampaign` with
 - **Settings edits are patches, not init.** `init` remains the CLI first-run path; the extension never re-runs it. A first-run wizard in the extension is a separate workstream.
 - **Secrets are never displayed in plaintext.** API keys and GitHub tokens are read/written through the bridge/MCP and shown redacted; logs never contain user content.
 - **No data relocation.** Settings change paths; it does not move existing applications or knowledge-base files.
-- **KB binary transfer is base64 contents over the MCP bridge.** The extension sends `{ name, dataBase64 }` files; the path form is CLI/local-only and is not exposed over HTTP. Limits (5 MiB/file, 10 MiB/batch, 20 files), name sanitization, and per-file error codes are in [docs/kb-transfer-contract.md](kb-transfer-contract.md); ingest and the MCP tool land in #210/#212.
+- **KB binary transfer is base64 contents over the MCP bridge.** The extension sends `{ name, dataBase64 }` files; the path form is CLI/local-only and is intended not to be exposed over HTTP. The current runtime still registers the path-based `kb_add` on both transports, so this is a known gap until #212 makes registration transport-aware (see the Enforcement status in [kb-transfer-contract.md](kb-transfer-contract.md)). Limits (5 MiB/file, 10 MiB/batch, 20 files), name sanitization, and per-file error codes are in that contract; ingest and the MCP tool land in #210/#212.
 
 ## Open questions
 
@@ -94,8 +94,11 @@ final authority on the name. [#196] adds `bridge/removeCampaign` with
 2. **Path fields: applied/profile are not editable.** They are fixed internal paths; only CV/LinkedIn/knowledge-base settings are configurable. If external data locations are ever required, that is a separate feature with explicit migration.
 3. **profile.md import.** M2 has rebuild and target-role editing; is importing an existing profile.md (like `init --profile`) in M2 scope or later?
 4. **KB binary transfer — resolved by #209.** Base64 contents over the existing
-   MCP bridge; the path form stays CLI/local-only and is not exposed over HTTP.
-   See [docs/kb-transfer-contract.md](kb-transfer-contract.md) and [#209]. This
+   MCP bridge; the path form stays CLI/local-only and is intended not to be
+   exposed over HTTP. The current runtime still registers the path-based
+   `kb_add` on both transports, so this is a known gap until #212 makes
+   registration transport-aware (see the Enforcement status in
+   [kb-transfer-contract.md](kb-transfer-contract.md)). See [#209]; this
    affects [#169] and [#173].
 5. **Document scope.** Which generated MD documents appear in the Documents list (profile.md, cover-letter, prepare, retro, qa, and whether application-specific docs are shown), and is the list campaign-level or per-application?
 
