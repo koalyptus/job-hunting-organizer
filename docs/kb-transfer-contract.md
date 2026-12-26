@@ -211,8 +211,11 @@ absolute paths recorded by `jho init` or added by `jho kb add`. A re-sync:
   differ, and removes it when no recorded source produces it; files that are
   already identical are left in place and are not listed in `copied`;
 - keeps the tool-owned `github/` subfolder, `*.json` caches, the personal
-  `my-voice.md` guide, non-CV files at the root, and every file inside a
-  knowledge-base subdirectory (cleanup only manages root-level supported files);
+  `my-voice.md` guide, and non-CV files at the root; files inside a
+  knowledge-base subdirectory are user-owned: a re-sync never modifies or
+  removes them, and a source file that would collide with an existing KB
+  subdirectory file is skipped (the KB file wins), while new files under
+  subdirectories are added; cleanup only manages root-level supported files;
 - skips a source that is missing or holds no supported document, reports it per
   source (`SOURCE_NOT_FOUND`, `NO_SUPPORTED_DOCS`, or `RESERVED_FILE`), and
   still applies the remaining sources;

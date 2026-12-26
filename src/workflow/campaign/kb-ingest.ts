@@ -483,6 +483,11 @@ async function mergeStagedKnowledgeBase(kbDir: string, stagingDir: string): Prom
   for (const rel of staged) {
     const source = join(stagingDir, rel);
     const dest = join(kbDir, rel);
+    if (rel.includes('/') && (await pathExists(dest))) {
+      // Files inside a KB subdirectory are user-owned: never overwrite them.
+      log.warn({ path: rel }, 'kb.sync.subdir_preserved');
+      continue;
+    }
     if (await pathExists(dest)) {
       const destStat = await stat(dest);
       if (destStat.isDirectory()) {

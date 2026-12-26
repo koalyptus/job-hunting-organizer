@@ -184,8 +184,10 @@ What a re-sync does:
     differ (identical docs are left in place and not counted as copied), and
     removes it when no source produces it;
   - keeps the tool-owned \`github/\` subfolder, \`*.json\` caches, the personal
-    \`my-voice.md\` guide, non-CV files at the root, and everything inside a
-    knowledge-base subdirectory;
+    \`my-voice.md\` guide, and non-CV files at the root; files inside a
+    knowledge-base subdirectory are user-owned and are never modified or
+    removed (a colliding source file is skipped, the KB file wins), while new
+    files under subdirectories are added;
   - skips a source that is missing or holds no supported doc (PDF, DOCX, MD,
     TXT) and prints why, without failing the other sources;
   - leaves the knowledge base untouched when no source contributes a document

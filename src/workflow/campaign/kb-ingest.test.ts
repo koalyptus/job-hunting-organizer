@@ -209,6 +209,37 @@ describe('kb-ingest sync cleanup paths', () => {
     expect(await readFile(join(kbDir, 'keep.md'), 'utf8')).toBe('keep');
   });
 
+  it('preserves an existing KB subdirectory file instead of copying the source over it', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await mkdir(join(kbDir, 'user-docs'), { recursive: true });
+    await writeFile(join(kbDir, 'user-docs', 'notes.md'), 'user notes');
+    const sourceDir = join(testDir, 'source');
+    await mkdir(join(sourceDir, 'user-docs'), { recursive: true });
+    await writeFile(join(sourceDir, 'user-docs', 'notes.md'), 'source notes');
+    await writeFile(join(sourceDir, 'root.md'), 'root');
+
+    const result = await syncKnowledgeBase(campaignRoot, [sourceDir]);
+
+    expect(await readFile(join(kbDir, 'user-docs', 'notes.md'), 'utf8')).toBe('user notes');
+    expect(result.copied).not.toContain('user-docs/notes.md');
+    expect(result.copied).toEqual(['root.md']);
+  });
+
+  it('adds new files under a KB subdirectory and leaves stale ones alone', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await mkdir(join(kbDir, 'user-docs'), { recursive: true });
+    await writeFile(join(kbDir, 'user-docs', 'keep.md'), 'keep');
+    const sourceDir = join(testDir, 'source');
+    await mkdir(join(sourceDir, 'user-docs'), { recursive: true });
+    await writeFile(join(sourceDir, 'user-docs', 'new.md'), 'new');
+
+    const result = await syncKnowledgeBase(campaignRoot, [sourceDir]);
+
+    expect(await readFile(join(kbDir, 'user-docs', 'new.md'), 'utf8')).toBe('new');
+    expect(await readFile(join(kbDir, 'user-docs', 'keep.md'), 'utf8')).toBe('keep');
+    expect(result.copied).toEqual(['user-docs/new.md']);
+  });
+
   it('aborts the sync and leaves the KB untouched when a source cannot be read', async () => {
     if (process.platform === 'win32' || (process.getuid?.() ?? 1) === 0) {
       expect(true).toBe(true); // permission-based test skipped on Windows/root
