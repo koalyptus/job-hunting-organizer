@@ -572,6 +572,35 @@ describe('kb-ingest batch dedupe and per-file failures', () => {
     },
   );
 
+  it('fails cleanly when the snapshot itself fails', async () => {
+    if (process.platform === 'win32' || (process.getuid?.() ?? 1) === 0) {
+      // Permission-based test skipped on Windows/root.
+      return;
+    }
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'manual.md'), 'manual');
+    await writeFile(join(kbDir, 'locked.md'), 'locked');
+    await chmod(join(kbDir, 'locked.md'), 0o000);
+
+    const source = await writeSource('clean.md', 'clean');
+    const backups = async () =>
+      (await readdir(tmpdir())).filter((entry) => entry.startsWith('jho-kb-sync-'));
+    const before = await backups();
+
+    try {
+      const err = await syncKnowledgeBase(campaignRoot, [source]).catch((e) => e);
+      expect(err).toBeInstanceOf(KbError);
+      expect(err.message).toMatch(/back up/i);
+      // The snapshot failed before the clear, so the KB is untouched.
+      expect(await readFile(join(kbDir, 'manual.md'), 'utf8')).toBe('manual');
+      // The partial backup is cleaned up.
+      const after = await backups();
+      expect(after.filter((entry) => !before.includes(entry))).toEqual([]);
+    } finally {
+      await chmod(join(kbDir, 'locked.md'), 0o600);
+    }
+  });
+
   it('cleans up the backup after a successful sync', async () => {
     const kbDir = join(campaignRoot, 'knowledge-base');
     await writeFile(join(kbDir, 'manual.md'), 'manual');

@@ -469,7 +469,9 @@ async function restoreKnowledgeBase(kbDir: string, backupKb: string): Promise<vo
  * snapshot is restored via a staging copy and rename, so a failed update
  * cannot leave the KB cleared or partially repopulated. The backup is
  * removed after a successful sync or restore; if the restore itself fails,
- * the snapshot is kept and both errors are reported with its path.
+ * the snapshot is kept and both errors are reported with its path. The
+ * snapshot is taken inside the same try, so a snapshot failure removes the
+ * partial backup, clears nothing, and throws a KbError.
  * @param campaignRoot - Absolute path to the campaign root.
  * @param sources - Source paths recorded at init (may be empty).
  * @returns The list of destination relative paths now present in the KB.
@@ -488,13 +490,20 @@ export async function syncKnowledgeBase(
 
   const existed = await pathExists(kbDir);
   let backup: string | undefined;
-  if (existed) {
-    backup = await mkdtemp(join(tmpdir(), 'jho-kb-sync-'));
-    await cp(kbDir, join(backup, 'kb'), { recursive: true });
-  }
-
   let keepBackup = false;
+  let snapshotComplete = false;
+  let snapshotStarted = false;
   try {
+    if (existed) {
+      snapshotStarted = true;
+      backup = await mkdtemp(join(tmpdir(), 'jho-kb-sync-'));
+      await cp(kbDir, join(backup, 'kb'), { recursive: true });
+      snapshotComplete = true;
+    } else {
+      // Nothing to snapshot; the KB did not exist, so a pull failure should
+      // still drop the partial output.
+      snapshotComplete = true;
+    }
     if (existed) {
       await clearManagedDocs(kbDir);
     }
@@ -508,10 +517,19 @@ export async function syncKnowledgeBase(
     }
     return copied;
   } catch (err) {
+    if (!snapshotComplete) {
+      if (snapshotStarted) {
+        // The snapshot failed before the clear: the KB is intact and the
+        // partially written backup is removed by the finally. Surface a
+        // KbError instead of letting a raw cp/mkdtemp error escape.
+        throw new KbError(
+          `Failed to back up the knowledge base before re-sync: ${errorMessage(err)}`,
+        );
+      }
+      throw err instanceof KbError ? err : new KbError(errorMessage(err));
+    }
     try {
       if (backup) {
-        // Restore via staging+rename; the backup is removed only once the
-        // restore has completed successfully.
         await restoreKnowledgeBase(kbDir, join(backup, 'kb'));
       } else {
         // The KB did not exist before the sync; drop the partial output.
@@ -534,7 +552,8 @@ export async function syncKnowledgeBase(
     throw err;
   } finally {
     if (backup && !keepBackup) {
-      // Success or successful restore: the backup is no longer needed.
+      // Success, successful restore, or an incomplete snapshot: the backup is
+      // no longer needed (or is the partial one to clean up).
       await rm(backup, { recursive: true, force: true }).catch((cleanupErr) => {
         log.warn({ cleanupErr }, 'kb.sync.backup_cleanup_failed');
       });
