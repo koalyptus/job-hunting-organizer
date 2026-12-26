@@ -181,13 +181,15 @@ with \`jho kb add\`), and reports every recorded source that was skipped.
 
 What a re-sync does:
   - replaces a supported doc at the knowledge-base root when the source bytes
-    differ, and removes it when no source produces it;
+    differ (identical docs are left in place and not counted as copied), and
+    removes it when no source produces it;
   - keeps the tool-owned \`github/\` subfolder, \`*.json\` caches, the personal
     \`my-voice.md\` guide, non-CV files at the root, and everything inside a
     knowledge-base subdirectory;
   - skips a source that is missing or holds no supported doc (PDF, DOCX, MD,
     TXT) and prints why, without failing the other sources;
-  - leaves the knowledge base untouched when no source contributes a document;
+  - leaves the knowledge base untouched when no source contributes a document
+    (the real tree is never written, and an absent KB stays absent);
   - rolls back the whole sync and exits non-zero if a file cannot be copied.
 
 Examples:

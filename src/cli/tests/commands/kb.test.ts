@@ -237,13 +237,10 @@ describe('kb command', () => {
 
   it('update reports an up-to-date knowledge base when nothing changed', async () => {
     const campaignRoot = await setupCampaign();
-    // A doc inside a subdirectory is preserved by a re-sync; an identical copy
-    // in the source is a no-op, so nothing is copied or replaced.
-    await mkdir(join(campaignRoot, 'knowledge-base', 'user-docs'), { recursive: true });
-    await writeFile(join(campaignRoot, 'knowledge-base', 'user-docs', 'manual.md'), 'manual');
+    // An identical root-level doc is not re-copied, so nothing is replaced.
+    await writeFile(join(campaignRoot, 'knowledge-base', 'manual.md'), 'manual');
     const sourceDir = await mkdtemp(`${home}/jho-kb-src-up-to-date-`); // identical bytes
-    await mkdir(join(sourceDir, 'user-docs'), { recursive: true });
-    await writeFile(join(sourceDir, 'user-docs', 'manual.md'), 'manual');
+    await writeFile(join(sourceDir, 'manual.md'), 'manual');
     updateCampaignConfig('default', {
       knowledgeBase: { dir: join(campaignRoot, 'knowledge-base'), sources: [sourceDir] },
     });

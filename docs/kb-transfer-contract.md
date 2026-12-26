@@ -208,7 +208,8 @@ performs ingestion.
 absolute paths recorded by `jho init` or added by `jho kb add`. A re-sync:
 
 - replaces a supported file at the knowledge-base root when the source bytes
-  differ, and removes it when no recorded source produces it;
+  differ, and removes it when no recorded source produces it; files that are
+  already identical are left in place and are not listed in `copied`;
 - keeps the tool-owned `github/` subfolder, `*.json` caches, the personal
   `my-voice.md` guide, non-CV files at the root, and every file inside a
   knowledge-base subdirectory (cleanup only manages root-level supported files);
@@ -216,7 +217,8 @@ absolute paths recorded by `jho init` or added by `jho kb add`. A re-sync:
   source (`SOURCE_NOT_FOUND`, `NO_SUPPORTED_DOCS`, or `RESERVED_FILE`), and
   still applies the remaining sources;
 - leaves the knowledge base untouched when no source contributes a document:
-  the previous tree is restored, never cleared into an empty result;
+  the real tree is never written, and an absent KB stays absent (no empty
+  directory is created);
 - rolls back the whole sync and exits non-zero when a file cannot be copied
   (for example a destination that is a directory), restoring the snapshot.
 

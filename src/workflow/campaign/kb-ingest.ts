@@ -121,6 +121,7 @@ async function runIngest(
   campaignRoot: string,
   sources: readonly string[],
   options: IngestOptions,
+  kbDirOverride?: string,
 ): Promise<KbIngestResult> {
   const result: KbIngestResult = {
     copied: [],
@@ -137,7 +138,7 @@ async function runIngest(
     return result;
   }
 
-  const kbDir = resolveKnowledgeBaseDir(campaignRoot);
+  const kbDir = kbDirOverride ?? resolveKnowledgeBaseDir(campaignRoot);
   await mkdir(kbDir, { recursive: true });
 
   for (const source of sources) {
@@ -463,28 +464,63 @@ export async function listKnowledgeBase(campaignRoot: string): Promise<string[]>
   return listKbDocRelPaths(kbDir, kbDir);
 }
 
-async function clearManagedDocs(kbDir: string): Promise<void> {
+/**
+ * Merge a freshly ingested staging knowledge base into the real one, writing
+ * only files whose bytes differ (or that are missing) and removing managed root
+ * files that no source produces. Preserves my-voice.md, *.json caches,
+ * subdirectories and the github/ folder, so unchanged docs are not rewritten
+ * and `copied` reflects what actually changed.
+ *
+ * @param kbDir - The real knowledge-base directory.
+ * @param stagingDir - The fully ingested staging knowledge base.
+ * @returns The relative paths of the files written this run.
+ */
+async function mergeStagedKnowledgeBase(kbDir: string, stagingDir: string): Promise<string[]> {
+  const staged = await listKbDocRelPaths(stagingDir, stagingDir);
+  const stagedRoot = new Set(staged.filter((rel) => !rel.includes('/')));
+  const copied: string[] = [];
+
+  for (const rel of staged) {
+    const source = join(stagingDir, rel);
+    const dest = join(kbDir, rel);
+    if (await pathExists(dest)) {
+      const destStat = await stat(dest);
+      if (destStat.isDirectory()) {
+        throw new KbError(`Destination "${rel}" is a directory.`);
+      }
+      if (await filesEqual(source, dest)) {
+        continue;
+      }
+    }
+    // Remove first so a symlink at the destination is replaced rather than
+    // written through; the staged source then wins.
+    await rm(dest, { force: true });
+    await mkdir(dirname(dest), { recursive: true });
+    await copyFile(source, dest);
+    copied.push(rel);
+  }
+
   const entries = await readdir(kbDir, { withFileTypes: true });
   for (const entry of entries) {
-    if (entry.name === 'github') {
+    if (!entry.isFile()) {
+      // Preserve user subdirectories, github/ and anything else that is not a
+      // managed root file.
       continue;
     }
     if (isMyVoiceFile(entry.name)) {
       continue;
     }
-    if (entry.isFile() && extname(entry.name).toLowerCase() === '.json') {
-      continue;
-    }
-    if (!entry.isFile()) {
-      // Preserve user subdirs — we only manage individual files.
-      continue;
-    }
     if (!CV_EXTENSIONS.includes(extname(entry.name).toLowerCase())) {
-      // Skip files we don't manage.
+      // Preserve caches, non-CV files and anything unmanaged.
+      continue;
+    }
+    if (stagedRoot.has(entry.name)) {
       continue;
     }
     await rm(join(kbDir, entry.name), { recursive: true, force: true });
   }
+
+  return copied;
 }
 
 /**
@@ -586,17 +622,15 @@ export async function syncKnowledgeBase(
   let snapshotComplete = false;
   let snapshotStarted = false;
   let previousPaths: string[] = [];
+  let modifying = false;
+  const staging = await mkdtemp(join(tmpdir(), 'jho-kb-sync-stage-'));
+
   try {
     if (existed) {
       snapshotStarted = true;
       previousPaths = await listKnowledgeBase(campaignRoot);
-      backup = await mkdtemp(join(tmpdir(), 'jho-kb-sync-'));
+      backup = await mkdtemp(join(tmpdir(), 'jho-kb-sync-backup-'));
       await cp(kbDir, join(backup, 'kb'), { recursive: true });
-      snapshotComplete = true;
-      await clearManagedDocs(kbDir);
-    } else {
-      // Nothing to snapshot; the KB did not exist, so a pull failure should
-      // still drop the partial output.
       snapshotComplete = true;
     }
 
@@ -608,7 +642,7 @@ export async function syncKnowledgeBase(
     };
 
     for (const source of sources) {
-      const batch = await ingestKnowledgeBaseBatch(campaignRoot, [source]);
+      const batch = await runIngest(campaignRoot, [source], { dedupe: true }, staging);
       const hardFailures = batch.failures.filter(
         (failure) => !isSyncIgnorableIngestCode(failure.code),
       );
@@ -617,7 +651,6 @@ export async function syncKnowledgeBase(
       }
       if (batch.ingestedSources.length > 0) {
         result.ingestedSources.push(source);
-        result.copied.push(...batch.copied);
       } else {
         const skip = toSyncSkip(source, batch.failures[0]);
         result.skippedSources.push(skip);
@@ -626,61 +659,59 @@ export async function syncKnowledgeBase(
     }
 
     if (result.ingestedSources.length === 0) {
-      if (existed && backup) {
-        // No source contributed a document: restore the snapshot so the KB is
-        // left untouched instead of cleared into an empty result.
-        await restoreKnowledgeBase(kbDir, join(backup, 'kb'));
-        result.paths = previousPaths;
-        return result;
-      }
-      result.paths = await listKnowledgeBase(campaignRoot);
+      // Everything was ingested into staging only, so the real KB was never
+      // touched: it stays byte-identical, and an absent KB stays absent (no
+      // empty directory left behind).
+      result.paths = existed ? previousPaths : [];
       return result;
     }
 
+    modifying = true;
+    result.copied = await mergeStagedKnowledgeBase(kbDir, staging);
     result.paths = await listKnowledgeBase(campaignRoot);
     return result;
   } catch (err) {
-    if (!snapshotComplete) {
-      if (snapshotStarted) {
-        // The snapshot failed before the clear: the KB is intact and the
-        // partially written backup is removed by the finally. Surface a
-        // KbError instead of letting a raw cp/mkdtemp error escape.
-        throw new KbError(
-          `Failed to back up the knowledge base before re-sync: ${errorMessage(err)}`,
-        );
-      }
-      throw err instanceof KbError ? err : new KbError(errorMessage(err));
+    if (!snapshotComplete && snapshotStarted) {
+      // The snapshot failed before any write: the KB is intact and the partial
+      // backup is removed by the finally. Surface a KbError instead of letting
+      // a raw cp/mkdtemp error escape.
+      throw new KbError(
+        `Failed to back up the knowledge base before re-sync: ${errorMessage(err)}`,
+      );
     }
-    try {
-      if (backup) {
-        await restoreKnowledgeBase(kbDir, join(backup, 'kb'));
-      } else {
-        // The KB did not exist before the sync; drop the partial output.
-        await rm(kbDir, { recursive: true, force: true });
+    if (modifying) {
+      try {
+        if (backup) {
+          await restoreKnowledgeBase(kbDir, join(backup, 'kb'));
+        } else {
+          // The KB did not exist before the sync; drop the partial output.
+          await rm(kbDir, { recursive: true, force: true });
+        }
+      } catch (restoreErr) {
+        // Keep the backup: the KB may be missing or partial, and it is the only
+        // recoverable copy. Surface both errors and point at the backup.
+        keepBackup = true;
+        log.error({ err, restoreErr, backup }, 'kb.sync.restore_failed');
+        if (backup) {
+          throw new KbError(
+            `Failed to re-sync knowledge base: ${errorMessage(err)}. ` +
+              `Restore also failed (${errorMessage(restoreErr)}); ` +
+              `the previous knowledge base is backed up at ${join(backup, 'kb')}`,
+          );
+        }
+        throw err;
       }
-    } catch (restoreErr) {
-      // Keep the backup: the KB may be missing or partial, and it is the only
-      // recoverable copy. Surface both errors and point at the backup.
-      keepBackup = true;
-      log.error({ err, restoreErr, backup }, 'kb.sync.restore_failed');
-      if (backup) {
-        throw new KbError(
-          `Failed to re-sync knowledge base: ${errorMessage(err)}. ` +
-            `Restore also failed (${errorMessage(restoreErr)}); ` +
-            `the previous knowledge base is backed up at ${join(backup, 'kb')}`,
-        );
-      }
-      throw err;
     }
     throw err;
   } finally {
-    if (backup && !keepBackup) {
-      // Success, successful restore, or an incomplete snapshot: the backup is
-      // no longer needed (or is the partial one to clean up).
-      await rm(backup, { recursive: true, force: true }).catch((cleanupErr) => {
-        log.warn({ cleanupErr }, 'kb.sync.backup_cleanup_failed');
-      });
-    }
+    // Remove the staging copy and, unless it is the only recoverable copy, the
+    // backup. Cleanup failures must not mask the sync result.
+    await Promise.all([
+      rm(staging, { recursive: true, force: true }),
+      backup && !keepBackup ? rm(backup, { recursive: true, force: true }) : Promise.resolve(),
+    ]).catch((cleanupErr) => {
+      log.warn({ cleanupErr }, 'kb.sync.temp_cleanup_failed');
+    });
   }
 }
 
