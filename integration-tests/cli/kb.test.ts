@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { writeFile, readFile } from 'node:fs/promises';
+import { writeFile, readFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { runCommand } from '../../src/cli/tests/helpers.js';
 import { kbCommand } from '../../src/cli/commands/kb.js';
@@ -70,6 +70,31 @@ describe('CLI: kb command', () => {
     expect(second.exitCode).toBe(0);
     expect(second.stdout).toContain('Skipped 1 file(s)');
     expect(second.stdout).toContain('already up to date');
+  });
+
+  it('kb update restores the KB when a recorded source fails to re-pull', async () => {
+    const campaignRoot = join(env.dataRoot, 'campaigns', 'default');
+    await mkdir(join(campaignRoot, 'knowledge-base'), { recursive: true });
+    await writeFile(join(campaignRoot, 'knowledge-base', 'manual.md'), 'manual');
+
+    const sourceDir = join(env.testHome, 'mixed-source');
+    await mkdir(sourceDir, { recursive: true });
+    await writeFile(join(sourceDir, 'good.md'), 'good');
+    await writeFile(join(sourceDir, 'bad.md'), 'bad');
+    await mkdir(join(campaignRoot, 'knowledge-base', 'bad.md'), { recursive: true });
+
+    const add = await runCommand(kbCommand, ['kb', 'add', sourceDir]);
+    expect(add.exitCode).toBe(1);
+
+    const config = JSON.parse(await readFile(join(campaignRoot, 'config.json'), 'utf8'));
+    expect(config.knowledgeBase.sources).toContain(sourceDir);
+
+    const update = await runCommand(kbCommand, ['kb', 'update']);
+    expect(update.exitCode).toBe(1);
+    expect(await readFile(join(campaignRoot, 'knowledge-base', 'manual.md'), 'utf8')).toBe(
+      'manual',
+    );
+    expect(await readFile(join(campaignRoot, 'knowledge-base', 'good.md'), 'utf8')).toBe('good');
   });
 
   it('kb update re-syncs knowledge base', async () => {

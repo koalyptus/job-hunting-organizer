@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { writeFile, mkdir, rm, readFile, symlink } from 'node:fs/promises';
+import { writeFile, mkdir, rm, readFile, symlink, chmod, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
@@ -509,6 +509,49 @@ describe('kb-ingest batch dedupe and per-file failures', () => {
     expect(result.failures).toHaveLength(1);
     expect(result.failures[0]?.message).toContain('sub/notes.md');
     expect(result.ingestedSources).toEqual([folder]);
+  });
+
+  it('sync restores the knowledge base when a recorded source fails to re-pull', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'manual.md'), 'manual');
+    await writeFile(join(kbDir, 'good.md'), 'good old');
+    await mkdir(join(kbDir, 'bad.md'), { recursive: true });
+
+    const folder = join(testDir, 'source', 'sync-mixed');
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, 'good.md'), 'good new');
+    await writeFile(join(folder, 'bad.md'), 'bad new');
+
+    await expect(syncKnowledgeBase(campaignRoot, [folder])).rejects.toThrow(KbError);
+
+    expect(await readFile(join(kbDir, 'manual.md'), 'utf8')).toBe('manual');
+    expect(await readFile(join(kbDir, 'good.md'), 'utf8')).toBe('good old');
+    expect((await stat(join(kbDir, 'bad.md'))).isDirectory()).toBe(true);
+  });
+
+  it('contains an unreadable subdirectory and still records the folder', async () => {
+    if (process.platform === 'win32' || (process.getuid?.() ?? 1) === 0) {
+      expect(true).toBe(true); // permission-based test skipped on Windows/root
+      return;
+    }
+    const folder = join(testDir, 'source', 'partial-read');
+    await mkdir(join(folder, 'good'), { recursive: true });
+    await writeFile(join(folder, 'good', 'a.md'), 'a');
+    await mkdir(join(folder, 'locked'), { recursive: true });
+    await writeFile(join(folder, 'locked', 'b.md'), 'b');
+    await chmod(join(folder, 'locked'), 0o000);
+
+    try {
+      const result = await ingestKnowledgeBaseBatch(campaignRoot, [folder]);
+
+      expect(result.copied).toEqual(['good/a.md']);
+      expect(result.failures).toHaveLength(1);
+      expect(result.failures[0]?.code).toBe('COPY_FAILED');
+      expect(result.failures[0]?.message).toContain('locked');
+      expect(result.ingestedSources).toEqual([folder]);
+    } finally {
+      await chmod(join(folder, 'locked'), 0o700);
+    }
   });
 
   it('rejects an empty batch', async () => {

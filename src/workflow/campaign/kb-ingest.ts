@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { copyFile, readdir, stat, mkdir, rm, lstat } from 'node:fs/promises';
+import { copyFile, readdir, stat, mkdir, rm, lstat, cp, mkdtemp } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
 import { pipeline } from 'node:stream/promises';
 import type { Stats } from 'node:fs';
 import { resolveKnowledgeBaseDir, DEFAULT_MY_VOICE_FILENAME } from '../../lib/paths.js';
@@ -257,7 +258,21 @@ async function walkIngest(
       if (item.name === KB_GITHUB) {
         continue;
       }
-      const child = await walkIngest(kbDir, abs, sourceRoot, options, result);
+      let child: WalkOutcome;
+      try {
+        child = await walkIngest(kbDir, abs, sourceRoot, options, result);
+      } catch (err) {
+        // Contain the failure per subdirectory: keep the files already copied
+        // and report the unreadable subtree instead of aborting the whole walk.
+        result.failures.push(
+          makeIngestFailure(
+            abs,
+            'COPY_FAILED',
+            `Failed to read directory ${abs}: ${errorMessage(err)}`,
+          ),
+        );
+        continue;
+      }
       sawSupported = sawSupported || child.sawSupported;
       hadSuccess = hadSuccess || child.hadSuccess;
       continue;
@@ -390,6 +405,30 @@ export async function listKnowledgeBase(campaignRoot: string): Promise<string[]>
   return listKbDocRelPaths(kbDir, kbDir);
 }
 
+async function clearManagedDocs(kbDir: string): Promise<void> {
+  const entries = await readdir(kbDir, { withFileTypes: true });
+  for (const entry of entries) {
+    if (entry.name === 'github') {
+      continue;
+    }
+    if (isMyVoiceFile(entry.name)) {
+      continue;
+    }
+    if (entry.isFile() && extname(entry.name).toLowerCase() === '.json') {
+      continue;
+    }
+    if (!entry.isFile()) {
+      // Preserve user subdirs — we only manage individual files.
+      continue;
+    }
+    if (!CV_EXTENSIONS.includes(extname(entry.name).toLowerCase())) {
+      // Skip files we don't manage.
+      continue;
+    }
+    await rm(join(kbDir, entry.name), { recursive: true, force: true });
+  }
+}
+
 /**
  * Re-sync the knowledge base. When `sources` is non-empty, docs are
  * re-pulled from those external paths (the existing user docs are cleared
@@ -399,9 +438,14 @@ export async function listKnowledgeBase(campaignRoot: string): Promise<string[]>
  * `jho kb add` are left untouched and reported back. This means `jho kb update`
  * always reflects the current folder state and never errors on an empty source
  * list.
+ *
+ * Before clearing, the KB is snapshotted; if any source fails to re-pull, the
+ * snapshot is restored so a failed update cannot leave the KB cleared or
+ * partially repopulated.
  * @param campaignRoot - Absolute path to the campaign root.
  * @param sources - Source paths recorded at init (may be empty).
  * @returns The list of destination relative paths now present in the KB.
+ * @throws {KbError} If a source exists but cannot be re-pulled; the KB is restored.
  */
 export async function syncKnowledgeBase(
   campaignRoot: string,
@@ -414,42 +458,39 @@ export async function syncKnowledgeBase(
     return listKnowledgeBase(campaignRoot);
   }
 
-  // Clear existing managed docs (keep github/, *.json, my-voice.md, and any
-  // other user files). Only files with known doc extensions are removed; user
-  // subdirs and other files are preserved so manual additions survive a re-sync.
-  if (await pathExists(kbDir)) {
-    const entries = await readdir(kbDir, { withFileTypes: true });
-    for (const entry of entries) {
-      if (entry.name === 'github') {
-        continue;
-      }
-      if (isMyVoiceFile(entry.name)) {
-        continue;
-      }
-      if (entry.isFile() && extname(entry.name).toLowerCase() === '.json') {
-        continue;
-      }
-      if (!entry.isFile()) {
-        // Preserve user subdirs — we only manage individual files.
-        continue;
-      }
-      if (!CV_EXTENSIONS.includes(extname(entry.name).toLowerCase())) {
-        // Skip files we don't manage.
-        continue;
-      }
-      await rm(join(kbDir, entry.name), { recursive: true, force: true });
-    }
+  const existed = await pathExists(kbDir);
+  let backup: string | undefined;
+  if (existed) {
+    backup = await mkdtemp(join(tmpdir(), 'jho-kb-sync-'));
+    await cp(kbDir, join(backup, 'kb'), { recursive: true });
   }
 
-  const copied: string[] = [];
-  for (const source of sources) {
-    if (!(await pathExists(source))) {
-      log.warn({ source }, 'kb.sync.source_missing');
-      continue;
+  try {
+    if (existed) {
+      await clearManagedDocs(kbDir);
     }
-    copied.push(...(await ingestKnowledgeBase(campaignRoot, source)));
+    const copied: string[] = [];
+    for (const source of sources) {
+      if (!(await pathExists(source))) {
+        log.warn({ source }, 'kb.sync.source_missing');
+        continue;
+      }
+      copied.push(...(await ingestKnowledgeBase(campaignRoot, source)));
+    }
+    return copied;
+  } catch (err) {
+    // Restore the pre-sync KB: drop anything the partial pull wrote and put
+    // the snapshot back, so a failed sync never leaves the KB cleared.
+    await rm(kbDir, { recursive: true, force: true });
+    if (backup) {
+      await cp(join(backup, 'kb'), kbDir, { recursive: true });
+    }
+    throw err;
+  } finally {
+    if (backup) {
+      await rm(backup, { recursive: true, force: true });
+    }
   }
-  return copied;
 }
 
 async function listKbDocRelPaths(root: string, dir: string): Promise<string[]> {
