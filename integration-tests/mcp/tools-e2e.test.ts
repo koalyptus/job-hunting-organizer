@@ -1297,7 +1297,32 @@ describe('MCP tool handlers: kb_add and kb_update (real core)', () => {
     });
 
     const parsed = JSON.parse(getTextContent(result));
-    expect(parsed.copied).toBeGreaterThanOrEqual(1);
+    expect(Array.isArray(parsed.copied)).toBe(true);
+    expect(parsed.copied.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('kb_add returns partial results when one path is missing', async () => {
+    const tmpDir = join(env.testHome, 'kb-source-partial');
+    await mkdir(tmpDir, { recursive: true });
+    await writeFile(join(tmpDir, 'notes.md'), '# Interview Notes\n\nPractice STAR method.');
+
+    const { client } = await createTestServer(registerKbAdd);
+
+    const result = await client.callTool({
+      name: 'kb_add',
+      arguments: {
+        campaign: 'default',
+        paths: [tmpDir, join(env.testHome, 'missing.md')],
+      },
+    });
+
+    expect(result.isError ?? false).toBe(false);
+    const parsed = JSON.parse(getTextContent(result));
+    expect(parsed.ok).toBe(true);
+    expect(parsed.copied).toContain('notes.md');
+    expect(parsed.failures).toHaveLength(1);
+    expect(parsed.failures[0].code).toBe('SOURCE_NOT_FOUND');
+    expect(parsed.ingestedSources).toContain(tmpDir);
   });
 
   it('kb_update syncs knowledge base', async () => {

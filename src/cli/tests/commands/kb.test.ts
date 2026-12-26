@@ -80,7 +80,7 @@ describe('kb command', () => {
     ).resolves.toBe('notes');
   });
 
-  it('add errors when no supported docs are found', async () => {
+  it('add errors when a single unsupported file is given', async () => {
     await setupCampaign();
     const srcDir = await mkdtemp(`${home}/jho-kb-src-`);
     const srcFile = join(srcDir, 'data.bin');
@@ -89,7 +89,8 @@ describe('kb command', () => {
     const { stderr, exitCode } = await runCommand(kbCommand, ['kb', 'add', srcFile]);
 
     expect(exitCode).toBe(1);
-    expect(stderr).toContain('No supported docs found');
+    expect(stderr).toContain('Unsupported file type');
+    expect(stderr).toContain('.bin');
   });
 
   it('add copies only supported docs from a mixed folder', async () => {
@@ -150,7 +151,7 @@ describe('kb command', () => {
 
   it('add surfaces ingestion errors and exits non-zero', async () => {
     await setupCampaign();
-    vi.spyOn(kbIngest, 'ingestKnowledgeBase').mockRejectedValue(new kbIngest.KbError('boom'));
+    vi.spyOn(kbIngest, 'ingestKnowledgeBaseBatch').mockRejectedValue(new kbIngest.KbError('boom'));
 
     const { stderr, exitCode } = await runCommand(kbCommand, ['kb', 'add', '/tmp/x.md']);
 
@@ -170,7 +171,7 @@ describe('kb command', () => {
 
   it('add re-throws unexpected non-KbError errors', async () => {
     await setupCampaign();
-    vi.spyOn(kbIngest, 'ingestKnowledgeBase').mockRejectedValue(new Error('weird'));
+    vi.spyOn(kbIngest, 'ingestKnowledgeBaseBatch').mockRejectedValue(new Error('weird'));
 
     await expect(runCommand(kbCommand, ['kb', 'add', '/tmp/x.md'])).rejects.toThrow('weird');
   });

@@ -118,16 +118,39 @@ authoritative):
 - **CLI/local path mode:** absolute paths and paths relative to the campaign
   root are accepted (existing behavior; relative is resolved against the
   campaign root, not the process cwd). The local operator is the trust boundary
-  and symlinks in the source are followed. This mode is intended not to be
-  exposed by the HTTP bridge, but registration is currently transport-agnostic;
-  #212 must close that gap (see Enforcement status above).
+  and a symlink source is followed; entries inside a scanned folder that are
+  symlinks or other non-regular files are not followed and are reported in
+  `ignored`. This mode is intended not to be exposed by the HTTP bridge, but
+  registration is currently transport-agnostic; #212 must close that gap (see
+  Enforcement status above).
 - **If a path mode is ever added to the bridge:** resolve against an explicit
   allowlisted root, reject absolute paths and `..`, `lstat` and reject symlinks
   that resolve outside the root, reject non-regular files (devices, FIFOs,
   sockets), and cap bytes while copying so a huge source cannot exhaust memory.
   Not shipped by this spike.
-- **Collisions/dedupe:** #210 decides whether a re-add is a no-op or a clear
-  error/suffix. This contract only guarantees a safe destination inside the KB.
+- **Collisions/dedupe:** decided in #210 (see "Dedupe decision" below). This
+  contract only guarantees a safe destination inside the KB.
+
+## Dedupe decision (recorded by #210)
+
+Re-adding content whose bytes are already at the destination is a no-op: the
+path is reported in `skipped`, not `copied`, and not as a failure. If the
+destination exists with different bytes at the same relative path, it is
+replaced and reported in `copied`. While scanning a folder, unsupported
+extensions and the tool-owned `my-voice.md` are collected in `ignored` so the
+caller can show what was left out; they do not fail the batch. A missing
+source, a symlinked destination, or a copy failure is a per-file entry in
+`failures` and does not abort the batch.
+
+Path-based results (`jho kb add`, path-based `kb_add`) include `skipped` and
+`ignored` alongside the contract's `copied`/`failures`, plus `ingestedSources`
+(the absolute source paths that produced at least one ingested document —
+copied or skipped — used to update `knowledgeBase.sources`; a source whose
+files all fail is not listed). The file-based tool (#212) uses the same result
+fields, with `ingestedSources` empty because it carries no source paths.
+Path-mode failure codes: `INVALID_REQUEST`,
+`SOURCE_NOT_FOUND`, `UNSUPPORTED_TYPE`, `NO_SUPPORTED_DOCS`, `RESERVED_FILE`,
+`SYMLINK_DESTINATION`, `COPY_FAILED`, `INVALID_SOURCE`.
 
 ## Error shape
 
@@ -151,7 +174,9 @@ Per-file failures do not fail the batch. The MCP result is JSON text:
 (empty batch, too many files) returns an MCP error (`isError: true`) with
 `{ "ok": false, "error": { "code": "TOO_MANY_FILES", "message": "..." } }`.
 If every file fails per-file validation, the result is still `ok: true` with an
-empty `copied` and the failures, so the UI can show each reason.
+empty `copied` and the failures, so the UI can show each reason. Path-based
+results additionally return `skipped` and `ignored` (see the dedupe decision
+above).
 
 Codes: `INVALID_REQUEST`, `TOO_MANY_FILES`, `FILE_TOO_LARGE`, `BATCH_TOO_LARGE`,
 `UNSUPPORTED_TYPE`, `INVALID_FILENAME`, `RESERVED_FILE`, `WINDOWS_RESERVED_NAME`,
@@ -166,7 +191,9 @@ Codes: `INVALID_REQUEST`, `TOO_MANY_FILES`, `FILE_TOO_LARGE`, `BATCH_TOO_LARGE`,
   not-yet-existing tool.
 - No UI file picker (#173).
 - Existing `jho kb add`, `jho kb update`, and path-based `kb_add` behavior is
-  unchanged; `knowledge-base.sources` semantics are unchanged (#211).
+  unchanged apart from the #210 ingest decisions above: identical re-adds are
+  no-ops and per-file errors no longer fail the whole batch;
+  `knowledgeBase.sources` semantics are unchanged (#211).
 
 ## Status
 
