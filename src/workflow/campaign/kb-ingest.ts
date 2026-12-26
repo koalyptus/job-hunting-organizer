@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { copyFile, readdir, stat, mkdir, rm, lstat, cp, mkdtemp } from 'node:fs/promises';
+import { copyFile, readdir, stat, mkdir, rm, lstat, cp, mkdtemp, rename } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pipeline } from 'node:stream/promises';
@@ -430,6 +430,32 @@ async function clearManagedDocs(kbDir: string): Promise<void> {
 }
 
 /**
+ * Restore `backupKb` to `kbDir` using a staging copy and renames on the same
+ * filesystem, so the KB is never absent for long. If the swap fails, the
+ * partial KB is put back and the error propagates; the caller keeps the
+ * backup.
+ */
+async function restoreKnowledgeBase(kbDir: string, backupKb: string): Promise<void> {
+  const parent = dirname(kbDir);
+  const staging = await mkdtemp(join(parent, '.jho-kb-restore-'));
+  try {
+    await cp(backupKb, staging, { recursive: true });
+    const retired = join(parent, `.jho-kb-retired-${process.pid}-${Date.now()}`);
+    await rename(kbDir, retired);
+    try {
+      await rename(staging, kbDir);
+    } catch (err) {
+      // Put the partial KB back before rethrowing; the backup is still intact.
+      await rename(retired, kbDir);
+      throw err;
+    }
+    await rm(retired, { recursive: true, force: true }).catch(() => {});
+  } finally {
+    await rm(staging, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/**
  * Re-sync the knowledge base. When `sources` is non-empty, docs are
  * re-pulled from those external paths (the existing user docs are cleared
  * first, but the tool-owned `github/` subfolder, `*.json` caches, and the
@@ -440,8 +466,9 @@ async function clearManagedDocs(kbDir: string): Promise<void> {
  * list.
  *
  * Before clearing, the KB is snapshotted; if any source fails to re-pull, the
- * snapshot is restored so a failed update cannot leave the KB cleared or
- * partially repopulated.
+ * snapshot is restored via a staging copy and rename, so a failed update
+ * cannot leave the KB cleared or partially repopulated. If the restore itself
+ * fails, the snapshot is kept and both errors are reported with its path.
  * @param campaignRoot - Absolute path to the campaign root.
  * @param sources - Source paths recorded at init (may be empty).
  * @returns The list of destination relative paths now present in the KB.
@@ -465,6 +492,7 @@ export async function syncKnowledgeBase(
     await cp(kbDir, join(backup, 'kb'), { recursive: true });
   }
 
+  let restored = false;
   try {
     if (existed) {
       await clearManagedDocs(kbDir);
@@ -479,16 +507,35 @@ export async function syncKnowledgeBase(
     }
     return copied;
   } catch (err) {
-    // Restore the pre-sync KB: drop anything the partial pull wrote and put
-    // the snapshot back, so a failed sync never leaves the KB cleared.
-    await rm(kbDir, { recursive: true, force: true });
-    if (backup) {
-      await cp(join(backup, 'kb'), kbDir, { recursive: true });
+    try {
+      if (backup) {
+        // Restore via staging+rename; the backup is removed only once the
+        // restore has completed successfully.
+        await restoreKnowledgeBase(kbDir, join(backup, 'kb'));
+      } else {
+        // The KB did not exist before the sync; drop the partial output.
+        await rm(kbDir, { recursive: true, force: true });
+      }
+      restored = true;
+    } catch (restoreErr) {
+      // Keep the backup: the KB may be missing or partial, and it is the only
+      // recoverable copy. Surface both errors and point at the backup.
+      log.error({ err, restoreErr, backup }, 'kb.sync.restore_failed');
+      if (backup) {
+        throw new KbError(
+          `Failed to re-sync knowledge base: ${errorMessage(err)}. ` +
+            `Restore also failed (${errorMessage(restoreErr)}); ` +
+            `the previous knowledge base is backed up at ${join(backup, 'kb')}`,
+        );
+      }
+      throw err;
     }
     throw err;
   } finally {
-    if (backup) {
-      await rm(backup, { recursive: true, force: true });
+    if (backup && restored) {
+      await rm(backup, { recursive: true, force: true }).catch((cleanupErr) => {
+        log.warn({ cleanupErr }, 'kb.sync.backup_cleanup_failed');
+      });
     }
   }
 }

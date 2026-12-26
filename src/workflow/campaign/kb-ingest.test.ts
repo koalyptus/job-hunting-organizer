@@ -529,6 +529,49 @@ describe('kb-ingest batch dedupe and per-file failures', () => {
     expect((await stat(join(kbDir, 'bad.md'))).isDirectory()).toBe(true);
   });
 
+  const canTestReadOnlyFs = process.platform !== 'win32' && (process.getuid?.() ?? 1) !== 0;
+
+  it.skipIf(!canTestReadOnlyFs)(
+    'keeps the backup and reports both errors when the restore fails',
+    async () => {
+      const kbDir = join(campaignRoot, 'knowledge-base');
+      await writeFile(join(kbDir, 'manual.md'), 'manual');
+      await writeFile(join(kbDir, 'good.md'), 'good old');
+      await mkdir(join(kbDir, 'bad.md'), { recursive: true });
+
+      const folder = join(testDir, 'source', 'sync-restore-fail');
+      await mkdir(folder, { recursive: true });
+      await writeFile(join(folder, 'good.md'), 'good new');
+      await writeFile(join(folder, 'bad.md'), 'bad new');
+
+      // The clear (inside the writable KB dir) succeeds, but the restore cannot
+      // stage a replacement because the campaign root is read-only.
+      await chmod(campaignRoot, 0o555);
+      let backupKb: string | undefined;
+      try {
+        const err = await syncKnowledgeBase(campaignRoot, [folder]).catch((e) => e);
+        expect(err).toBeInstanceOf(KbError);
+        expect(err.message).toContain('bad.md');
+        expect(err.message).toContain('Restore also failed');
+        const match = /backed up at (.+)$/.exec(err.message);
+        expect(match).not.toBeNull();
+        const backup = match?.[1];
+        expect(backup).toBeDefined();
+        if (!backup) {
+          throw new Error('missing backup path');
+        }
+        backupKb = backup;
+        expect(await readFile(join(backupKb, 'manual.md'), 'utf8')).toBe('manual');
+        expect(await readFile(join(backupKb, 'good.md'), 'utf8')).toBe('good old');
+      } finally {
+        await chmod(campaignRoot, 0o755);
+        if (backupKb) {
+          await rm(dirname(backupKb), { recursive: true, force: true });
+        }
+      }
+    },
+  );
+
   it('contains an unreadable subdirectory and still records the folder', async () => {
     if (process.platform === 'win32' || (process.getuid?.() ?? 1) === 0) {
       expect(true).toBe(true); // permission-based test skipped on Windows/root
