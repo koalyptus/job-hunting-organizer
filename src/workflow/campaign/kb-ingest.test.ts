@@ -1,8 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { writeFile, mkdir, rm, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { writeFile, mkdir, rm, readdir, readFile, symlink, chmod, stat } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { ingestKnowledgeBase, listKnowledgeBase, syncKnowledgeBase } from './kb-ingest.js';
+import {
+  ingestKnowledgeBase,
+  ingestKnowledgeBaseBatch,
+  KbError,
+  listKnowledgeBase,
+  syncKnowledgeBase,
+} from './kb-ingest.js';
 import { loadKnowledgeBaseContext } from './kb-context.js';
 import { pathExists } from '../../lib/fs.js';
 import { CV_EXTENSIONS, KB_GITHUB } from '../../lib/constants.js';
@@ -291,5 +297,378 @@ describe('kb-ingest list and ingest edge cases', () => {
     const result = await syncKnowledgeBase(campaignRoot, []);
 
     expect(result).toEqual(['existing.md']);
+  });
+});
+
+describe('kb-ingest batch dedupe and per-file failures', () => {
+  let testDir: string;
+  let campaignRoot: string;
+
+  beforeEach(async () => {
+    testDir = join(tmpdir(), `jho-kb-batch-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    campaignRoot = join(testDir, 'campaign');
+    await mkdir(join(campaignRoot, 'knowledge-base'), { recursive: true });
+  });
+
+  afterEach(async () => {
+    await rm(testDir, { recursive: true, force: true });
+  });
+
+  async function writeSource(relativePath: string, content: string): Promise<string> {
+    const source = join(testDir, 'source', relativePath);
+    await mkdir(dirname(source), { recursive: true });
+    await writeFile(source, content, 'utf8');
+    return source;
+  }
+
+  it('copies files and reports them in a batch result', async () => {
+    const folder = join(testDir, 'source', 'set');
+    await mkdir(join(folder, 'sub'), { recursive: true });
+    await writeFile(join(folder, 'a.md'), 'A');
+    await writeFile(join(folder, 'sub', 'b.txt'), 'B');
+
+    const result = await ingestKnowledgeBaseBatch(campaignRoot, [folder]);
+
+    expect(result.copied.sort()).toEqual(['a.md', 'sub/b.txt']);
+    expect(result.skipped).toEqual([]);
+    expect(result.ignored).toEqual([]);
+    expect(result.failures).toEqual([]);
+    expect(result.ingestedSources).toEqual([folder]);
+    expect(await readFile(join(campaignRoot, 'knowledge-base', 'sub/b.txt'), 'utf8')).toBe('B');
+  });
+
+  it('copies a single file to the KB root using its basename', async () => {
+    const nested = await writeSource('sub/deep.txt', 'D');
+
+    const result = await ingestKnowledgeBaseBatch(campaignRoot, [nested]);
+
+    expect(result.copied).toEqual(['deep.txt']);
+  });
+
+  it('skips re-adding identical content and replaces changed content', async () => {
+    const source = await writeSource('notes.md', 'v1');
+    await ingestKnowledgeBaseBatch(campaignRoot, [source]);
+
+    const second = await ingestKnowledgeBaseBatch(campaignRoot, [source]);
+    expect(second.copied).toEqual([]);
+    expect(second.skipped).toEqual(['notes.md']);
+    expect(second.failures).toEqual([]);
+
+    await writeFile(source, 'v2', 'utf8');
+    const third = await ingestKnowledgeBaseBatch(campaignRoot, [source]);
+    expect(third.copied).toEqual(['notes.md']);
+    expect(third.failures).toEqual([]);
+    expect(await readFile(join(campaignRoot, 'knowledge-base', 'notes.md'), 'utf8')).toBe('v2');
+  });
+
+  it('skips identical files when re-adding a whole folder', async () => {
+    const folder = join(testDir, 'source', 'set');
+    await mkdir(join(folder, 'sub'), { recursive: true });
+    await writeFile(join(folder, 'a.md'), 'A');
+    await writeFile(join(folder, 'sub', 'b.txt'), 'B');
+
+    await ingestKnowledgeBaseBatch(campaignRoot, [folder]);
+    const second = await ingestKnowledgeBaseBatch(campaignRoot, [folder]);
+
+    expect(second.copied).toEqual([]);
+    expect(second.skipped.sort()).toEqual(['a.md', 'sub/b.txt']);
+    expect(second.failures).toEqual([]);
+  });
+
+  it('reports a missing source without failing the rest of the batch', async () => {
+    const good = await writeSource('good.md', 'good');
+    const missing = join(testDir, 'source', 'missing.md');
+
+    const result = await ingestKnowledgeBaseBatch(campaignRoot, [good, missing]);
+
+    expect(result.copied).toEqual(['good.md']);
+    expect(result.ingestedSources).toEqual([good]);
+    expect(result.failures).toHaveLength(1);
+    expect(result.failures[0]).toMatchObject({ name: missing, code: 'SOURCE_NOT_FOUND' });
+    expect(result.failures[0]?.message).toContain('missing.md');
+  });
+
+  it('reports an explicitly unsupported file as a per-file failure', async () => {
+    const bad = await writeSource('bad.exe', 'binary');
+
+    const result = await ingestKnowledgeBaseBatch(campaignRoot, [bad]);
+
+    expect(result.copied).toEqual([]);
+    expect(result.failures).toHaveLength(1);
+    expect(result.failures[0]).toMatchObject({ name: bad, code: 'UNSUPPORTED_TYPE' });
+    expect(result.failures[0]?.message).toContain('.exe');
+    expect(result.failures[0]?.message).toContain('.pdf, .docx, .md, .txt');
+  });
+
+  it('ignores unsupported files while scanning a folder but still copies supported ones', async () => {
+    const folder = join(testDir, 'source', 'folder');
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, 'keep.md'), 'keep');
+    await writeFile(join(folder, 'image.png'), 'png');
+    await writeFile(join(folder, 'my-voice.md'), 'voice');
+
+    const result = await ingestKnowledgeBaseBatch(campaignRoot, [folder]);
+
+    expect(result.copied).toEqual(['keep.md']);
+    expect(result.ignored.sort()).toEqual(['image.png', 'my-voice.md']);
+    expect(result.failures).toEqual([]);
+    expect(await pathExists(join(campaignRoot, 'knowledge-base', 'my-voice.md'))).toBe(false);
+  });
+
+  it('reports a folder that contains no supported documents', async () => {
+    const folder = join(testDir, 'source', 'empty');
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, 'image.png'), 'png');
+
+    const result = await ingestKnowledgeBaseBatch(campaignRoot, [folder]);
+
+    expect(result.copied).toEqual([]);
+    expect(result.ignored).toEqual(['image.png']);
+    expect(result.failures).toHaveLength(1);
+    expect(result.failures[0]).toMatchObject({ name: folder, code: 'NO_SUPPORTED_DOCS' });
+  });
+
+  it('rejects an explicit my-voice.md source', async () => {
+    const voice = await writeSource('my-voice.md', 'voice');
+
+    const result = await ingestKnowledgeBaseBatch(campaignRoot, [voice]);
+
+    expect(result.copied).toEqual([]);
+    expect(result.failures).toHaveLength(1);
+    expect(result.failures[0]).toMatchObject({ code: 'RESERVED_FILE' });
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'refuses to write through a symlinked destination',
+    async () => {
+      const outside = join(testDir, 'outside.md');
+      await writeFile(outside, 'outside', 'utf8');
+      await symlink(outside, join(campaignRoot, 'knowledge-base', 'link.md'));
+
+      const source = await writeSource('link.md', 'new content');
+      const result = await ingestKnowledgeBaseBatch(campaignRoot, [source]);
+
+      expect(result.copied).toEqual([]);
+      expect(result.failures).toHaveLength(1);
+      expect(result.failures[0]).toMatchObject({ code: 'SYMLINK_DESTINATION' });
+      expect(await readFile(outside, 'utf8')).toBe('outside');
+    },
+  );
+
+  it.skipIf(process.platform === 'win32')(
+    'reports symlinks inside a folder as ignored',
+    async () => {
+      const folder = join(testDir, 'source', 'with-symlink');
+      await mkdir(folder, { recursive: true });
+      await writeFile(join(folder, 'real.md'), 'real');
+      await symlink(join(folder, 'real.md'), join(folder, 'link.md'));
+
+      const result = await ingestKnowledgeBaseBatch(campaignRoot, [folder]);
+
+      expect(result.copied).toEqual(['real.md']);
+      expect(result.ignored).toContain('link.md');
+      expect(result.failures).toEqual([]);
+    },
+  );
+
+  it('does not record a single-file source whose copy fails', async () => {
+    await mkdir(join(campaignRoot, 'knowledge-base', 'notes.md'), { recursive: true });
+    const source = await writeSource('notes.md', 'new content');
+
+    const result = await ingestKnowledgeBaseBatch(campaignRoot, [source]);
+
+    expect(result.copied).toEqual([]);
+    expect(result.failures).toHaveLength(1);
+    expect(result.failures[0]?.code).toBe('COPY_FAILED');
+    expect(result.ingestedSources).toEqual([]);
+  });
+
+  it('does not record a folder whose files all fail', async () => {
+    await writeFile(join(campaignRoot, 'knowledge-base', 'sub'), 'not a directory');
+    const folder = join(testDir, 'source', 'allfail');
+    await mkdir(join(folder, 'sub'), { recursive: true });
+    await writeFile(join(folder, 'sub', 'notes.md'), 'notes');
+
+    const result = await ingestKnowledgeBaseBatch(campaignRoot, [folder]);
+
+    expect(result.copied).toEqual([]);
+    expect(result.failures).toHaveLength(1);
+    expect(result.ingestedSources).toEqual([]);
+  });
+
+  it('records a folder once at least one file is ingested', async () => {
+    await writeFile(join(campaignRoot, 'knowledge-base', 'sub'), 'not a directory');
+    const folder = join(testDir, 'source', 'partial');
+    await mkdir(join(folder, 'sub'), { recursive: true });
+    await writeFile(join(folder, 'sub', 'notes.md'), 'notes');
+    await writeFile(join(folder, 'good.md'), 'good');
+
+    const result = await ingestKnowledgeBaseBatch(campaignRoot, [folder]);
+
+    expect(result.copied).toEqual(['good.md']);
+    expect(result.failures).toHaveLength(1);
+    expect(result.failures[0]?.message).toContain('sub/notes.md');
+    expect(result.ingestedSources).toEqual([folder]);
+  });
+
+  it('sync restores the knowledge base when a recorded source fails to re-pull', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'manual.md'), 'manual');
+    await writeFile(join(kbDir, 'good.md'), 'good old');
+    await mkdir(join(kbDir, 'bad.md'), { recursive: true });
+
+    const folder = join(testDir, 'source', 'sync-mixed');
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, 'good.md'), 'good new');
+    await writeFile(join(folder, 'bad.md'), 'bad new');
+
+    await expect(syncKnowledgeBase(campaignRoot, [folder])).rejects.toThrow(KbError);
+
+    expect(await readFile(join(kbDir, 'manual.md'), 'utf8')).toBe('manual');
+    expect(await readFile(join(kbDir, 'good.md'), 'utf8')).toBe('good old');
+    expect((await stat(join(kbDir, 'bad.md'))).isDirectory()).toBe(true);
+  });
+
+  const canTestReadOnlyFs = process.platform !== 'win32' && (process.getuid?.() ?? 1) !== 0;
+
+  it.skipIf(!canTestReadOnlyFs)(
+    'keeps the backup and reports both errors when the restore fails',
+    async () => {
+      const kbDir = join(campaignRoot, 'knowledge-base');
+      await writeFile(join(kbDir, 'manual.md'), 'manual');
+      await writeFile(join(kbDir, 'good.md'), 'good old');
+      await mkdir(join(kbDir, 'bad.md'), { recursive: true });
+
+      const folder = join(testDir, 'source', 'sync-restore-fail');
+      await mkdir(folder, { recursive: true });
+      await writeFile(join(folder, 'good.md'), 'good new');
+      await writeFile(join(folder, 'bad.md'), 'bad new');
+
+      // The clear (inside the writable KB dir) succeeds, but the restore cannot
+      // stage a replacement because the campaign root is read-only.
+      await chmod(campaignRoot, 0o555);
+      let backupKb: string | undefined;
+      try {
+        const err = await syncKnowledgeBase(campaignRoot, [folder]).catch((e) => e);
+        expect(err).toBeInstanceOf(KbError);
+        expect(err.message).toContain('bad.md');
+        expect(err.message).toContain('Restore also failed');
+        const match = /backed up at (.+)$/.exec(err.message);
+        expect(match).not.toBeNull();
+        const backup = match?.[1];
+        expect(backup).toBeDefined();
+        if (!backup) {
+          throw new Error('missing backup path');
+        }
+        backupKb = backup;
+        expect(await readFile(join(backupKb, 'manual.md'), 'utf8')).toBe('manual');
+        expect(await readFile(join(backupKb, 'good.md'), 'utf8')).toBe('good old');
+      } finally {
+        await chmod(campaignRoot, 0o755);
+        if (backupKb) {
+          await rm(dirname(backupKb), { recursive: true, force: true });
+        }
+      }
+    },
+  );
+
+  it('cleans up the backup after a successful sync', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'manual.md'), 'manual');
+    const source = await writeSource('clean.md', 'clean');
+
+    const backups = async () =>
+      (await readdir(tmpdir())).filter((entry) => entry.startsWith('jho-kb-sync-'));
+    const before = await backups();
+
+    await syncKnowledgeBase(campaignRoot, [source]);
+
+    // A parallel test could hold a legitimate backup briefly; wait for it to
+    // clear, then assert this sync left none behind.
+    const deadline = Date.now() + 2000;
+    let after = await backups();
+    while (after.some((entry) => !before.includes(entry)) && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      after = await backups();
+    }
+    expect(after.filter((entry) => !before.includes(entry))).toEqual([]);
+  });
+
+  it('contains an unreadable subdirectory and still records the folder', async () => {
+    if (process.platform === 'win32' || (process.getuid?.() ?? 1) === 0) {
+      expect(true).toBe(true); // permission-based test skipped on Windows/root
+      return;
+    }
+    const folder = join(testDir, 'source', 'partial-read');
+    await mkdir(join(folder, 'good'), { recursive: true });
+    await writeFile(join(folder, 'good', 'a.md'), 'a');
+    await mkdir(join(folder, 'locked'), { recursive: true });
+    await writeFile(join(folder, 'locked', 'b.md'), 'b');
+    await chmod(join(folder, 'locked'), 0o000);
+
+    try {
+      const result = await ingestKnowledgeBaseBatch(campaignRoot, [folder]);
+
+      expect(result.copied).toEqual(['good/a.md']);
+      expect(result.failures).toHaveLength(1);
+      expect(result.failures[0]?.code).toBe('COPY_FAILED');
+      expect(result.failures[0]?.message).toContain('locked');
+      expect(result.ingestedSources).toEqual([folder]);
+    } finally {
+      await chmod(join(folder, 'locked'), 0o700);
+    }
+  });
+
+  it('rejects an empty batch', async () => {
+    const result = await ingestKnowledgeBaseBatch(campaignRoot, []);
+
+    expect(result.copied).toEqual([]);
+    expect(result.failures).toHaveLength(1);
+    expect(result.failures[0]).toMatchObject({ name: '(batch)', code: 'INVALID_REQUEST' });
+  });
+
+  it('keeps the legacy single-source ingest overwriting unchanged content', async () => {
+    const source = await writeSource('notes.md', 'same');
+    await writeFile(join(campaignRoot, 'knowledge-base', 'notes.md'), 'same', 'utf8');
+
+    const copied = await ingestKnowledgeBase(campaignRoot, source);
+
+    expect(copied).toEqual(['notes.md']);
+    expect(await readFile(join(campaignRoot, 'knowledge-base', 'notes.md'), 'utf8')).toBe('same');
+  });
+
+  it('reports a destination directory as a per-file failure', async () => {
+    await mkdir(join(campaignRoot, 'knowledge-base', 'notes.md'), { recursive: true });
+    const source = await writeSource('notes.md', 'new content');
+
+    const result = await ingestKnowledgeBaseBatch(campaignRoot, [source]);
+
+    expect(result.copied).toEqual([]);
+    expect(result.failures).toHaveLength(1);
+    expect(result.failures[0]?.code).toBe('COPY_FAILED');
+    expect(result.failures[0]?.message).toContain('is a directory');
+  });
+
+  it('reports a copy failure and still copies the other files in the batch', async () => {
+    // A file where the destination subdirectory should be makes mkdir fail.
+    await writeFile(join(campaignRoot, 'knowledge-base', 'sub'), 'not a directory');
+    const folder = join(testDir, 'source', 'broken');
+    await mkdir(join(folder, 'sub'), { recursive: true });
+    await writeFile(join(folder, 'sub', 'notes.md'), 'notes');
+    await writeFile(join(folder, 'top.md'), 'top');
+
+    const result = await ingestKnowledgeBaseBatch(campaignRoot, [folder]);
+
+    expect(result.copied).toEqual(['top.md']);
+    expect(result.failures).toHaveLength(1);
+    expect(result.failures[0]?.code).toBe('COPY_FAILED');
+    expect(result.failures[0]?.message).toContain('sub/notes.md');
+  });
+
+  it('legacy ingest throws KbError for a missing source', async () => {
+    const missing = join(testDir, 'source', 'missing.md');
+
+    await expect(ingestKnowledgeBase(campaignRoot, missing)).rejects.toThrow(KbError);
+    await expect(ingestKnowledgeBase(campaignRoot, missing)).rejects.toThrow('Source not found');
   });
 });

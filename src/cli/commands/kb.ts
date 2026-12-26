@@ -3,7 +3,7 @@ import { resolveCampaignRoot } from '../../lib/paths.js';
 import { resolve } from 'node:path';
 import { loadCampaignConfig, updateCampaignConfig } from '../../lib/config/config.js';
 import {
-  ingestKnowledgeBase,
+  ingestKnowledgeBaseBatch,
   syncKnowledgeBase,
   KbError,
 } from '../../workflow/campaign/kb-ingest.js';
@@ -28,38 +28,60 @@ const addCommand = new Command('add')
 
     try {
       const campaignRoot = resolveCampaignRoot(campaign);
-      const all: string[] = [];
-      const failed: string[] = [];
-      const newSources: string[] = [];
-      for (const p of paths) {
-        const resolved = resolve(campaignRoot, p);
-        const copied = await ingestKnowledgeBase(campaignRoot, resolved);
-        if (copied.length === 0) {
-          userError(`No supported docs found at ${p} (expected PDF, DOCX, MD, TXT)`);
-          failed.push(p);
-          continue;
-        }
-        all.push(...copied);
-        newSources.push(resolved);
-      }
-      // Update knowledgeBase.sources with successfully added sources (deduped).
-      if (newSources.length > 0) {
+      const result = await ingestKnowledgeBaseBatch(
+        campaignRoot,
+        paths.map((p) => resolve(campaignRoot, p)),
+      );
+
+      // Update knowledgeBase.sources with sources that produced at least one
+      // ingested doc (copied or skipped); a source whose files all fail is not
+      // recorded, so `jho kb update` cannot re-pull a source that copies nothing.
+      if (result.ingestedSources.length > 0) {
         const config = loadCampaignConfig(campaign);
         const existingSources = config.knowledgeBase?.sources ?? [];
-        const mergedSources = Array.from(new Set([...existingSources, ...newSources]));
+        const mergedSources = Array.from(new Set([...existingSources, ...result.ingestedSources]));
         updateCampaignConfig(campaign, {
           knowledgeBase: { ...config.knowledgeBase, sources: mergedSources },
         });
       }
-      if (failed.length > 0) {
-        userError(`Skipped ${failed.length} path(s) with no supported docs: ${failed.join(', ')}`);
+
+      for (const failure of result.failures) {
+        userError(`  ${failure.name}: ${failure.message}`);
+      }
+      if (result.ignored.length > 0) {
+        userOutput(
+          `Ignored ${result.ignored.length} unsupported or reserved file(s) while scanning folders.`,
+        );
+      }
+      if (result.skipped.length > 0) {
+        userOutput(`Skipped ${result.skipped.length} file(s) that are already up to date.`);
+      }
+      if (result.copied.length > 0) {
+        userSuccess(`Copied ${result.copied.length} knowledge-base doc(s) into the campaign.`);
+      }
+
+      if (result.failures.length > 0) {
+        userError(
+          `Finished with ${result.failures.length} error(s) and ${result.copied.length} copied doc(s).`,
+        );
         process.exit(1);
       }
-      userSuccess(`Copied ${all.length} knowledge-base doc(s) into the campaign.`);
-      userOutput(
-        `Next: docs are fed into cover-letter, answer, prepare, retro, and profile build.`,
+      if (result.copied.length === 0) {
+        userOutput('Knowledge base is already up to date.');
+      } else {
+        userOutput(
+          'Next: docs are fed into cover-letter, answer, prepare, retro, and profile build.',
+        );
+      }
+      log.info(
+        {
+          copied: result.copied.length,
+          skipped: result.skipped.length,
+          ignored: result.ignored.length,
+          failures: result.failures.length,
+        },
+        'kb.add.completed',
       );
-      log.info({ count: all.length }, 'kb.add.completed');
     } catch (err) {
       if (err instanceof KbError) {
         logError(log, err, 'kb.add.failed', { campaign });
@@ -79,7 +101,11 @@ Accepts one or more paths. Each path may be EITHER:
   - a FOLDER       -> the folder is walked recursively and every supported
                       doc inside it is copied (subfolders included)
 
-Only PDF, DOCX, MD, and TXT files are copied; other files are skipped silently.
+Only PDF, DOCX, MD, and TXT files are copied. When scanning a folder, other
+files are ignored and counted in the summary. Re-adding a file whose bytes are
+already in the knowledge base is a no-op; if the source changed, the KB copy is
+replaced. A missing path or an explicitly unsupported file is reported per file
+and the command exits non-zero, but the other paths are still processed.
 The tool reads these docs and feeds them into LLM-backed commands — it never
 rewrites them.
 
