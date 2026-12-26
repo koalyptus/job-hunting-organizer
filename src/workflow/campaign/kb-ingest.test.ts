@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { writeFile, mkdir, rm, readFile, symlink, chmod, stat } from 'node:fs/promises';
+import { writeFile, mkdir, rm, readdir, readFile, symlink, chmod, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
@@ -571,6 +571,28 @@ describe('kb-ingest batch dedupe and per-file failures', () => {
       }
     },
   );
+
+  it('cleans up the backup after a successful sync', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'manual.md'), 'manual');
+    const source = await writeSource('clean.md', 'clean');
+
+    const backups = async () =>
+      (await readdir(tmpdir())).filter((entry) => entry.startsWith('jho-kb-sync-'));
+    const before = await backups();
+
+    await syncKnowledgeBase(campaignRoot, [source]);
+
+    // A parallel test could hold a legitimate backup briefly; wait for it to
+    // clear, then assert this sync left none behind.
+    const deadline = Date.now() + 2000;
+    let after = await backups();
+    while (after.some((entry) => !before.includes(entry)) && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      after = await backups();
+    }
+    expect(after.filter((entry) => !before.includes(entry))).toEqual([]);
+  });
 
   it('contains an unreadable subdirectory and still records the folder', async () => {
     if (process.platform === 'win32' || (process.getuid?.() ?? 1) === 0) {

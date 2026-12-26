@@ -467,8 +467,9 @@ async function restoreKnowledgeBase(kbDir: string, backupKb: string): Promise<vo
  *
  * Before clearing, the KB is snapshotted; if any source fails to re-pull, the
  * snapshot is restored via a staging copy and rename, so a failed update
- * cannot leave the KB cleared or partially repopulated. If the restore itself
- * fails, the snapshot is kept and both errors are reported with its path.
+ * cannot leave the KB cleared or partially repopulated. The backup is
+ * removed after a successful sync or restore; if the restore itself fails,
+ * the snapshot is kept and both errors are reported with its path.
  * @param campaignRoot - Absolute path to the campaign root.
  * @param sources - Source paths recorded at init (may be empty).
  * @returns The list of destination relative paths now present in the KB.
@@ -492,7 +493,7 @@ export async function syncKnowledgeBase(
     await cp(kbDir, join(backup, 'kb'), { recursive: true });
   }
 
-  let restored = false;
+  let keepBackup = false;
   try {
     if (existed) {
       await clearManagedDocs(kbDir);
@@ -516,10 +517,10 @@ export async function syncKnowledgeBase(
         // The KB did not exist before the sync; drop the partial output.
         await rm(kbDir, { recursive: true, force: true });
       }
-      restored = true;
     } catch (restoreErr) {
       // Keep the backup: the KB may be missing or partial, and it is the only
       // recoverable copy. Surface both errors and point at the backup.
+      keepBackup = true;
       log.error({ err, restoreErr, backup }, 'kb.sync.restore_failed');
       if (backup) {
         throw new KbError(
@@ -532,7 +533,8 @@ export async function syncKnowledgeBase(
     }
     throw err;
   } finally {
-    if (backup && restored) {
+    if (backup && !keepBackup) {
+      // Success or successful restore: the backup is no longer needed.
       await rm(backup, { recursive: true, force: true }).catch((cleanupErr) => {
         log.warn({ cleanupErr }, 'kb.sync.backup_cleanup_failed');
       });
