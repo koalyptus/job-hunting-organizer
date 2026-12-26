@@ -11,13 +11,19 @@ import { mcpLogger } from '../logger.js';
  * Register the `kb_update` tool on the MCP server.
  * Re-sync the knowledge base from sources recorded at init.
  *
+ * The result reports every recorded source that was skipped (missing, or with
+ * no supported document) and whether the knowledge base had to be left
+ * untouched because no source contributed a document. Copy failures still
+ * return an error after restoring the previous knowledge base.
+ *
  * @param server - The MCP server instance.
  */
 export function registerKbUpdate(server: McpServer, _store: FileStore): void {
   server.registerTool(
     'kb_update',
     {
-      description: 'Re-sync the knowledge base from sources recorded at init',
+      description:
+        'Re-sync the knowledge base from sources recorded at init; reports skipped sources (missing or with no supported doc) and whether the KB was left untouched',
       inputSchema: KbUpdateInput,
     },
     async (args) => {
@@ -25,13 +31,30 @@ export function registerKbUpdate(server: McpServer, _store: FileStore): void {
         mcpLogger.debug({ campaign: args.campaign }, 'tool.kb_update.start');
         const campaignRoot = resolveCampaignRoot(args.campaign);
         const sources = loadCampaignConfig(args.campaign).knowledgeBase.sources;
-        const present = await syncKnowledgeBase(campaignRoot, sources ?? []);
-        mcpLogger.debug({ count: present.length }, 'tool.kb_update.done');
+        const result = await syncKnowledgeBase(campaignRoot, sources ?? []);
+        mcpLogger.debug(
+          {
+            present: result.paths.length,
+            copied: result.copied.length,
+            skipped: result.skippedSources.length,
+          },
+          'tool.kb_update.done',
+        );
         return {
           content: [
             {
               type: 'text',
-              text: JSON.stringify({ count: present.length, paths: present }, null, 2),
+              text: JSON.stringify(
+                {
+                  ok: true,
+                  present: result.paths,
+                  copied: result.copied,
+                  ingestedSources: result.ingestedSources,
+                  skippedSources: result.skippedSources,
+                },
+                null,
+                2,
+              ),
             },
           ],
         };

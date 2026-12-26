@@ -130,17 +130,38 @@ const updateCommand = new Command('update')
     try {
       const campaignRoot = resolveCampaignRoot(campaign);
       const sources = loadCampaignConfig(campaign).knowledgeBase.sources;
-      const present = await syncKnowledgeBase(campaignRoot, sources);
-      if (present.length === 0) {
+      const result = await syncKnowledgeBase(campaignRoot, sources);
+
+      for (const skip of result.skippedSources) {
+        userOutput(`  Skipped ${skip.source}: ${skip.message}`);
+      }
+
+      if (result.paths.length === 0) {
         userOutput(
           'Knowledge base is empty. Drop docs into knowledge-base/ or run `jho kb add <path>`.',
         );
-      } else if (sources.length > 0) {
-        userSuccess(`Knowledge base re-synced from recorded sources (${present.length} doc(s)).`);
+      } else if (sources.length === 0) {
+        userSuccess(`Knowledge base refreshed (${result.paths.length} doc(s)).`);
+      } else if (result.ingestedSources.length === 0) {
+        userOutput(
+          `No source could be re-pulled; knowledge base unchanged (${result.paths.length} doc(s), ${result.skippedSources.length} skipped).`,
+        );
+      } else if (result.copied.length === 0) {
+        userSuccess(`Knowledge base already up to date (${result.paths.length} doc(s)).`);
       } else {
-        userSuccess(`Knowledge base refreshed (${present.length} doc(s)).`);
+        userSuccess(
+          `Knowledge base re-synced from recorded sources (${result.paths.length} doc(s), ${result.copied.length} copied or replaced).`,
+        );
       }
-      log.info({ count: present.length, fromSources: sources.length > 0 }, 'kb.update.completed');
+      log.info(
+        {
+          count: result.paths.length,
+          copied: result.copied.length,
+          skipped: result.skippedSources.length,
+          fromSources: sources.length > 0,
+        },
+        'kb.update.completed',
+      );
     } catch (err) {
       if (err instanceof KbError) {
         logError(log, err, 'kb.update.failed', { campaign });
@@ -155,10 +176,19 @@ const updateCommand = new Command('update')
 updateCommand.addHelpText(
   'after',
   `
-Re-indexes the knowledge base. When you recorded source paths during \`jho init\`
-(or via a future flag), it re-pulls docs from those external sources. Otherwise
-it simply refreshes the current folder state — so docs you placed manually in
-knowledge-base/ or added with \`jho kb add\` are always picked up.
+Re-syncs the knowledge base from the source paths recorded at init (or added
+with \`jho kb add\`), and reports every recorded source that was skipped.
+
+What a re-sync does:
+  - replaces a supported doc at the knowledge-base root when the source bytes
+    differ, and removes it when no source produces it;
+  - keeps the tool-owned \`github/\` subfolder, \`*.json\` caches, the personal
+    \`my-voice.md\` guide, non-CV files at the root, and everything inside a
+    knowledge-base subdirectory;
+  - skips a source that is missing or holds no supported doc (PDF, DOCX, MD,
+    TXT) and prints why, without failing the other sources;
+  - leaves the knowledge base untouched when no source contributes a document;
+  - rolls back the whole sync and exits non-zero if a file cannot be copied.
 
 Examples:
   $ jho kb update

@@ -85,12 +85,7 @@ export async function ingestKnowledgeBase(campaignRoot: string, source: string):
 
   // A source with nothing ingestible is not an error for the legacy callers
   // (init warns, sync skips); missing sources and copy failures still throw.
-  const ignorable = new Set<KbIngestErrorCode>([
-    'UNSUPPORTED_TYPE',
-    'NO_SUPPORTED_DOCS',
-    'RESERVED_FILE',
-  ]);
-  const fatal = result.failures.filter((failure) => !ignorable.has(failure.code));
+  const fatal = result.failures.filter((failure) => !isIgnorableIngestCode(failure.code));
   if (fatal.length > 0) {
     throw new KbError(fatal.map((failure) => failure.message).join(' '));
   }
@@ -369,6 +364,69 @@ async function hashFile(path: string): Promise<string> {
   return hash.digest('hex');
 }
 
+/**
+ * Why a recorded source was skipped during a re-sync.
+ */
+export type KbSyncSkipCode = 'SOURCE_NOT_FOUND' | 'NO_SUPPORTED_DOCS' | 'RESERVED_FILE';
+
+/**
+ * A recorded source that produced no document during a re-sync.
+ */
+export interface KbSyncSkip {
+  /** Absolute source path. */
+  source: string;
+  /** Why the source was skipped. */
+  code: KbSyncSkipCode;
+  /** Human-readable explanation. */
+  message: string;
+}
+
+/**
+ * Outcome of re-syncing the knowledge base from recorded sources.
+ */
+export interface KbSyncResult {
+  /**
+   * KB-relative doc paths present after the sync (all managed docs, not only
+   * the paths written by this run).
+   */
+  paths: string[];
+  /** KB-relative paths copied or replaced during this sync. */
+  copied: string[];
+  /**
+   * Recorded sources that produced at least one ingested document (copied, or
+   * skipped because the bytes were already identical).
+   */
+  ingestedSources: string[];
+  /** Recorded sources that were skipped, with the reason. */
+  skippedSources: KbSyncSkip[];
+}
+
+/**
+ * Ingest failure codes that do not abort a batch or a re-sync.
+ */
+const IGNORABLE_INGEST_CODES: ReadonlySet<KbIngestErrorCode> = new Set<KbIngestErrorCode>([
+  'UNSUPPORTED_TYPE',
+  'NO_SUPPORTED_DOCS',
+  'RESERVED_FILE',
+]);
+
+/**
+ * Ingest failure codes a re-sync skips per source instead of failing: a
+ * missing source is an expected outcome of re-syncing from stale paths.
+ */
+const SYNC_IGNORABLE_INGEST_CODES: ReadonlySet<KbIngestErrorCode> = new Set<KbIngestErrorCode>([
+  ...IGNORABLE_INGEST_CODES,
+  'SOURCE_NOT_FOUND',
+]);
+
+function isIgnorableIngestCode(code: KbIngestErrorCode): boolean {
+  return IGNORABLE_INGEST_CODES.has(code);
+}
+
+function isSyncIgnorableIngestCode(code: KbIngestErrorCode): boolean {
+  return SYNC_IGNORABLE_INGEST_CODES.has(code);
+}
+
 function isNotFoundError(err: unknown): boolean {
   return err instanceof Error && (err as NodeJS.ErrnoException).code === 'ENOENT';
 }
@@ -456,36 +514,70 @@ async function restoreKnowledgeBase(kbDir: string, backupKb: string): Promise<vo
 }
 
 /**
- * Re-sync the knowledge base. When `sources` is non-empty, docs are
- * re-pulled from those external paths (the existing user docs are cleared
- * first, but the tool-owned `github/` subfolder, `*.json` caches, and the
- * personal `my-voice.md` guide are preserved). When `sources` is empty, the
- * knowledge base is simply re-scanned in place — docs placed manually or via
- * `jho kb add` are left untouched and reported back. This means `jho kb update`
- * always reflects the current folder state and never errors on an empty source
- * list.
+ * Build the skip record for one source that produced no document.
+ *
+ * @param source - Absolute source path.
+ * @param failure - The batch's first failure, when it has one.
+ * @returns The skip record, keyed by the failure's code when it is a skip code.
+ */
+export function toSyncSkip(source: string, failure: KbIngestFailure | undefined): KbSyncSkip {
+  const code: KbSyncSkipCode =
+    failure?.code === 'SOURCE_NOT_FOUND' || failure?.code === 'RESERVED_FILE'
+      ? failure.code
+      : 'NO_SUPPORTED_DOCS';
+
+  return {
+    source,
+    code,
+    message: failure?.message ?? `No supported documents (PDF, DOCX, MD, TXT) found at ${source}.`,
+  };
+}
+
+/**
+ * Re-sync the knowledge base from recorded sources.
+ *
+ * When `sources` is non-empty, docs are re-pulled from those external paths.
+ * Supported files at the knowledge-base root are replaced when the source
+ * differs and removed when no source produces them; the tool-owned `github/`
+ * subfolder, `*.json` caches, the personal `my-voice.md` guide, non-CV files
+ * at the root, and every file inside a subdirectory are kept. When `sources`
+ * is empty, the knowledge base is re-scanned in place: docs placed manually or
+ * via `jho kb add` are left untouched and reported back.
+ *
+ * Missing sources and sources with no supported document are reported in
+ * `skippedSources` and do not fail the sync: the remaining sources still
+ * apply. When no source contributes a document, the snapshot is restored and
+ * the knowledge base is left exactly as it was — it is never cleared into an
+ * empty result. A copy failure (for example a destination that is a directory)
+ * is still fatal: the snapshot is restored and a {@link KbError} is thrown, so
+ * a failed update cannot leave the KB half-repopulated.
  *
  * Before clearing, the KB is snapshotted; if any source fails to re-pull, the
- * snapshot is restored via a staging copy and rename, so a failed update
- * cannot leave the KB cleared or partially repopulated. The backup is
- * removed after a successful sync or restore; if the restore itself fails,
- * the snapshot is kept and both errors are reported with its path. The
- * snapshot is taken inside the same try, so a snapshot failure removes the
- * partial backup, clears nothing, and throws a KbError.
+ * snapshot is restored via a staging copy and rename, so a failed update cannot
+ * leave the KB cleared or partially repopulated. The backup is removed after a
+ * successful sync or restore; if the restore itself fails, the snapshot is kept
+ * and both errors are reported with its path. The snapshot is taken inside the
+ * same try, so a snapshot failure removes the partial backup, clears nothing,
+ * and throws a KbError.
  * @param campaignRoot - Absolute path to the campaign root.
  * @param sources - Source paths recorded at init (may be empty).
- * @returns The list of destination relative paths now present in the KB.
- * @throws {KbError} If a source exists but cannot be re-pulled; the KB is restored.
+ * @returns The sync result: all doc paths now present, what was copied, which
+ *   sources produced documents, and which sources were skipped and why.
+ * @throws {KbError} If a source exists but a file cannot be copied; the KB is restored.
  */
 export async function syncKnowledgeBase(
   campaignRoot: string,
   sources: string[],
-): Promise<string[]> {
+): Promise<KbSyncResult> {
   const kbDir = resolveKnowledgeBaseDir(campaignRoot);
 
   if (sources.length === 0) {
-    // No external sources recorded: just re-scan the folder in place.
-    return listKnowledgeBase(campaignRoot);
+    return {
+      paths: await listKnowledgeBase(campaignRoot),
+      copied: [],
+      ingestedSources: [],
+      skippedSources: [],
+    };
   }
 
   const existed = await pathExists(kbDir);
@@ -493,29 +585,60 @@ export async function syncKnowledgeBase(
   let keepBackup = false;
   let snapshotComplete = false;
   let snapshotStarted = false;
+  let previousPaths: string[] = [];
   try {
     if (existed) {
       snapshotStarted = true;
+      previousPaths = await listKnowledgeBase(campaignRoot);
       backup = await mkdtemp(join(tmpdir(), 'jho-kb-sync-'));
       await cp(kbDir, join(backup, 'kb'), { recursive: true });
       snapshotComplete = true;
+      await clearManagedDocs(kbDir);
     } else {
       // Nothing to snapshot; the KB did not exist, so a pull failure should
       // still drop the partial output.
       snapshotComplete = true;
     }
-    if (existed) {
-      await clearManagedDocs(kbDir);
-    }
-    const copied: string[] = [];
+
+    const result: KbSyncResult = {
+      paths: [],
+      copied: [],
+      ingestedSources: [],
+      skippedSources: [],
+    };
+
     for (const source of sources) {
-      if (!(await pathExists(source))) {
-        log.warn({ source }, 'kb.sync.source_missing');
-        continue;
+      const batch = await ingestKnowledgeBaseBatch(campaignRoot, [source]);
+      const hardFailures = batch.failures.filter(
+        (failure) => !isSyncIgnorableIngestCode(failure.code),
+      );
+      if (hardFailures.length > 0) {
+        throw new KbError(hardFailures.map((failure) => failure.message).join(' '));
       }
-      copied.push(...(await ingestKnowledgeBase(campaignRoot, source)));
+      if (batch.ingestedSources.length > 0) {
+        result.ingestedSources.push(source);
+        result.copied.push(...batch.copied);
+      } else {
+        const skip = toSyncSkip(source, batch.failures[0]);
+        result.skippedSources.push(skip);
+        log.warn({ source: skip.source, code: skip.code }, 'kb.sync.source_skipped');
+      }
     }
-    return copied;
+
+    if (result.ingestedSources.length === 0) {
+      if (existed && backup) {
+        // No source contributed a document: restore the snapshot so the KB is
+        // left untouched instead of cleared into an empty result.
+        await restoreKnowledgeBase(kbDir, join(backup, 'kb'));
+        result.paths = previousPaths;
+        return result;
+      }
+      result.paths = await listKnowledgeBase(campaignRoot);
+      return result;
+    }
+
+    result.paths = await listKnowledgeBase(campaignRoot);
+    return result;
   } catch (err) {
     if (!snapshotComplete) {
       if (snapshotStarted) {

@@ -8,6 +8,7 @@ import {
   KbError,
   listKnowledgeBase,
   syncKnowledgeBase,
+  toSyncSkip,
 } from './kb-ingest.js';
 import { loadKnowledgeBaseContext } from './kb-context.js';
 import { pathExists } from '../../lib/fs.js';
@@ -53,7 +54,9 @@ describe('kb-ingest my-voice exclusion', () => {
 
     const result = await syncKnowledgeBase(campaignRoot, [sourceDir]);
 
-    expect(result).toEqual(['fresh.md']);
+    expect(result.copied).toEqual(['fresh.md']);
+    expect(result.paths).toEqual(['fresh.md']);
+    expect(result.skippedSources).toEqual([]);
     expect(await readFile(join(kbDir, 'my-voice.md'), 'utf8')).toBe('campaign voice');
     expect(await pathExists(join(kbDir, 'stale.md'))).toBe(false);
   });
@@ -118,7 +121,8 @@ describe('kb-ingest sync cleanup paths', () => {
 
     const result = await syncKnowledgeBase(campaignRoot, [sourceDir]);
 
-    expect(result).toEqual(['fresh.md']);
+    expect(result.copied).toEqual(['fresh.md']);
+    expect(result.paths).toEqual(['fresh.md']);
     // JSON cache files are preserved
     expect(await readFile(join(kbDir, 'cache.json'), 'utf8')).toBe('{ "key": "value" }');
     // Stale managed docs are removed
@@ -141,7 +145,8 @@ describe('kb-ingest sync cleanup paths', () => {
 
     const result = await syncKnowledgeBase(campaignRoot, [sourceDir]);
 
-    expect(result).toEqual(['fresh.md']);
+    expect(result.copied).toEqual(['fresh.md']);
+    expect(result.paths).toEqual(['fresh.md', 'user-docs/manual.txt']);
     // Non-CV file preserved
     expect(await readFile(join(kbDir, 'notes.log'), 'utf8')).toBe('log content');
     // Subdirectory preserved
@@ -162,21 +167,110 @@ describe('kb-ingest sync cleanup paths', () => {
 
     const result = await syncKnowledgeBase(campaignRoot, [sourceDir]);
 
-    expect(result).toEqual(['fresh.md']);
+    expect(result.copied).toEqual(['fresh.md']);
+    expect(result.paths).toEqual(['fresh.md']);
     // GitHub subfolder preserved
     expect(await readFile(join(kbDir, KB_GITHUB, 'README.md'), 'utf8')).toBe('github readme');
     // Stale managed doc removed
     expect(await pathExists(join(kbDir, 'stale.md'))).toBe(false);
   });
 
-  it('warns and skips source paths that do not exist during sync', async () => {
+  it('skips a missing source, reports it, and keeps the previous knowledge base', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'manual.md'), 'manual');
+
+    const result = await syncKnowledgeBase(campaignRoot, ['/nonexistent/path']);
+
+    expect(result.copied).toEqual([]);
+    expect(result.ingestedSources).toEqual([]);
+    expect(result.paths).toEqual(['manual.md']);
+    expect(result.skippedSources).toHaveLength(1);
+    expect(result.skippedSources[0]).toMatchObject({
+      source: '/nonexistent/path',
+      code: 'SOURCE_NOT_FOUND',
+    });
+    expect(result.skippedSources[0]?.message).toContain('/nonexistent/path');
+    // The KB is restored, not cleared into an empty result.
+    expect(await readFile(join(kbDir, 'manual.md'), 'utf8')).toBe('manual');
+  });
+
+  it('syncs the good sources and reports the missing ones alongside them', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'stale.md'), 'stale');
     const sourceDir = join(testDir, 'source');
     await mkdir(sourceDir, { recursive: true });
     await writeFile(join(sourceDir, 'fresh.md'), 'fresh doc', 'utf8');
 
-    const result = await syncKnowledgeBase(campaignRoot, ['/nonexistent/path']);
+    const result = await syncKnowledgeBase(campaignRoot, ['/nonexistent/path', sourceDir]);
 
-    expect(result).toEqual([]);
+    expect(result.copied).toEqual(['fresh.md']);
+    expect(result.ingestedSources).toEqual([sourceDir]);
+    expect(result.paths).toEqual(['fresh.md']);
+    expect(result.skippedSources).toHaveLength(1);
+    expect(result.skippedSources[0]?.code).toBe('SOURCE_NOT_FOUND');
+    expect(await pathExists(join(kbDir, 'stale.md'))).toBe(false);
+  });
+
+  it('leaves the knowledge base untouched when every source is unsupported', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'manual.md'), 'manual');
+    const unsupported = join(testDir, 'unsupported');
+    await mkdir(unsupported, { recursive: true });
+    await writeFile(join(unsupported, 'notes.bin'), 'binary', 'utf8');
+
+    const result = await syncKnowledgeBase(campaignRoot, [unsupported]);
+
+    expect(result.copied).toEqual([]);
+    expect(result.ingestedSources).toEqual([]);
+    expect(result.paths).toEqual(['manual.md']);
+    expect(result.skippedSources).toHaveLength(1);
+    expect(result.skippedSources[0]).toMatchObject({
+      source: unsupported,
+      code: 'NO_SUPPORTED_DOCS',
+    });
+    expect(await readFile(join(kbDir, 'manual.md'), 'utf8')).toBe('manual');
+  });
+
+  it('skips a reserved my-voice.md source and reports why', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'manual.md'), 'manual');
+    const voice = join(testDir, 'my-voice.md');
+    await writeFile(voice, 'voice');
+
+    const result = await syncKnowledgeBase(campaignRoot, [voice]);
+
+    expect(result.copied).toEqual([]);
+    expect(result.paths).toEqual(['manual.md']);
+    expect(result.skippedSources[0]).toMatchObject({ source: voice, code: 'RESERVED_FILE' });
+    expect(await readFile(join(kbDir, 'manual.md'), 'utf8')).toBe('manual');
+  });
+
+  it('leaves no knowledge base behind when it did not exist and no source has a doc', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await rm(kbDir, { recursive: true, force: true });
+    const unsupported = join(testDir, 'unsupported-empty');
+    await mkdir(unsupported, { recursive: true });
+    await writeFile(join(unsupported, 'notes.bin'), 'binary', 'utf8');
+
+    const result = await syncKnowledgeBase(campaignRoot, [unsupported]);
+
+    expect(result.copied).toEqual([]);
+    expect(result.ingestedSources).toEqual([]);
+    expect(result.paths).toEqual([]);
+    expect(result.skippedSources[0]?.code).toBe('NO_SUPPORTED_DOCS');
+    await expect(listKnowledgeBase(campaignRoot)).resolves.toEqual([]);
+  });
+
+  it('leaves the knowledge base untouched when the only source is missing', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'manual.md'), 'manual');
+
+    const result = await syncKnowledgeBase(campaignRoot, [join(testDir, 'gone')]);
+
+    expect(result.copied).toEqual([]);
+    expect(result.paths).toEqual(['manual.md']);
+    expect(result.skippedSources[0]?.code).toBe('SOURCE_NOT_FOUND');
+    expect(await readFile(join(kbDir, 'manual.md'), 'utf8')).toBe('manual');
   });
 });
 
@@ -296,7 +390,9 @@ describe('kb-ingest list and ingest edge cases', () => {
     // No sources — should just re-scan and return existing docs
     const result = await syncKnowledgeBase(campaignRoot, []);
 
-    expect(result).toEqual(['existing.md']);
+    expect(result.paths).toEqual(['existing.md']);
+    expect(result.copied).toEqual([]);
+    expect(result.skippedSources).toEqual([]);
   });
 });
 
@@ -699,5 +795,57 @@ describe('kb-ingest batch dedupe and per-file failures', () => {
 
     await expect(ingestKnowledgeBase(campaignRoot, missing)).rejects.toThrow(KbError);
     await expect(ingestKnowledgeBase(campaignRoot, missing)).rejects.toThrow('Source not found');
+  });
+});
+
+describe('kb-ingest re-sync skip records', () => {
+  it('builds a SOURCE_NOT_FOUND skip from the failure', () => {
+    expect(
+      toSyncSkip('/gone', {
+        name: '/gone',
+        code: 'SOURCE_NOT_FOUND',
+        message: 'Source not found: /gone',
+      }),
+    ).toEqual({
+      source: '/gone',
+      code: 'SOURCE_NOT_FOUND',
+      message: 'Source not found: /gone',
+    });
+  });
+
+  it('builds a RESERVED_FILE skip from the failure', () => {
+    expect(
+      toSyncSkip('/kb/my-voice.md', {
+        name: 'my-voice.md',
+        code: 'RESERVED_FILE',
+        message: '"my-voice.md" is tool-owned and cannot be added.',
+      }),
+    ).toEqual({
+      source: '/kb/my-voice.md',
+      code: 'RESERVED_FILE',
+      message: '"my-voice.md" is tool-owned and cannot be added.',
+    });
+  });
+
+  it('builds a NO_SUPPORTED_DOCS skip from the failure', () => {
+    expect(
+      toSyncSkip('/src', {
+        name: '/src',
+        code: 'NO_SUPPORTED_DOCS',
+        message: 'No supported docs (.pdf, .docx, .md, .txt) found at /src.',
+      }),
+    ).toEqual({
+      source: '/src',
+      code: 'NO_SUPPORTED_DOCS',
+      message: 'No supported docs (.pdf, .docx, .md, .txt) found at /src.',
+    });
+  });
+
+  it('builds a NO_SUPPORTED_DOCS skip with the default message when the batch reports no failure', () => {
+    expect(toSyncSkip('/src', undefined)).toEqual({
+      source: '/src',
+      code: 'NO_SUPPORTED_DOCS',
+      message: 'No supported documents (PDF, DOCX, MD, TXT) found at /src.',
+    });
   });
 });
