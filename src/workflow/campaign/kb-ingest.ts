@@ -164,10 +164,22 @@ async function ingestSource(
   let stats: Stats;
   try {
     stats = await stat(source);
-  } catch {
-    result.failures.push(
-      makeIngestFailure(source, 'SOURCE_NOT_FOUND', `Source not found: ${source}`),
-    );
+  } catch (err) {
+    if (isNotFoundError(err)) {
+      result.failures.push(
+        makeIngestFailure(source, 'SOURCE_NOT_FOUND', `Source not found: ${source}`),
+      );
+    } else {
+      // An existing source that cannot be inspected is a real failure, not a
+      // missing path: a re-sync must abort instead of skipping it silently.
+      result.failures.push(
+        makeIngestFailure(
+          source,
+          'COPY_FAILED',
+          `Failed to access source ${source}: ${errorMessage(err)}`,
+        ),
+      );
+    }
     return;
   }
 
@@ -394,6 +406,11 @@ export interface KbSyncResult {
   /** KB-relative paths copied or replaced during this sync. */
   copied: string[];
   /**
+   * KB-relative root-level managed files removed during this sync (files no
+   * source produced any more).
+   */
+  removed: string[];
+  /**
    * Recorded sources that produced at least one ingested document (copied, or
    * skipped because the bytes were already identical).
    */
@@ -465,6 +482,49 @@ export async function listKnowledgeBase(campaignRoot: string): Promise<string[]>
 }
 
 /**
+ * Outcome of merging the staged knowledge base into the real one.
+ */
+interface MergeOutcome {
+  /** KB-relative paths written or replaced during the merge. */
+  copied: string[];
+  /** KB-relative root-level managed files removed during the merge. */
+  removed: string[];
+}
+
+/**
+ * Whether the path exists as a symlink (false when it does not exist at all).
+ */
+async function isSymlink(path: string): Promise<boolean> {
+  try {
+    return (await lstat(path)).isSymbolicLink();
+  } catch (err) {
+    if (isNotFoundError(err)) {
+      return false;
+    }
+    throw err;
+  }
+}
+
+/**
+ * Refuse to write through a symlinked directory inside the knowledge base, so
+ * a source cannot escape the KB via a symlinked parent (e.g. a symlink a user
+ * created under knowledge-base/).
+ */
+async function assertNoSymlinkedParents(kbDir: string, rel: string): Promise<void> {
+  const parts = rel.split('/');
+  parts.pop(); // the file itself
+  let current = kbDir;
+  for (const part of parts) {
+    current = join(current, part);
+    if (await isSymlink(current)) {
+      throw new KbError(
+        `Refusing to write through symlinked path "${current}" in the knowledge base.`,
+      );
+    }
+  }
+}
+
+/**
  * Merge a freshly ingested staging knowledge base into the real one, writing
  * only files whose bytes differ (or that are missing) and removing managed root
  * files that no source produces. Preserves my-voice.md, *.json caches,
@@ -473,16 +533,18 @@ export async function listKnowledgeBase(campaignRoot: string): Promise<string[]>
  *
  * @param kbDir - The real knowledge-base directory.
  * @param stagingDir - The fully ingested staging knowledge base.
- * @returns The relative paths of the files written this run.
+ * @returns The paths written and the root files removed this run.
  */
-async function mergeStagedKnowledgeBase(kbDir: string, stagingDir: string): Promise<string[]> {
+async function mergeStagedKnowledgeBase(kbDir: string, stagingDir: string): Promise<MergeOutcome> {
   const staged = await listKbDocRelPaths(stagingDir, stagingDir);
   const stagedRoot = new Set(staged.filter((rel) => !rel.includes('/')));
   const copied: string[] = [];
+  const removed: string[] = [];
 
   for (const rel of staged) {
     const source = join(stagingDir, rel);
     const dest = join(kbDir, rel);
+    await assertNoSymlinkedParents(kbDir, rel);
     if (rel.includes('/') && (await pathExists(dest))) {
       // Files inside a KB subdirectory are user-owned: never overwrite them.
       log.warn({ path: rel }, 'kb.sync.subdir_preserved');
@@ -523,9 +585,10 @@ async function mergeStagedKnowledgeBase(kbDir: string, stagingDir: string): Prom
       continue;
     }
     await rm(join(kbDir, entry.name), { recursive: true, force: true });
+    removed.push(entry.name);
   }
 
-  return copied;
+  return { copied, removed };
 }
 
 /**
@@ -616,6 +679,7 @@ export async function syncKnowledgeBase(
     return {
       paths: await listKnowledgeBase(campaignRoot),
       copied: [],
+      removed: [],
       ingestedSources: [],
       skippedSources: [],
     };
@@ -642,6 +706,7 @@ export async function syncKnowledgeBase(
     const result: KbSyncResult = {
       paths: [],
       copied: [],
+      removed: [],
       ingestedSources: [],
       skippedSources: [],
     };
@@ -672,7 +737,9 @@ export async function syncKnowledgeBase(
     }
 
     modifying = true;
-    result.copied = await mergeStagedKnowledgeBase(kbDir, staging);
+    const merged = await mergeStagedKnowledgeBase(kbDir, staging);
+    result.copied = merged.copied;
+    result.removed = merged.removed;
     result.paths = await listKnowledgeBase(campaignRoot);
     return result;
   } catch (err) {

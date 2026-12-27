@@ -1337,6 +1337,7 @@ describe('MCP tool handlers: kb_add and kb_update (real core)', () => {
     expect(parsed.ok).toBe(true);
     expect(Array.isArray(parsed.present)).toBe(true);
     expect(parsed.copied).toEqual([]);
+    expect(parsed.removed).toEqual([]);
   });
 
   it('kb_update reports a missing source and keeps the knowledge base', async () => {

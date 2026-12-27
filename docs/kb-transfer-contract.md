@@ -232,6 +232,7 @@ The MCP result shape is:
   "ok": true,
   "present": ["a.md"],
   "copied": ["a.md"],
+  "removed": ["stale.md"],
   "ingestedSources": ["/abs/source"],
   "skippedSources": [
     { "source": "/abs/gone", "code": "SOURCE_NOT_FOUND", "message": "Source not found: /abs/gone" }
@@ -240,9 +241,10 @@ The MCP result shape is:
 ```
 
 `present` lists every managed doc after the sync; `copied` lists only the paths
-this run wrote or replaced; `skippedSources` is empty when every recorded source
-produced at least one document. Path-based `kb_add` results are unchanged apart
-from the #210 ingest decisions.
+this run wrote or replaced; `removed` lists the managed root files this run
+deleted (none when nothing was removed); `skippedSources` is empty when every
+recorded source produced at least one document. Path-based `kb_add` results are
+unchanged apart from the #210 ingest decisions.
 
 ## Status
 

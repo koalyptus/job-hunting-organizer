@@ -12,9 +12,10 @@ import { mcpLogger } from '../logger.js';
  * Re-sync the knowledge base from sources recorded at init.
  *
  * The result reports every recorded source that was skipped (missing, or with
- * no supported document) and whether the knowledge base had to be left
- * untouched because no source contributed a document. Copy failures still
- * return an error after restoring the previous knowledge base.
+ * no supported document), which managed root files were removed, and whether
+ * the knowledge base had to be left untouched because no source contributed a
+ * document. Copy failures still return an error after restoring the previous
+ * knowledge base.
  *
  * @param server - The MCP server instance.
  */
@@ -23,7 +24,7 @@ export function registerKbUpdate(server: McpServer, _store: FileStore): void {
     'kb_update',
     {
       description:
-        'Re-sync the knowledge base from sources recorded at init; reports skipped sources (missing or with no supported doc) and whether the KB was left untouched',
+        'Re-sync the knowledge base from sources recorded at init; reports skipped sources (missing or with no supported doc), removals, and whether the KB was left untouched',
       inputSchema: KbUpdateInput,
     },
     async (args) => {
@@ -36,6 +37,7 @@ export function registerKbUpdate(server: McpServer, _store: FileStore): void {
           {
             present: result.paths.length,
             copied: result.copied.length,
+            removed: result.removed.length,
             skipped: result.skippedSources.length,
           },
           'tool.kb_update.done',
@@ -49,6 +51,7 @@ export function registerKbUpdate(server: McpServer, _store: FileStore): void {
                   ok: true,
                   present: result.paths,
                   copied: result.copied,
+                  removed: result.removed,
                   ingestedSources: result.ingestedSources,
                   skippedSources: result.skippedSources,
                 },

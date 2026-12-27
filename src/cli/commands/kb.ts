@@ -146,17 +146,22 @@ const updateCommand = new Command('update')
         userOutput(
           `No source could be re-pulled; knowledge base unchanged (${result.paths.length} doc(s), ${result.skippedSources.length} skipped).`,
         );
-      } else if (result.copied.length === 0) {
+      } else if (result.copied.length === 0 && result.removed.length === 0) {
         userSuccess(`Knowledge base already up to date (${result.paths.length} doc(s)).`);
+      } else if (result.copied.length === 0) {
+        userSuccess(
+          `Knowledge base updated (${result.paths.length} doc(s), ${result.removed.length} removed).`,
+        );
       } else {
         userSuccess(
-          `Knowledge base re-synced from recorded sources (${result.paths.length} doc(s), ${result.copied.length} copied or replaced).`,
+          `Knowledge base re-synced from recorded sources (${result.paths.length} doc(s), ${result.copied.length} copied or replaced${result.removed.length > 0 ? `, ${result.removed.length} removed` : ''}).`,
         );
       }
       log.info(
         {
           count: result.paths.length,
           copied: result.copied.length,
+          removed: result.removed.length,
           skipped: result.skippedSources.length,
           fromSources: sources.length > 0,
         },

@@ -46,6 +46,7 @@ vi.mock('../../../lib/config/config.js', () => ({
 const syncResult: KbSyncResult = {
   paths: ['doc1.md', 'doc2.md'],
   copied: ['doc1.md'],
+  removed: [],
   ingestedSources: ['/path/to/docs'],
   skippedSources: [
     {
@@ -70,6 +71,7 @@ describe('kb_update tool', () => {
     expect(parsed.ok).toBe(true);
     expect(parsed.present).toEqual(['doc1.md', 'doc2.md']);
     expect(parsed.copied).toEqual(['doc1.md']);
+    expect(parsed.removed).toEqual([]);
     expect(parsed.ingestedSources).toEqual(['/path/to/docs']);
     expect(parsed.skippedSources).toEqual([
       {
@@ -78,6 +80,16 @@ describe('kb_update tool', () => {
         message: 'Source not found: /path/to/gone',
       },
     ]);
+  });
+
+  it('reports removed root files', async () => {
+    vi.mocked(syncKnowledgeBase).mockResolvedValue({ ...syncResult, removed: ['old.md'] });
+
+    const { client } = await createTestServer((srv) => registerKbUpdate(srv, createStore()));
+
+    const result = await client.callTool({ name: 'kb_update', arguments: { campaign: 'default' } });
+    const parsed = JSON.parse(getTextContent(result));
+    expect(parsed.removed).toEqual(['old.md']);
   });
 
   it('passes the recorded sources to the sync', async () => {

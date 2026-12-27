@@ -187,6 +187,7 @@ describe('kb-ingest sync cleanup paths', () => {
     const result = await syncKnowledgeBase(campaignRoot, [sourceDir]);
 
     expect(result.copied).toEqual(['fresh.md']);
+    expect(result.removed).toEqual(['stale.md']);
     expect(result.paths).toEqual(['fresh.md', 'same.md']);
     expect(await readFile(join(kbDir, 'same.md'), 'utf8')).toBe('same');
     expect(await pathExists(join(kbDir, 'stale.md'))).toBe(false);
@@ -238,6 +239,74 @@ describe('kb-ingest sync cleanup paths', () => {
     expect(await readFile(join(kbDir, 'user-docs', 'new.md'), 'utf8')).toBe('new');
     expect(await readFile(join(kbDir, 'user-docs', 'keep.md'), 'utf8')).toBe('keep');
     expect(result.copied).toEqual(['user-docs/new.md']);
+  });
+
+  it('creates missing nested KB subdirectories when a source adds them', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'cache.json'), '{}'); // preserved, not a managed root doc
+    const sourceDir = join(testDir, 'source');
+    await mkdir(join(sourceDir, 'a', 'b'), { recursive: true });
+    await writeFile(join(sourceDir, 'a', 'b', 'new.md'), 'new');
+    await writeFile(join(sourceDir, 'root.md'), 'root');
+
+    const result = await syncKnowledgeBase(campaignRoot, [sourceDir]);
+
+    expect(await readFile(join(kbDir, 'a', 'b', 'new.md'), 'utf8')).toBe('new');
+    expect(result.copied).toEqual(expect.arrayContaining(['a/b/new.md', 'root.md']));
+    expect(result.copied).toHaveLength(2);
+    expect(result.removed).toEqual([]);
+  });
+
+  it('refuses to write through a symlinked KB subdirectory and leaves it untouched', async () => {
+    if (process.platform === 'win32' || (process.getuid?.() ?? 1) === 0) {
+      // Symlink creation needs privileges on Windows; skip there.
+      return;
+    }
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'manual.md'), 'manual');
+    const outside = join(testDir, 'outside');
+    await mkdir(outside, { recursive: true });
+    await writeFile(join(outside, 'keep.md'), 'keep');
+    await symlink(outside, join(kbDir, 'user-docs'), 'dir');
+
+    const sourceDir = join(testDir, 'source');
+    await mkdir(join(sourceDir, 'user-docs'), { recursive: true });
+    await writeFile(join(sourceDir, 'user-docs', 'new.md'), 'new');
+    await writeFile(join(sourceDir, 'root.md'), 'root');
+
+    await expect(syncKnowledgeBase(campaignRoot, [sourceDir])).rejects.toThrow(/symlinked/);
+
+    // Nothing was written through the link, and the KB was rolled back.
+    expect(await readFile(join(kbDir, 'manual.md'), 'utf8')).toBe('manual');
+    expect(await pathExists(join(kbDir, 'root.md'))).toBe(false);
+    expect(await readFile(join(outside, 'keep.md'), 'utf8')).toBe('keep');
+    expect(await pathExists(join(outside, 'new.md'))).toBe(false);
+  });
+
+  it('aborts when a source exists but cannot be inspected (permission denied)', async () => {
+    if (process.platform === 'win32' || (process.getuid?.() ?? 1) === 0) {
+      // Permission checks need a real uid; skip on Windows/root.
+      return;
+    }
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'manual.md'), 'manual');
+    // Make the source's parent unreadable so stat(source) fails with EACCES:
+    // an existing source that cannot be inspected is a hard failure, not a
+    // missing path that a re-sync would silently skip.
+    const parent = join(testDir, 'locked-parent');
+    await mkdir(parent, { recursive: true });
+    const source = join(parent, 'src');
+    await mkdir(source);
+    await writeFile(join(source, 'notes.md'), 'notes');
+    await chmod(parent, 0o000);
+
+    try {
+      await expect(syncKnowledgeBase(campaignRoot, [source])).rejects.toThrow(/permission denied/);
+      // The KB is intact: the failed sync rolled back rather than skipping.
+      expect(await readFile(join(kbDir, 'manual.md'), 'utf8')).toBe('manual');
+    } finally {
+      await chmod(parent, 0o755);
+    }
   });
 
   it('aborts the sync and leaves the KB untouched when a source cannot be read', async () => {

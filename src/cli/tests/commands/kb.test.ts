@@ -252,6 +252,31 @@ describe('kb command', () => {
     expect(stdout).toContain('1 doc(s)');
   });
 
+  it('update reports a removal-only change instead of up to date', async () => {
+    const campaignRoot = await setupCampaign();
+    // A stale doc is removed and nothing is copied: the sync changed the KB
+    // but did not write anything, so it must not say "already up to date".
+    await writeFile(join(campaignRoot, 'knowledge-base', 'manual.md'), 'manual');
+    await writeFile(join(campaignRoot, 'knowledge-base', 'stale.md'), 'stale');
+    const sourceDir = await mkdtemp(`${home}/jho-kb-src-removal-`); // only manual.md
+    await writeFile(join(sourceDir, 'manual.md'), 'manual');
+    updateCampaignConfig('default', {
+      knowledgeBase: { dir: join(campaignRoot, 'knowledge-base'), sources: [sourceDir] },
+    });
+
+    const { stdout, exitCode } = await runCommand(kbCommand, ['kb', 'update']);
+
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain('removed');
+    expect(stdout).not.toContain('already up to date');
+    await expect(readFile(join(campaignRoot, 'knowledge-base', 'manual.md'), 'utf8')).resolves.toBe(
+      'manual',
+    );
+    await expect(
+      readFile(join(campaignRoot, 'knowledge-base', 'stale.md'), 'utf8'),
+    ).rejects.toThrow();
+  });
+
   it('update re-throws unexpected non-KbError errors', async () => {
     await setupCampaign();
     vi.spyOn(kbIngest, 'syncKnowledgeBase').mockRejectedValue(new Error('weird'));
