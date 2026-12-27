@@ -283,6 +283,18 @@ describe('kb-ingest sync cleanup paths', () => {
     expect(await pathExists(join(outside, 'new.md'))).toBe(false);
   });
 
+  it('records an INVALID_REQUEST failure for an empty source path', async () => {
+    const result = await ingestKnowledgeBaseBatch(campaignRoot, ['']);
+
+    expect(result.failures).toEqual([
+      expect.objectContaining({
+        code: 'INVALID_REQUEST',
+        message: expect.stringContaining('Source paths must not be empty'),
+      }),
+    ]);
+    expect(result.ingestedSources).toEqual([]);
+  });
+
   it('aborts when a source exists but cannot be inspected (permission denied)', async () => {
     if (process.platform === 'win32' || (process.getuid?.() ?? 1) === 0) {
       // Permission checks need a real uid; skip on Windows/root.
