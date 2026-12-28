@@ -210,6 +210,33 @@ describe('kb-ingest sync cleanup paths', () => {
     expect(await readFile(join(kbDir, 'keep.md'), 'utf8')).toBe('keep');
   });
 
+  it('preserves an existing file under a symlinked KB subdirectory instead of aborting', async () => {
+    if (process.platform === 'win32' || (process.getuid?.() ?? 1) === 0) {
+      return;
+    }
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'cache.json'), '{}'); // preserved, not a managed root doc
+    const outside = join(testDir, 'outside');
+    await mkdir(outside, { recursive: true });
+    await writeFile(join(outside, 'notes.md'), 'outside notes');
+    await symlink(outside, join(kbDir, 'user-docs'), 'dir');
+
+    const sourceDir = join(testDir, 'source');
+    await mkdir(join(sourceDir, 'user-docs'), { recursive: true });
+    await writeFile(join(sourceDir, 'user-docs', 'notes.md'), 'source notes');
+    await writeFile(join(sourceDir, 'root.md'), 'root');
+
+    const result = await syncKnowledgeBase(campaignRoot, [sourceDir]);
+
+    // The existing file is preserved (skipped, not written through the link)
+    // and the sync is not aborted; a genuinely new file under the symlink does
+    // abort (covered by the test above).
+    expect(await readFile(join(outside, 'notes.md'), 'utf8')).toBe('outside notes');
+    expect(result.copied).toContain('root.md');
+    expect(result.copied).not.toContain('user-docs/notes.md');
+    expect(result.removed).toEqual([]);
+  });
+
   it('preserves an existing KB subdirectory file instead of copying the source over it', async () => {
     const kbDir = join(campaignRoot, 'knowledge-base');
     await mkdir(join(kbDir, 'user-docs'), { recursive: true });

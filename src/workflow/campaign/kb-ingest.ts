@@ -544,12 +544,19 @@ async function mergeStagedKnowledgeBase(kbDir: string, stagingDir: string): Prom
   for (const rel of staged) {
     const source = join(stagingDir, rel);
     const dest = join(kbDir, rel);
-    await assertNoSymlinkedParents(kbDir, rel);
     if (rel.includes('/') && (await pathExists(dest))) {
       // Files inside a KB subdirectory are user-owned: never overwrite them.
+      // Checked before the symlink guard so an existing user-owned file is
+      // preserved even when its KB path resolves through a symlink (we skip
+      // it rather than write through the link); a genuinely new file under a
+      // symlinked directory still aborts below.
       log.warn({ path: rel }, 'kb.sync.subdir_preserved');
       continue;
     }
+    // Refuse to write through a symlinked directory inside the KB, so a source
+    // cannot escape the KB via a symlinked parent (e.g. a symlink a user
+    // created under knowledge-base/).
+    await assertNoSymlinkedParents(kbDir, rel);
     if (await pathExists(dest)) {
       const destStat = await stat(dest);
       if (destStat.isDirectory()) {
