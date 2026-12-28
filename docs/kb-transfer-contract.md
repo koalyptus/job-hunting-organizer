@@ -243,8 +243,10 @@ The MCP result shape is:
 `present` lists every managed doc after the sync; `copied` lists only the paths
 this run wrote or replaced; `removed` lists the managed root files this run
 deleted (none when nothing was removed); `skippedSources` is empty when every
-recorded source produced at least one document. Path-based `kb_add` results are
-unchanged apart from the #210 ingest decisions.
+recorded source produced at least one document. `count` and `paths` are
+deprecated aliases of `present` for clients of the pre-#211
+`{ count, paths }` shape; new clients should use `present`. Path-based
+`kb_add` results are unchanged apart from the #210 ingest decisions.
 
 ## Status
 

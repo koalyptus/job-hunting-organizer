@@ -699,9 +699,10 @@ export async function syncKnowledgeBase(
   let snapshotStarted = false;
   let previousPaths: string[] = [];
   let modifying = false;
-  const staging = await mkdtemp(join(tmpdir(), 'jho-kb-sync-stage-'));
+  let staging: string | undefined;
 
   try {
+    staging = await mkdtemp(join(tmpdir(), 'jho-kb-sync-stage-'));
     if (existed) {
       snapshotStarted = true;
       previousPaths = await listKnowledgeBase(campaignRoot);
@@ -750,6 +751,11 @@ export async function syncKnowledgeBase(
     result.paths = await listKnowledgeBase(campaignRoot);
     return result;
   } catch (err) {
+    if (!snapshotStarted && !snapshotComplete) {
+      // Failure before the KB was snapshotted (e.g. the staging directory could
+      // not be created): nothing was written, so surface a KbError.
+      throw new KbError(`Failed to prepare the knowledge-base re-sync: ${errorMessage(err)}`);
+    }
     if (!snapshotComplete && snapshotStarted) {
       // The snapshot failed before any write: the KB is intact and the partial
       // backup is removed by the finally. Surface a KbError instead of letting
@@ -786,7 +792,7 @@ export async function syncKnowledgeBase(
     // Remove the staging copy and, unless it is the only recoverable copy, the
     // backup. Cleanup failures must not mask the sync result.
     await Promise.all([
-      rm(staging, { recursive: true, force: true }),
+      staging ? rm(staging, { recursive: true, force: true }) : Promise.resolve(),
       backup && !keepBackup ? rm(backup, { recursive: true, force: true }) : Promise.resolve(),
     ]).catch((cleanupErr) => {
       log.warn({ cleanupErr }, 'kb.sync.temp_cleanup_failed');

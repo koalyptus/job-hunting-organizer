@@ -348,6 +348,34 @@ describe('kb-ingest sync cleanup paths', () => {
     }
   });
 
+  it('throws a KbError when the staging directory cannot be created', async () => {
+    if (process.platform === 'win32' || (process.getuid?.() ?? 1) === 0) {
+      return;
+    }
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'manual.md'), 'manual');
+    const sourceDir = join(testDir, 'source');
+    await mkdir(sourceDir, { recursive: true });
+    await writeFile(join(sourceDir, 'notes.md'), 'notes');
+
+    // Point TMPDIR at a directory the test process cannot create entries in,
+    // so the staging mkdtemp fails; the sync must surface a KbError and leave
+    // the KB untouched.
+    const readonlyTmp = join(testDir, 'readonly-tmp');
+    await mkdir(readonlyTmp);
+    await chmod(readonlyTmp, 0o000);
+    const previousTmp = process.env.TMPDIR;
+    process.env.TMPDIR = readonlyTmp;
+    try {
+      await expect(syncKnowledgeBase(campaignRoot, [sourceDir])).rejects.toThrow(KbError);
+      expect(await readFile(join(kbDir, 'manual.md'), 'utf8')).toBe('manual');
+    } finally {
+      if (previousTmp === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = previousTmp;
+      await chmod(readonlyTmp, 0o755);
+    }
+  });
+
   it('aborts the sync and leaves the KB untouched when a source cannot be read', async () => {
     if (process.platform === 'win32' || (process.getuid?.() ?? 1) === 0) {
       expect(true).toBe(true); // permission-based test skipped on Windows/root

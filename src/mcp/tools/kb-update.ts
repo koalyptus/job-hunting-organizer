@@ -14,7 +14,9 @@ import { mcpLogger } from '../logger.js';
  * The result reports every recorded source that was skipped (missing, or with
  * no supported document), which managed root files were removed, and whether
  * the knowledge base had to be left untouched because no source contributed a
- * document. Copy failures still return an error after restoring the previous
+ * document. It also includes deprecated `count`/`paths` aliases of `present`
+ * for clients of the pre-#211 `{ count, paths }` shape; new clients should use
+ * `present`. Copy failures still return an error after restoring the previous
  * knowledge base.
  *
  * @param server - The MCP server instance.
@@ -24,7 +26,7 @@ export function registerKbUpdate(server: McpServer, _store: FileStore): void {
     'kb_update',
     {
       description:
-        'Re-sync the knowledge base from sources recorded at init; reports skipped sources (missing or with no supported doc), removals, and whether the KB was left untouched',
+        'Re-sync the knowledge base from sources recorded at init; reports skipped sources (missing or with no supported doc), removals, and whether the KB was left untouched; `count`/`paths` are deprecated aliases of `present`',
       inputSchema: KbUpdateInput,
     },
     async (args) => {
@@ -54,6 +56,10 @@ export function registerKbUpdate(server: McpServer, _store: FileStore): void {
                   removed: result.removed,
                   ingestedSources: result.ingestedSources,
                   skippedSources: result.skippedSources,
+                  // Deprecated aliases of `present` for clients of the pre-#211
+                  // `{ count, paths }` shape; new clients should use `present`.
+                  count: result.paths.length,
+                  paths: result.paths,
                 },
                 null,
                 2,

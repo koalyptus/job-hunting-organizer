@@ -72,6 +72,8 @@ describe('kb_update tool', () => {
     expect(parsed.present).toEqual(['doc1.md', 'doc2.md']);
     expect(parsed.copied).toEqual(['doc1.md']);
     expect(parsed.removed).toEqual([]);
+    expect(parsed.count).toEqual(2);
+    expect(parsed.paths).toEqual(['doc1.md', 'doc2.md']);
     expect(parsed.ingestedSources).toEqual(['/path/to/docs']);
     expect(parsed.skippedSources).toEqual([
       {
