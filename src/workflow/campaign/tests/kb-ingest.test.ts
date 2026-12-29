@@ -9,11 +9,11 @@ import {
   listKnowledgeBase,
   syncKnowledgeBase,
   toSyncSkip,
-} from './kb-ingest.js';
-import { loadKnowledgeBaseContext } from './kb-context.js';
-import { pathExists } from '../../lib/fs.js';
-import { CV_EXTENSIONS, KB_GITHUB } from '../../lib/constants.js';
-import { DEFAULT_MY_VOICE_FILENAME } from '../../lib/paths.js';
+} from '../kb-ingest.js';
+import { loadKnowledgeBaseContext } from '../kb-context.js';
+import { pathExists } from '../../../lib/fs.js';
+import { CV_EXTENSIONS, KB_GITHUB } from '../../../lib/constants.js';
+import { DEFAULT_MY_VOICE_FILENAME } from '../../../lib/paths.js';
 
 describe('kb-ingest my-voice exclusion', () => {
   let testDir: string;
