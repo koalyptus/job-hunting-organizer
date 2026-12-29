@@ -370,8 +370,11 @@ describe('kb-ingest sync cleanup paths', () => {
       await expect(syncKnowledgeBase(campaignRoot, [sourceDir])).rejects.toThrow(KbError);
       expect(await readFile(join(kbDir, 'manual.md'), 'utf8')).toBe('manual');
     } finally {
-      if (previousTmp === undefined) delete process.env.TMPDIR;
-      else process.env.TMPDIR = previousTmp;
+      if (previousTmp === undefined) {
+        delete process.env.TMPDIR;
+      } else {
+        process.env.TMPDIR = previousTmp;
+      }
       await chmod(readonlyTmp, 0o755);
     }
   });
