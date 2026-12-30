@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { writeFile, mkdir, rm, readdir, readFile, symlink, chmod, stat } from 'node:fs/promises';
+import type * as nodeFsPromises from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
@@ -14,6 +15,28 @@ import { loadKnowledgeBaseContext } from '../kb-context.js';
 import { pathExists } from '../../../lib/fs.js';
 import { CV_EXTENSIONS, KB_GITHUB } from '../../../lib/constants.js';
 import { DEFAULT_MY_VOICE_FILENAME } from '../../../lib/paths.js';
+
+const kbCopyFail = vi.hoisted(() => ({ remaining: 0 }));
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof nodeFsPromises>();
+  return {
+    ...actual,
+    copyFile: async (from: string, to: string) => {
+      if (kbCopyFail.remaining > 0 && String(to).includes('knowledge-base')) {
+        kbCopyFail.remaining -= 1;
+        if (kbCopyFail.remaining === 0) {
+          throw new Error('injected merge copy failure');
+        }
+      }
+      return actual.copyFile(from, to);
+    },
+  };
+});
+
+beforeEach(() => {
+  kbCopyFail.remaining = 0;
+});
 
 describe('kb-ingest my-voice exclusion', () => {
   let testDir: string;
@@ -308,6 +331,25 @@ describe('kb-ingest sync cleanup paths', () => {
     expect(await pathExists(join(kbDir, 'root.md'))).toBe(false);
     expect(await readFile(join(outside, 'keep.md'), 'utf8')).toBe('keep');
     expect(await pathExists(join(outside, 'new.md'))).toBe(false);
+  });
+
+  it('removes a partial KB and surfaces the original error when a merge fails after the first write and the KB was absent', async () => {
+    // Remove the KB so syncKnowledgeBase sees existed=false (beforeEach creates it).
+    await rm(join(campaignRoot, 'knowledge-base'), { recursive: true, force: true });
+    expect(await pathExists(join(campaignRoot, 'knowledge-base'))).toBe(false);
+
+    const sourceDir = join(testDir, 'source');
+    await mkdir(sourceDir, { recursive: true });
+    await writeFile(join(sourceDir, 'first.md'), 'first');
+    await writeFile(join(sourceDir, 'second.md'), 'second');
+
+    // Fail the second copy into the KB (the second merge write) so the merge
+    // aborts after the first file landed in a KB that did not exist.
+    kbCopyFail.remaining = 2;
+    await expect(syncKnowledgeBase(campaignRoot, [sourceDir])).rejects.toThrow(
+      'injected merge copy failure',
+    );
+    expect(await pathExists(join(campaignRoot, 'knowledge-base'))).toBe(false);
   });
 
   it('records an INVALID_REQUEST failure for an empty source path', async () => {

@@ -751,9 +751,13 @@ export async function syncKnowledgeBase(
     result.paths = await listKnowledgeBase(campaignRoot);
     return result;
   } catch (err) {
-    if (!snapshotStarted && !snapshotComplete) {
-      // Failure before the KB was snapshotted (e.g. the staging directory could
-      // not be created): nothing was written, so surface a KbError.
+    if (staging === undefined) {
+      // The staging directory itself could not be created: nothing was written,
+      // so surface a KbError. Gating on the staging directory (not on the
+      // snapshot flags, which are only set when the KB already existed) keeps a
+      // first-run failure after staging — a source refusal or a merge abort —
+      // from being mislabeled as a temp-setup failure, and keeps the
+      // absent-KB cleanup below reachable so a partial KB is removed.
       throw new KbError(`Failed to prepare the knowledge-base re-sync: ${errorMessage(err)}`);
     }
     if (!snapshotComplete && snapshotStarted) {
