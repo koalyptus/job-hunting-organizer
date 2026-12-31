@@ -645,9 +645,14 @@ async function assertNoSymlinkedParents(kbDir: string, rel: string): Promise<voi
  * @param stagingDir - The fully ingested staging knowledge base.
  * @returns The paths written and the root files removed this run.
  */
-async function mergeStagedKnowledgeBase(kbDir: string, stagingDir: string): Promise<MergeOutcome> {
+async function mergeStagedKnowledgeBase(
+  kbDir: string,
+  stagingDir: string,
+  pinned: readonly string[] = [],
+): Promise<MergeOutcome> {
   const staged = await listKbDocRelPaths(stagingDir, stagingDir);
   const stagedRoot = new Set(staged.filter((rel) => !rel.includes('/')));
+  const pinnedRoot = new Set(pinned);
   const copied: string[] = [];
   const removed: string[] = [];
 
@@ -699,6 +704,11 @@ async function mergeStagedKnowledgeBase(kbDir: string, stagingDir: string): Prom
       continue;
     }
     if (stagedRoot.has(entry.name)) {
+      continue;
+    }
+    if (pinnedRoot.has(entry.name)) {
+      // Uploaded through kb_add_files and pinned: re-sync must not delete it
+      // even though no recorded source produces it.
       continue;
     }
     await rm(join(kbDir, entry.name), { recursive: true, force: true });
@@ -759,11 +769,12 @@ export function toSyncSkip(source: string, failure: KbIngestFailure | undefined)
  *
  * When `sources` is non-empty, docs are re-pulled from those external paths.
  * Supported files at the knowledge-base root are replaced when the source
- * differs and removed when no source produces them; the tool-owned `github/`
- * subfolder, `*.json` caches, the personal `my-voice.md` guide, non-CV files
- * at the root, and every file inside a subdirectory are kept. When `sources`
- * is empty, the knowledge base is re-scanned in place: docs placed manually or
- * via `jho kb add` are left untouched and reported back.
+ * differs and removed when no source produces them, except files pinned by
+ * `knowledgeBase.pinned` (uploaded through `kb_add_files`); the tool-owned
+ * `github/` subfolder, `*.json` caches, the personal `my-voice.md` guide,
+ * non-CV files at the root, and every file inside a subdirectory are kept.
+ * When `sources` is empty, the knowledge base is re-scanned in place: docs
+ * placed manually or via `jho kb add` are left untouched and reported back.
  *
  * Missing sources and sources with no supported document are reported in
  * `skippedSources` and do not fail the sync: the remaining sources still
@@ -782,6 +793,8 @@ export function toSyncSkip(source: string, failure: KbIngestFailure | undefined)
  * and throws a KbError.
  * @param campaignRoot - Absolute path to the campaign root.
  * @param sources - Source paths recorded at init (may be empty).
+ * @param pinned - Relative KB paths uploaded via `kb_add_files`; they are
+ *   preserved when no source produces them, even though they are not re-pulled.
  * @returns The sync result: all doc paths now present, what was copied, which
  *   sources produced documents, and which sources were skipped and why.
  * @throws {KbError} If a source exists but a file cannot be copied; the KB is restored.
@@ -789,6 +802,7 @@ export function toSyncSkip(source: string, failure: KbIngestFailure | undefined)
 export async function syncKnowledgeBase(
   campaignRoot: string,
   sources: string[],
+  pinned: string[] = [],
 ): Promise<KbSyncResult> {
   const kbDir = resolveKnowledgeBaseDir(campaignRoot);
 
@@ -855,7 +869,7 @@ export async function syncKnowledgeBase(
     }
 
     modifying = true;
-    const merged = await mergeStagedKnowledgeBase(kbDir, staging);
+    const merged = await mergeStagedKnowledgeBase(kbDir, staging, pinned);
     result.copied = merged.copied;
     result.removed = merged.removed;
     result.paths = await listKnowledgeBase(campaignRoot);

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { ingestKnowledgeBaseFiles } from '../kb-ingest.js';
+import { ingestKnowledgeBaseFiles, syncKnowledgeBase } from '../kb-ingest.js';
 import type { KbTransferAccepted } from '../kb-transfer.js';
 
 function accepted(name: string, content: string): KbTransferAccepted {
@@ -114,5 +114,37 @@ describe('ingestKnowledgeBaseFiles (base64 transfer writes)', () => {
       failures: [],
       ingestedSources: [],
     });
+  });
+});
+
+describe('syncKnowledgeBase pinned uploads', () => {
+  let testDir: string;
+  let campaignRoot: string;
+
+  beforeEach(async () => {
+    testDir = await mkdtemp(join(tmpdir(), 'jho-kb-pin-test-'));
+    campaignRoot = join(testDir, 'campaign');
+  });
+
+  afterEach(async () => {
+    await rm(testDir, { recursive: true, force: true });
+  });
+
+  it('keeps pinned root files and still removes unpinned ones during re-sync', async () => {
+    const sourceDir = join(testDir, 'source');
+    await mkdir(sourceDir, { recursive: true });
+    await writeFile(join(sourceDir, 'source.md'), 'from source');
+
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await mkdir(kbDir, { recursive: true });
+    await writeFile(join(kbDir, 'keep.md'), 'keep');
+    await writeFile(join(kbDir, 'drop.md'), 'drop');
+
+    const result = await syncKnowledgeBase(campaignRoot, [sourceDir], ['keep.md']);
+
+    expect(result.removed).toEqual(['drop.md']);
+    await expect(readFile(join(kbDir, 'keep.md'), 'utf8')).resolves.toBe('keep');
+    await expect(readFile(join(kbDir, 'drop.md'), 'utf8')).rejects.toThrow(/ENOENT/);
+    await expect(readFile(join(kbDir, 'source.md'), 'utf8')).resolves.toBe('from source');
   });
 });

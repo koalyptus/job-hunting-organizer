@@ -148,7 +148,11 @@ Path-based results (`jho kb add`, path-based `kb_add`) include `skipped` and
 copied or skipped — used to update `knowledgeBase.sources`; a source whose
 files all fail is not listed). The file-based tool (`kb_add_files`, #212) uses
 the same result fields, with `ingestedSources` empty because it carries no
-source paths.
+source paths. It also pins every file it copies or skips in
+`knowledgeBase.pinned` (relative paths) so a later `kb_update` does not delete
+it as an orphan of the recorded sources. Pinned files are never removed by a
+re-sync; a source that produces the same path still replaces it. Duplicate
+names in one batch (case-insensitive) are rejected before anything is written.
 
 Path-mode failure codes: `INVALID_REQUEST`,
 `SOURCE_NOT_FOUND`, `UNSUPPORTED_TYPE`, `NO_SUPPORTED_DOCS`, `RESERVED_FILE`,
@@ -255,9 +259,10 @@ deprecated aliases of `present` for clients of the pre-#211
 
 Recorded for #169. Add/ingest (#210), re-sync (#211), and the MCP tool surface
 (#212) are implemented on top of this contract: `kb_add_files` takes
-`{ campaign, files }` and writes through `ingestKnowledgeBaseFiles`,
-`kb_update` re-syncs from recorded sources, and `kb_sources` (stdio) lists
-them. The extension background case and UI picker (#173) remain separate. The
+`{ campaign, files }` and writes through `ingestKnowledgeBaseFiles`, pinning
+the files it places in `knowledgeBase.pinned` so `kb_update` preserves them,
+`kb_update` re-syncs from recorded sources and preserves pinned uploads, and
+`kb_sources` (stdio) lists them. The extension background case and UI picker (#173) remain separate. The
 spike's own code is the pure codec (`src/workflow/campaign/kb-transfer.ts`) and
 the extension wire types; ingestion lives in `src/workflow/campaign/kb-ingest.ts`
 and performs no transport work.

@@ -125,6 +125,8 @@ export const CampaignConfigSchema = z.object({
       dir: z.string().default(''),
       maxChars: z.number().int().positive().optional(),
       sources: z.array(z.string()).default([]),
+      /** Relative KB paths uploaded via `kb_add_files`; re-sync preserves them. */
+      pinned: z.array(z.string()).optional(),
     })
     .default({ dir: '', sources: [] }),
 });

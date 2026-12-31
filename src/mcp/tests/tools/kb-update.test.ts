@@ -40,7 +40,9 @@ vi.mock('../../../workflow/campaign/kb-ingest.js', () => ({
 }));
 
 vi.mock('../../../lib/config/config.js', () => ({
-  loadCampaignConfig: vi.fn().mockReturnValue({ knowledgeBase: { sources: ['/path/to/docs'] } }),
+  loadCampaignConfig: vi.fn().mockReturnValue({
+    knowledgeBase: { sources: ['/path/to/docs'], pinned: ['keep.md'] },
+  }),
 }));
 
 const syncResult: KbSyncResult = {
@@ -99,9 +101,11 @@ describe('kb_update tool', () => {
 
     await client.callTool({ name: 'kb_update', arguments: { campaign: 'default' } });
 
-    expect(vi.mocked(syncKnowledgeBase)).toHaveBeenCalledWith(expect.any(String), [
-      '/path/to/docs',
-    ]);
+    expect(vi.mocked(syncKnowledgeBase)).toHaveBeenCalledWith(
+      expect.any(String),
+      ['/path/to/docs'],
+      ['keep.md'],
+    );
   });
 
   it('returns error when sync fails', async () => {
@@ -122,6 +126,6 @@ describe('kb_update tool', () => {
     const parsed = JSON.parse(getTextContent(result));
 
     expect(parsed.present).toEqual(['doc1.md', 'doc2.md']);
-    expect(vi.mocked(syncKnowledgeBase)).toHaveBeenCalledWith(expect.any(String), []);
+    expect(vi.mocked(syncKnowledgeBase)).toHaveBeenCalledWith(expect.any(String), [], []);
   });
 });

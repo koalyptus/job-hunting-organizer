@@ -33,8 +33,10 @@ export function registerKbUpdate(server: McpServer, _store: FileStore): void {
       try {
         mcpLogger.debug({ campaign: args.campaign }, 'tool.kb_update.start');
         const campaignRoot = resolveCampaignRoot(args.campaign);
-        const sources = loadCampaignConfig(args.campaign).knowledgeBase.sources;
-        const result = await syncKnowledgeBase(campaignRoot, sources ?? []);
+        const config = loadCampaignConfig(args.campaign);
+        const sources = config.knowledgeBase?.sources ?? [];
+        const pinned = config.knowledgeBase?.pinned ?? [];
+        const result = await syncKnowledgeBase(campaignRoot, sources, pinned);
         mcpLogger.debug(
           {
             present: result.paths.length,

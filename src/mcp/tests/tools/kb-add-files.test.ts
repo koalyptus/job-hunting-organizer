@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { createTestServer, getTextContent } from './helpers.js';
 import { registerKbAddFiles } from '../../tools/kb-add-files.js';
 import { registerKbSources } from '../../tools/kb-sources.js';
+import { registerKbUpdate } from '../../tools/kb-update.js';
 import { registerTools } from '../../tools.js';
 import { createStore } from '../../../storage/index.js';
 import {
@@ -218,6 +219,98 @@ describe('KB tool registration is transport-aware', () => {
     expect(names).toContain('kb_add_files');
     expect(names).toContain('kb_sources');
     expect(names).toContain('kb_update');
+  });
+});
+
+describe('kb_add_files review fixes', () => {
+  let env: Awaited<ReturnType<typeof createTestCampaign>>;
+  let restore: () => void;
+
+  beforeEach(async () => {
+    env = await createTestCampaign();
+    restore = setupTestEnv(env.configHome, env.dataRoot);
+  });
+
+  afterEach(async () => {
+    restore();
+    await cleanupTestDir(env.testHome);
+  });
+
+  it('rejects duplicate names, including case-only variants, before writing', async () => {
+    const { client } = await createTestServer((server) =>
+      registerKbAddFiles(server, createStore()),
+    );
+    const kbDir = join(env.dataRoot, 'campaigns', 'default', 'knowledge-base');
+
+    const duplicate = await client.callTool({
+      name: 'kb_add_files',
+      arguments: {
+        campaign: 'default',
+        files: [encode('a.md', 'first'), encode('a.md', 'second')],
+      },
+    });
+    expect(duplicate.isError).toBe(true);
+    const parsed = JSON.parse(getTextContent(duplicate));
+    expect(parsed.ok).toBe(false);
+    expect(parsed.error.code).toBe('INVALID_REQUEST');
+    expect(parsed.error.message).toMatch(/duplicate/i);
+    await expect(readFile(join(kbDir, 'a.md'), 'utf8')).rejects.toThrow(/ENOENT/);
+
+    const caseVariant = await client.callTool({
+      name: 'kb_add_files',
+      arguments: {
+        campaign: 'default',
+        files: [encode('a.md', 'first'), encode('A.md', 'second')],
+      },
+    });
+    expect(caseVariant.isError).toBe(true);
+    const parsedCase = JSON.parse(getTextContent(caseVariant));
+    expect(parsedCase.ok).toBe(false);
+    expect(parsedCase.error.code).toBe('INVALID_REQUEST');
+    expect(parsedCase.error.message).toMatch(/duplicate/i);
+    await expect(readFile(join(kbDir, 'A.md'), 'utf8')).rejects.toThrow(/ENOENT/);
+  });
+
+  it('preserves an uploaded root file when a later kb_update resyncs from sources', async () => {
+    const campaignDir = join(env.dataRoot, 'campaigns', 'default');
+    const configPath = join(campaignDir, 'config.json');
+    const sourceDir = join(env.testHome, 'source');
+    await mkdir(sourceDir, { recursive: true });
+    await writeFile(join(sourceDir, 'source.md'), 'from source');
+
+    const config = JSON.parse(await readFile(configPath, 'utf8')) as {
+      knowledgeBase: { dir: string; sources?: string[]; pinned?: string[] };
+    };
+    config.knowledgeBase.sources = [sourceDir];
+    await writeFile(configPath, JSON.stringify(config));
+
+    const { client } = await createTestServer((server) => {
+      registerKbAddFiles(server, createStore());
+      registerKbUpdate(server, createStore());
+    });
+
+    const added = await client.callTool({
+      name: 'kb_add_files',
+      arguments: { campaign: 'default', files: [encode('notes.md', 'uploaded')] },
+    });
+    expect(added.isError ?? false).toBe(false);
+    expect(JSON.parse(getTextContent(added)).copied).toEqual(['notes.md']);
+
+    const updated = await client.callTool({
+      name: 'kb_update',
+      arguments: { campaign: 'default' },
+    });
+    expect(updated.isError ?? false).toBe(false);
+    const parsed = JSON.parse(getTextContent(updated));
+    expect(parsed.removed).not.toContain('notes.md');
+    await expect(readFile(join(campaignDir, 'knowledge-base', 'notes.md'), 'utf8')).resolves.toBe(
+      'uploaded',
+    );
+
+    const after = JSON.parse(await readFile(configPath, 'utf8')) as {
+      knowledgeBase: { pinned?: string[] };
+    };
+    expect(after.knowledgeBase.pinned).toContain('notes.md');
   });
 });
 

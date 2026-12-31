@@ -5,6 +5,7 @@ import { handleToolError } from '../error-handler.js';
 import { decodeKbTransfers, KB_TRANSFER_LIMITS } from '../../workflow/campaign/kb-transfer.js';
 import { ingestKnowledgeBaseFiles } from '../../workflow/campaign/kb-ingest.js';
 import { resolveCampaignRoot } from '../../lib/paths.js';
+import { loadCampaignConfig, updateCampaignConfig } from '../../lib/config/config.js';
 import { mcpLogger } from '../logger.js';
 
 /**
@@ -76,6 +77,26 @@ export function registerKbAddFiles(server: McpServer, _store: FileStore): void {
         }
 
         const { accepted, failures } = decodeKbTransfers(args.files);
+
+        const seenNames = new Map<string, string>();
+        const duplicates: string[] = [];
+        for (const file of accepted) {
+          const key = file.name.toLowerCase();
+          if (seenNames.has(key)) {
+            duplicates.push(file.name);
+          } else {
+            seenNames.set(key, file.name);
+          }
+        }
+        if (duplicates.length > 0) {
+          return batchError(
+            'INVALID_REQUEST',
+            `Duplicate file names in batch (case-insensitive): ${[...new Set(duplicates)].join(
+              ', ',
+            )}.`,
+          );
+        }
+
         const campaignRoot = resolveCampaignRoot(args.campaign);
         const result = await ingestKnowledgeBaseFiles(campaignRoot, accepted);
 
@@ -87,6 +108,20 @@ export function registerKbAddFiles(server: McpServer, _store: FileStore): void {
           },
           'tool.kb_add_files.done',
         );
+
+        // Pin files this batch placed (copied or already present) so a later
+        // kb_update does not treat them as orphans of the recorded sources and
+        // delete them. Pinning is config-only; no source path is fabricated.
+        const config = loadCampaignConfig(args.campaign);
+        const existingPinned = config.knowledgeBase?.pinned ?? [];
+        const pinned = Array.from(
+          new Set([...existingPinned, ...result.copied, ...result.skipped]),
+        );
+        if (pinned.length !== existingPinned.length) {
+          updateCampaignConfig(args.campaign, {
+            knowledgeBase: { ...config.knowledgeBase, pinned },
+          });
+        }
 
         return jsonResult({
           ok: true,
