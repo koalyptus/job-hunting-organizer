@@ -2,28 +2,25 @@
 
 Part of [#169] (sub-issue 1 of 4). This document records the transport decision
 and the extension -> bridge -> MCP contract for adding files to a campaign
-knowledge base (KB). It is a contract, not an implementation: no file is copied
-and no source is recorded here. Ingest and source recording follow in #210,
-re-sync in #211, and the MCP tool surface in #212.
+knowledge base (KB). It is a contract; ingestion and source recording follow
+in #210, re-sync in #211, and the MCP tool surface in #212 (all implemented;
+see Status).
 
 ## Decision
 
 **Base64 file contents over the existing MCP bridge.** The extension sends
 files as `{ name, dataBase64 }` to the bridge, which calls the MCP tool. The
 path form (`jho kb add <path>`, MCP `kb_add` with `paths`) stays available on
-the CLI/local path and is **intended** not to be exposed over HTTP (see
-Enforcement status below; the current runtime still registers the path-based
-tool on both transports). There is no new upload endpoint and no
-client-supplied destination path.
+the CLI/local path and is registered on stdio only; #212 made registration
+transport-aware so it is not exposed over HTTP (see Enforcement status below).
+There is no new upload endpoint and no client-supplied destination path.
 
-**Enforcement status (known gap):** the path form is intended not to be exposed
-over HTTP, but the current runtime still registers the filesystem-based
-`kb_add` on both transports — `startServer()` calls `registerTools()` for HTTP
-and stdio, and `registerTools()` always registers `kb_add` with its `paths`
-input. This spike does not change registration. #212 must make tool
-registration transport-aware (register the file-based tool for HTTP and keep
-the path-based tool on stdio/CLI) before the boundary is enforced. Until then,
-treat path-over-HTTP exposure as a known gap, not a closed one.
+**Enforcement status (closed by #212):** registration is transport-aware.
+`kb_add_files` (base64 contents) is registered on both transports;
+`kb_add` (path sources) is registered on stdio/CLI only, so a bridge client
+over HTTP cannot name arbitrary local paths. `kb_sources`, which returns
+recorded local source paths, is stdio-only as well. A bridge client over HTTP
+sees `kb_add_files` and `kb_update` for knowledge-base writes.
 
 Rationale:
 
@@ -60,11 +57,14 @@ Trade-offs and rejected alternatives:
 
 Extension (UI) -> background: `bridge/kbAddFiles` with `{ campaign, files }`,
 where each file is `{ name, dataBase64 }`. The TypeScript types are added in
-`browser-extension/src/bridge/messages.ts`; the background case and the MCP tool
-land with #212 (tool) and #173 (UI).
+`browser-extension/src/bridge/messages.ts`; the MCP tool lands with #212 and
+the background case and UI with #173.
 
-Background -> MCP: the file-based tool takes `{ campaign, files }` with the
-same per-file shape. The path-based tool keeps its current `paths` shape.
+Background -> MCP: `kb_add_files` takes `{ campaign, files }` with the same
+per-file shape. The path-based tool keeps its current `paths` shape under the
+name `kb_add` and is stdio/CLI only, so the bridge never receives it;
+`kb_sources` (which returns local source paths) is stdio-only for the same
+reason. `kb_update` is available on both transports.
 
 - `name`: a relative path under the campaign KB, using `/` separators. Backslashes
   from Windows clients are normalized to `/`. Absolute paths, drive letters,
@@ -146,8 +146,10 @@ Path-based results (`jho kb add`, path-based `kb_add`) include `skipped` and
 `ignored` alongside the contract's `copied`/`failures`, plus `ingestedSources`
 (the absolute source paths that produced at least one ingested document —
 copied or skipped — used to update `knowledgeBase.sources`; a source whose
-files all fail is not listed). The file-based tool (#212) uses the same result
-fields, with `ingestedSources` empty because it carries no source paths.
+files all fail is not listed). The file-based tool (`kb_add_files`, #212) uses
+the same result fields, with `ingestedSources` empty because it carries no
+source paths.
+
 Path-mode failure codes: `INVALID_REQUEST`,
 `SOURCE_NOT_FOUND`, `UNSUPPORTED_TYPE`, `NO_SUPPORTED_DOCS`, `RESERVED_FILE`,
 `SYMLINK_DESTINATION`, `COPY_FAILED`, `INVALID_SOURCE`.
@@ -186,9 +188,10 @@ Codes: `INVALID_REQUEST`, `TOO_MANY_FILES`, `FILE_TOO_LARGE`, `BATCH_TOO_LARGE`,
 
 - No ingest, copy, dedupe, source recording, or re-sync in this spike (#210,
   #211). The codec returns decoded bytes and normalized names for the caller.
-- No MCP tool registration or exposure in this spike (#212). The extension
-  types are declared, not wired into a bridge case that would call a
-  not-yet-existing tool.
+- No MCP tool registration in this spike. The extension types are declared;
+  #212 implements the tool surface (`kb_add_files`, `kb_sources`) and the
+  transport-aware registration, while the extension background case and UI
+  picker remain #173.
 - No UI file picker (#173).
 - Existing `jho kb add`, `jho kb update`, and path-based `kb_add` behavior is
   unchanged apart from the #210 ingest decisions above: identical re-adds are
@@ -250,10 +253,13 @@ deprecated aliases of `present` for clients of the pre-#211
 
 ## Status
 
-Recorded for #169. Add/ingest (#210) and re-sync (#211) are implemented on top
-of this contract; the MCP file-based tool surface remains #212. The spike's own
-code is the pure codec (`src/workflow/campaign/kb-transfer.ts`) and the extension
-wire types; ingestion lives in `src/workflow/campaign/kb-ingest.ts` and performs
-no transport work.
+Recorded for #169. Add/ingest (#210), re-sync (#211), and the MCP tool surface
+(#212) are implemented on top of this contract: `kb_add_files` takes
+`{ campaign, files }` and writes through `ingestKnowledgeBaseFiles`,
+`kb_update` re-syncs from recorded sources, and `kb_sources` (stdio) lists
+them. The extension background case and UI picker (#173) remain separate. The
+spike's own code is the pure codec (`src/workflow/campaign/kb-transfer.ts`) and
+the extension wire types; ingestion lives in `src/workflow/campaign/kb-ingest.ts`
+and performs no transport work.
 
 [#169]: https://github.com/koalyptus/job-hunting-organizer/issues/169

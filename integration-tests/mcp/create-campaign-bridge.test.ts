@@ -131,7 +131,7 @@ async function startFixture(): Promise<Fixture> {
 
   const buildServer = () => {
     const server = createServer();
-    registerTools(server, createStore());
+    registerTools(server, createStore(), 'http');
     return server;
   };
   const http = await startHttpServer(buildServer, 0, '127.0.0.1');

@@ -339,6 +339,26 @@ export const KbAddInput = z.object({
   paths: z.array(z.string()).describe('One or more file or folder paths to ingest'),
 });
 
+/** Zod schema for one file in a `kb_add_files` batch. */
+export const KbFileInput = z.object({
+  name: z
+    .string()
+    .min(1)
+    .describe('Relative path under the campaign knowledge base, using / separators'),
+  dataBase64: z.string().describe('Standard padded base64 file contents'),
+});
+
+/** Zod schema for `kb_add_files` tool input. */
+export const KbAddFilesInput = z.object({
+  campaign: CampaignParam,
+  files: z.array(KbFileInput).describe('Files to add; at most 20 per batch'),
+});
+
+/** Zod schema for `kb_sources` tool input. */
+export const KbSourcesInput = z.object({
+  campaign: CampaignParam,
+});
+
 /** Zod schema for `kb_update` tool input. */
 export const KbUpdateInput = z.object({
   campaign: CampaignParam,

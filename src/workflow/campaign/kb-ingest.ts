@@ -6,9 +6,10 @@ import { tmpdir } from 'node:os';
 import { pipeline } from 'node:stream/promises';
 import type { Stats } from 'node:fs';
 import { resolveKnowledgeBaseDir, DEFAULT_MY_VOICE_FILENAME } from '../../lib/paths.js';
-import { pathExists } from '../../lib/fs.js';
+import { pathExists, atomicWrite } from '../../lib/fs.js';
 import { CV_EXTENSIONS, KB_GITHUB } from '../../lib/constants.js';
 import { moduleLogger } from '../../lib/logger/logger.js';
+import type { KbTransferAccepted } from './kb-transfer.js';
 
 const log = moduleLogger(import.meta.url);
 
@@ -115,6 +116,107 @@ export async function ingestKnowledgeBaseBatch(
   sources: readonly string[],
 ): Promise<KbIngestResult> {
   return runIngest(campaignRoot, sources, { dedupe: true });
+}
+
+/**
+ * Ingest pre-validated file transfers (base64 contents from the MCP bridge or
+ * the browser extension) into the campaign's `knowledge-base/` folder.
+ *
+ * The caller must pass entries that {@link decodeKbTransfers} already accepted:
+ * relative names without traversal, allowed extensions, and non-empty bytes
+ * within the size limits. This function performs the writes and reports the
+ * same per-file outcomes as path-based ingestion: identical content at the
+ * destination is a no-op (`skipped`), different content at the same relative
+ * path is replaced (`copied`), and a directory destination, a symlinked
+ * destination or a symlinked parent inside the KB is a per-file failure. The
+ * KB directory is created when absent; no sources are recorded because the
+ * transfer carries no source paths.
+ *
+ * @param campaignRoot - Absolute path to the campaign root.
+ * @param files - Accepted transfers from {@link decodeKbTransfers}.
+ * @returns Copied, skipped, ignored (always empty), failed, and ingested-source
+ *   entries, in input order.
+ */
+export async function ingestKnowledgeBaseFiles(
+  campaignRoot: string,
+  files: readonly KbTransferAccepted[],
+): Promise<KbIngestResult> {
+  const result: KbIngestResult = {
+    copied: [],
+    skipped: [],
+    ignored: [],
+    failures: [],
+    ingestedSources: [],
+  };
+
+  if (files.length === 0) {
+    return result;
+  }
+
+  const kbDir = resolveKnowledgeBaseDir(campaignRoot);
+  await mkdir(kbDir, { recursive: true });
+
+  for (const file of files) {
+    try {
+      await assertNoSymlinkedParents(kbDir, file.name);
+
+      const dest = join(kbDir, file.name);
+      let destStat: Stats | undefined;
+      try {
+        destStat = await lstat(dest);
+      } catch (err) {
+        if (!isNotFoundError(err)) {
+          throw err;
+        }
+      }
+
+      if (destStat?.isDirectory()) {
+        result.failures.push(
+          makeIngestFailure(file.name, 'COPY_FAILED', `Destination "${file.name}" is a directory.`),
+        );
+        continue;
+      }
+      if (destStat?.isSymbolicLink()) {
+        result.failures.push(
+          makeIngestFailure(
+            file.name,
+            'SYMLINK_DESTINATION',
+            `Destination "${file.name}" is a symlink; refusing to write through it.`,
+          ),
+        );
+        continue;
+      }
+      if (destStat !== undefined && (await hashEquals(file.data, dest))) {
+        result.skipped.push(file.name);
+        continue;
+      }
+
+      // atomicWrite writes a sibling temp file and renames it over the
+      // destination, so the KB never sees a half-written file.
+      const wrote = await atomicWrite(dest, file.data);
+      if (!wrote) {
+        result.failures.push(
+          makeIngestFailure(file.name, 'COPY_FAILED', `Failed to write "${file.name}".`),
+        );
+        continue;
+      }
+      result.copied.push(file.name);
+    } catch (err) {
+      if (err instanceof KbError) {
+        result.failures.push(makeIngestFailure(file.name, 'SYMLINK_DESTINATION', err.message));
+      } else {
+        result.failures.push(
+          makeIngestFailure(
+            file.name,
+            'COPY_FAILED',
+            `Failed to write "${file.name}": ${errorMessage(err)}`,
+          ),
+        );
+      }
+    }
+  }
+
+  return result;
 }
 
 async function runIngest(
@@ -369,6 +471,14 @@ async function ingestOneFile(
 async function filesEqual(a: string, b: string): Promise<boolean> {
   const [hashA, hashB] = await Promise.all([hashFile(a), hashFile(b)]);
   return hashA === hashB;
+}
+
+async function hashBuffer(data: Buffer): Promise<string> {
+  return createHash('sha256').update(data).digest('hex');
+}
+
+async function hashEquals(data: Buffer, path: string): Promise<boolean> {
+  return (await hashBuffer(data)) === (await hashFile(path));
 }
 
 async function hashFile(path: string): Promise<string> {

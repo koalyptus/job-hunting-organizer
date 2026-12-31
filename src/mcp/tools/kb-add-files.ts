@@ -1,0 +1,104 @@
+import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
+import type { FileStore } from '../../storage/types.js';
+import { KbAddFilesInput } from '../schemas.js';
+import { handleToolError } from '../error-handler.js';
+import { decodeKbTransfers, KB_TRANSFER_LIMITS } from '../../workflow/campaign/kb-transfer.js';
+import { ingestKnowledgeBaseFiles } from '../../workflow/campaign/kb-ingest.js';
+import { resolveCampaignRoot } from '../../lib/paths.js';
+import { mcpLogger } from '../logger.js';
+
+/**
+ * Render a successful tool result as pretty-printed JSON text.
+ * @param payload - The JSON-serializable result.
+ * @returns An MCP content result with a single text block.
+ */
+function jsonResult(payload: unknown): CallToolResult {
+  return {
+    content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }],
+  };
+}
+
+/**
+ * Render a batch-level violation as an MCP error with the contract's
+ * `{ ok: false, error: { code, message } }` shape.
+ * @param code - Stable machine code (`INVALID_REQUEST` or `TOO_MANY_FILES`).
+ * @param message - Human-readable explanation.
+ * @returns An MCP error result.
+ */
+function batchError(code: 'INVALID_REQUEST' | 'TOO_MANY_FILES', message: string): CallToolResult {
+  return {
+    content: [
+      { type: 'text', text: JSON.stringify({ ok: false, error: { code, message } }, null, 2) },
+    ],
+    isError: true,
+  };
+}
+
+/**
+ * Register the `kb_add_files` tool on the MCP server.
+ * Add knowledge-base files from base64 contents (the browser-extension /
+ * bridge transfer shape), never from filesystem paths.
+ *
+ * The batch is capped at {@link KB_TRANSFER_LIMITS.maxFiles} files; an empty
+ * batch or an oversized batch is an MCP error (`INVALID_REQUEST` /
+ * `TOO_MANY_FILES`). Every other problem is per-file: unsupported types,
+ * unsafe names, reserved files, bad base64, oversized files, and write failures
+ * are reported in `failures` without failing the batch. Re-adding identical
+ * content is reported in `skipped`; changed content at the same relative path
+ * is replaced and reported in `copied`. No sources are recorded because the
+ * transfer carries no source paths.
+ *
+ * @param server - The MCP server instance.
+ */
+export function registerKbAddFiles(server: McpServer, _store: FileStore): void {
+  server.registerTool(
+    'kb_add_files',
+    {
+      description:
+        'Add knowledge-base files from base64 contents (never filesystem paths); per-file failures are returned without failing the batch, and an empty or oversized batch is an MCP error',
+      inputSchema: KbAddFilesInput,
+    },
+    async (args) => {
+      try {
+        mcpLogger.debug(
+          { campaign: args.campaign, files: args.files.length },
+          'tool.kb_add_files.start',
+        );
+
+        if (args.files.length === 0) {
+          return batchError('INVALID_REQUEST', 'At least one file is required.');
+        }
+        if (args.files.length > KB_TRANSFER_LIMITS.maxFiles) {
+          return batchError(
+            'TOO_MANY_FILES',
+            `A batch may contain at most ${KB_TRANSFER_LIMITS.maxFiles} files.`,
+          );
+        }
+
+        const { accepted, failures } = decodeKbTransfers(args.files);
+        const campaignRoot = resolveCampaignRoot(args.campaign);
+        const result = await ingestKnowledgeBaseFiles(campaignRoot, accepted);
+
+        mcpLogger.debug(
+          {
+            copied: result.copied.length,
+            skipped: result.skipped.length,
+            failures: failures.length + result.failures.length,
+          },
+          'tool.kb_add_files.done',
+        );
+
+        return jsonResult({
+          ok: true,
+          copied: result.copied,
+          skipped: result.skipped,
+          ignored: result.ignored,
+          ingestedSources: [],
+          failures: [...failures, ...result.failures],
+        });
+      } catch (err) {
+        return handleToolError(err);
+      }
+    },
+  );
+}
