@@ -1,4 +1,5 @@
 import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
 import type { FileStore } from '../../storage/types.js';
 import { KbAddFilesInput } from '../schemas.js';
@@ -34,6 +35,27 @@ function batchError(code: 'INVALID_REQUEST' | 'TOO_MANY_FILES', message: string)
     ],
     isError: true,
   };
+}
+
+/**
+ * List every regular file under a directory as KB-relative POSIX paths.
+ * Symlinks are skipped; the ingest guards reject symlink destinations.
+ * @param dir - Absolute directory to walk.
+ * @param prefix - Relative prefix for recursion.
+ * @returns Relative paths using forward slashes.
+ */
+async function listKbRelativeFiles(dir: string, prefix = ''): Promise<string[]> {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const files: string[] = [];
+  for (const entry of entries) {
+    const rel = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
+    if (entry.isDirectory()) {
+      files.push(...(await listKbRelativeFiles(join(dir, entry.name), rel)));
+    } else if (entry.isFile()) {
+      files.push(rel);
+    }
+  }
+  return files;
 }
 
 /**
@@ -101,28 +123,23 @@ export function registerKbAddFiles(server: McpServer, _store: FileStore): void {
         const campaignRoot = resolveCampaignRoot(args.campaign);
         const kbDir = resolveKnowledgeBaseDir(campaignRoot);
 
-        // KB paths are case-insensitive for uploads: a case variant of an
-        // existing root entry replaces that entry and keeps its existing name,
-        // so a later kb_update cannot delete the old file as an orphan.
-        let rootEntries: string[] = [];
+        // KB-relative paths are case-insensitive for uploads: a case variant at
+        // any depth replaces the existing entry and keeps its existing name,
+        // so a later kb_update cannot leave the old file as an orphan.
+        let existingFiles: string[] = [];
         try {
-          rootEntries = (await readdir(kbDir, { withFileTypes: true }))
-            .filter((entry) => entry.isFile() || entry.isDirectory())
-            .map((entry) => entry.name);
+          existingFiles = await listKbRelativeFiles(kbDir);
         } catch (err) {
           if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
             throw err;
           }
         }
         const byLower = new Map<string, string[]>();
-        for (const entry of rootEntries) {
-          const key = entry.toLowerCase();
-          byLower.set(key, [...(byLower.get(key) ?? []), entry]);
+        for (const file of existingFiles) {
+          const key = file.toLowerCase();
+          byLower.set(key, [...(byLower.get(key) ?? []), file]);
         }
         for (const file of accepted) {
-          if (file.name.includes('/')) {
-            continue;
-          }
           const matches = byLower.get(file.name.toLowerCase()) ?? [];
           if (matches.length > 1) {
             return batchError(
@@ -134,9 +151,6 @@ export function registerKbAddFiles(server: McpServer, _store: FileStore): void {
           }
         }
         const resolved = accepted.map((file) => {
-          if (file.name.includes('/')) {
-            return file;
-          }
           const target = (byLower.get(file.name.toLowerCase()) ?? [])[0];
           return target === undefined ? file : { ...file, name: target };
         });

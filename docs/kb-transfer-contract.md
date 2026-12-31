@@ -153,9 +153,9 @@ source paths. It also pins every file it copies or skips in
 it as an orphan of the recorded sources. Pinned files are never removed by a
 re-sync; a source that produces the same path still replaces it. Duplicate
 names in one batch (case-insensitive) are rejected before anything is written.
-KB paths are case-insensitive for uploads: if an existing root entry differs
-only by case, the upload replaces it and pins its existing name; if more than
-one case variant exists, the batch is rejected.
+KB paths are case-insensitive for uploads: if an existing entry at that
+relative path differs only by case, the upload replaces it and pins its
+existing name; if more than one case variant exists, the batch is rejected.
 
 Path-mode failure codes: `INVALID_REQUEST`,
 `SOURCE_NOT_FOUND`, `UNSUPPORTED_TYPE`, `NO_SUPPORTED_DOCS`, `RESERVED_FILE`,

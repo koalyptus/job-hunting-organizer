@@ -340,6 +340,45 @@ describe('kb_add_files review fixes', () => {
     expect(after.knowledgeBase.pinned).toContain('Resume.md');
   });
 
+  it('replaces a nested case-variant instead of duplicating it', async () => {
+    const kbDir = join(env.dataRoot, 'campaigns', 'default', 'knowledge-base');
+    await mkdir(join(kbDir, 'sub'), { recursive: true });
+    await writeFile(join(kbDir, 'sub', 'Resume.md'), 'old resume');
+
+    const { client } = await createTestServer((server) => {
+      registerKbAddFiles(server, createStore());
+      registerKbUpdate(server, createStore());
+    });
+
+    const added = await client.callTool({
+      name: 'kb_add_files',
+      arguments: { campaign: 'default', files: [encode('sub/resume.md', 'new resume')] },
+    });
+    expect(added.isError ?? false).toBe(false);
+    const parsed = JSON.parse(getTextContent(added));
+    expect(parsed.copied).toEqual(['sub/Resume.md']);
+    expect(parsed.failures).toEqual([]);
+
+    const updated = await client.callTool({
+      name: 'kb_update',
+      arguments: { campaign: 'default' },
+    });
+    expect(updated.isError ?? false).toBe(false);
+    const parsedUpdate = JSON.parse(getTextContent(updated));
+    expect(parsedUpdate.removed).not.toContain('sub/Resume.md');
+    await expect(readFile(join(kbDir, 'sub', 'Resume.md'), 'utf8')).resolves.toBe('new resume');
+    if (await isCaseInsensitive(kbDir)) {
+      await expect(readFile(join(kbDir, 'sub', 'resume.md'), 'utf8')).resolves.toBe('new resume');
+    } else {
+      await expect(readFile(join(kbDir, 'sub', 'resume.md'), 'utf8')).rejects.toThrow(/ENOENT/);
+    }
+
+    const config = JSON.parse(
+      await readFile(join(env.dataRoot, 'campaigns', 'default', 'config.json'), 'utf8'),
+    ) as { knowledgeBase: { pinned?: string[] } };
+    expect(config.knowledgeBase.pinned).toContain('sub/Resume.md');
+  });
+
   it('rejects when multiple case variants already exist in the KB', async ({ skip }) => {
     const kbDir = join(env.dataRoot, 'campaigns', 'default', 'knowledge-base');
     await mkdir(kbDir, { recursive: true });
