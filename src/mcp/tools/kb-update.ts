@@ -11,13 +11,22 @@ import { mcpLogger } from '../logger.js';
  * Register the `kb_update` tool on the MCP server.
  * Re-sync the knowledge base from sources recorded at init.
  *
+ * The result reports every recorded source that was skipped (missing, or with
+ * no supported document), which managed root files were removed, and whether
+ * the knowledge base had to be left untouched because no source contributed a
+ * document. It also includes deprecated `count`/`paths` aliases of `present`
+ * for clients of the pre-#211 `{ count, paths }` shape; new clients should use
+ * `present`. Copy failures still return an error after restoring the previous
+ * knowledge base.
+ *
  * @param server - The MCP server instance.
  */
 export function registerKbUpdate(server: McpServer, _store: FileStore): void {
   server.registerTool(
     'kb_update',
     {
-      description: 'Re-sync the knowledge base from sources recorded at init',
+      description:
+        'Re-sync the knowledge base from sources recorded at init; reports skipped sources (missing or with no supported doc), removals, and whether the KB was left untouched; `count`/`paths` are deprecated aliases of `present`',
       inputSchema: KbUpdateInput,
     },
     async (args) => {
@@ -25,13 +34,36 @@ export function registerKbUpdate(server: McpServer, _store: FileStore): void {
         mcpLogger.debug({ campaign: args.campaign }, 'tool.kb_update.start');
         const campaignRoot = resolveCampaignRoot(args.campaign);
         const sources = loadCampaignConfig(args.campaign).knowledgeBase.sources;
-        const present = await syncKnowledgeBase(campaignRoot, sources ?? []);
-        mcpLogger.debug({ count: present.length }, 'tool.kb_update.done');
+        const result = await syncKnowledgeBase(campaignRoot, sources ?? []);
+        mcpLogger.debug(
+          {
+            present: result.paths.length,
+            copied: result.copied.length,
+            removed: result.removed.length,
+            skipped: result.skippedSources.length,
+          },
+          'tool.kb_update.done',
+        );
         return {
           content: [
             {
               type: 'text',
-              text: JSON.stringify({ count: present.length, paths: present }, null, 2),
+              text: JSON.stringify(
+                {
+                  ok: true,
+                  present: result.paths,
+                  copied: result.copied,
+                  removed: result.removed,
+                  ingestedSources: result.ingestedSources,
+                  skippedSources: result.skippedSources,
+                  // Deprecated aliases of `present` for clients of the pre-#211
+                  // `{ count, paths }` shape; new clients should use `present`.
+                  count: result.paths.length,
+                  paths: result.paths,
+                },
+                null,
+                2,
+              ),
             },
           ],
         };

@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { writeFile, mkdir, rm, readdir, readFile, symlink, chmod, stat } from 'node:fs/promises';
+import type * as nodeFsPromises from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
@@ -8,11 +9,34 @@ import {
   KbError,
   listKnowledgeBase,
   syncKnowledgeBase,
-} from './kb-ingest.js';
-import { loadKnowledgeBaseContext } from './kb-context.js';
-import { pathExists } from '../../lib/fs.js';
-import { CV_EXTENSIONS, KB_GITHUB } from '../../lib/constants.js';
-import { DEFAULT_MY_VOICE_FILENAME } from '../../lib/paths.js';
+  toSyncSkip,
+} from '../kb-ingest.js';
+import { loadKnowledgeBaseContext } from '../kb-context.js';
+import { pathExists } from '../../../lib/fs.js';
+import { CV_EXTENSIONS, KB_GITHUB } from '../../../lib/constants.js';
+import { DEFAULT_MY_VOICE_FILENAME } from '../../../lib/paths.js';
+
+const kbCopyFail = vi.hoisted(() => ({ remaining: 0 }));
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof nodeFsPromises>();
+  return {
+    ...actual,
+    copyFile: async (from: string, to: string) => {
+      if (kbCopyFail.remaining > 0 && String(to).includes('knowledge-base')) {
+        kbCopyFail.remaining -= 1;
+        if (kbCopyFail.remaining === 0) {
+          throw new Error('injected merge copy failure');
+        }
+      }
+      return actual.copyFile(from, to);
+    },
+  };
+});
+
+beforeEach(() => {
+  kbCopyFail.remaining = 0;
+});
 
 describe('kb-ingest my-voice exclusion', () => {
   let testDir: string;
@@ -53,7 +77,9 @@ describe('kb-ingest my-voice exclusion', () => {
 
     const result = await syncKnowledgeBase(campaignRoot, [sourceDir]);
 
-    expect(result).toEqual(['fresh.md']);
+    expect(result.copied).toEqual(['fresh.md']);
+    expect(result.paths).toEqual(['fresh.md']);
+    expect(result.skippedSources).toEqual([]);
     expect(await readFile(join(kbDir, 'my-voice.md'), 'utf8')).toBe('campaign voice');
     expect(await pathExists(join(kbDir, 'stale.md'))).toBe(false);
   });
@@ -118,7 +144,8 @@ describe('kb-ingest sync cleanup paths', () => {
 
     const result = await syncKnowledgeBase(campaignRoot, [sourceDir]);
 
-    expect(result).toEqual(['fresh.md']);
+    expect(result.copied).toEqual(['fresh.md']);
+    expect(result.paths).toEqual(['fresh.md']);
     // JSON cache files are preserved
     expect(await readFile(join(kbDir, 'cache.json'), 'utf8')).toBe('{ "key": "value" }');
     // Stale managed docs are removed
@@ -141,7 +168,8 @@ describe('kb-ingest sync cleanup paths', () => {
 
     const result = await syncKnowledgeBase(campaignRoot, [sourceDir]);
 
-    expect(result).toEqual(['fresh.md']);
+    expect(result.copied).toEqual(['fresh.md']);
+    expect(result.paths).toEqual(['fresh.md', 'user-docs/manual.txt']);
     // Non-CV file preserved
     expect(await readFile(join(kbDir, 'notes.log'), 'utf8')).toBe('log content');
     // Subdirectory preserved
@@ -162,21 +190,358 @@ describe('kb-ingest sync cleanup paths', () => {
 
     const result = await syncKnowledgeBase(campaignRoot, [sourceDir]);
 
-    expect(result).toEqual(['fresh.md']);
+    expect(result.copied).toEqual(['fresh.md']);
+    expect(result.paths).toEqual(['fresh.md']);
     // GitHub subfolder preserved
     expect(await readFile(join(kbDir, KB_GITHUB, 'README.md'), 'utf8')).toBe('github readme');
     // Stale managed doc removed
     expect(await pathExists(join(kbDir, 'stale.md'))).toBe(false);
   });
 
-  it('warns and skips source paths that do not exist during sync', async () => {
+  it('does not re-copy a root doc whose bytes are unchanged and removes stale docs', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'same.md'), 'same');
+    await writeFile(join(kbDir, 'stale.md'), 'stale');
+    const sourceDir = join(testDir, 'source');
+    await mkdir(sourceDir, { recursive: true });
+    await writeFile(join(sourceDir, 'same.md'), 'same');
+    await writeFile(join(sourceDir, 'fresh.md'), 'fresh');
+
+    const result = await syncKnowledgeBase(campaignRoot, [sourceDir]);
+
+    expect(result.copied).toEqual(['fresh.md']);
+    expect(result.removed).toEqual(['stale.md']);
+    expect(result.paths).toEqual(['fresh.md', 'same.md']);
+    expect(await readFile(join(kbDir, 'same.md'), 'utf8')).toBe('same');
+    expect(await pathExists(join(kbDir, 'stale.md'))).toBe(false);
+  });
+
+  it('rejects a directory where a source doc belongs and rolls back the KB', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'keep.md'), 'keep');
+    await mkdir(join(kbDir, 'doc.md'), { recursive: true });
+    const sourceDir = join(testDir, 'source');
+    await mkdir(sourceDir, { recursive: true });
+    await writeFile(join(sourceDir, 'doc.md'), 'new doc');
+
+    await expect(syncKnowledgeBase(campaignRoot, [sourceDir])).rejects.toThrow(
+      'Destination "doc.md" is a directory.',
+    );
+
+    // The KB is restored: the conflict is still there and nothing was half-written.
+    expect(await pathExists(join(kbDir, 'doc.md'))).toBe(true);
+    expect(await readFile(join(kbDir, 'keep.md'), 'utf8')).toBe('keep');
+  });
+
+  it('preserves an existing file under a symlinked KB subdirectory instead of aborting', async () => {
+    if (process.platform === 'win32' || (process.getuid?.() ?? 1) === 0) {
+      return;
+    }
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'cache.json'), '{}'); // preserved, not a managed root doc
+    const outside = join(testDir, 'outside');
+    await mkdir(outside, { recursive: true });
+    await writeFile(join(outside, 'notes.md'), 'outside notes');
+    await symlink(outside, join(kbDir, 'user-docs'), 'dir');
+
+    const sourceDir = join(testDir, 'source');
+    await mkdir(join(sourceDir, 'user-docs'), { recursive: true });
+    await writeFile(join(sourceDir, 'user-docs', 'notes.md'), 'source notes');
+    await writeFile(join(sourceDir, 'root.md'), 'root');
+
+    const result = await syncKnowledgeBase(campaignRoot, [sourceDir]);
+
+    // The existing file is preserved (skipped, not written through the link)
+    // and the sync is not aborted; a genuinely new file under the symlink does
+    // abort (covered by the test above).
+    expect(await readFile(join(outside, 'notes.md'), 'utf8')).toBe('outside notes');
+    expect(result.copied).toContain('root.md');
+    expect(result.copied).not.toContain('user-docs/notes.md');
+    expect(result.removed).toEqual([]);
+  });
+
+  it('preserves an existing KB subdirectory file instead of copying the source over it', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await mkdir(join(kbDir, 'user-docs'), { recursive: true });
+    await writeFile(join(kbDir, 'user-docs', 'notes.md'), 'user notes');
+    const sourceDir = join(testDir, 'source');
+    await mkdir(join(sourceDir, 'user-docs'), { recursive: true });
+    await writeFile(join(sourceDir, 'user-docs', 'notes.md'), 'source notes');
+    await writeFile(join(sourceDir, 'root.md'), 'root');
+
+    const result = await syncKnowledgeBase(campaignRoot, [sourceDir]);
+
+    expect(await readFile(join(kbDir, 'user-docs', 'notes.md'), 'utf8')).toBe('user notes');
+    expect(result.copied).not.toContain('user-docs/notes.md');
+    expect(result.copied).toEqual(['root.md']);
+  });
+
+  it('adds new files under a KB subdirectory and leaves stale ones alone', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await mkdir(join(kbDir, 'user-docs'), { recursive: true });
+    await writeFile(join(kbDir, 'user-docs', 'keep.md'), 'keep');
+    const sourceDir = join(testDir, 'source');
+    await mkdir(join(sourceDir, 'user-docs'), { recursive: true });
+    await writeFile(join(sourceDir, 'user-docs', 'new.md'), 'new');
+
+    const result = await syncKnowledgeBase(campaignRoot, [sourceDir]);
+
+    expect(await readFile(join(kbDir, 'user-docs', 'new.md'), 'utf8')).toBe('new');
+    expect(await readFile(join(kbDir, 'user-docs', 'keep.md'), 'utf8')).toBe('keep');
+    expect(result.copied).toEqual(['user-docs/new.md']);
+  });
+
+  it('creates missing nested KB subdirectories when a source adds them', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'cache.json'), '{}'); // preserved, not a managed root doc
+    const sourceDir = join(testDir, 'source');
+    await mkdir(join(sourceDir, 'a', 'b'), { recursive: true });
+    await writeFile(join(sourceDir, 'a', 'b', 'new.md'), 'new');
+    await writeFile(join(sourceDir, 'root.md'), 'root');
+
+    const result = await syncKnowledgeBase(campaignRoot, [sourceDir]);
+
+    expect(await readFile(join(kbDir, 'a', 'b', 'new.md'), 'utf8')).toBe('new');
+    expect(result.copied).toEqual(expect.arrayContaining(['a/b/new.md', 'root.md']));
+    expect(result.copied).toHaveLength(2);
+    expect(result.removed).toEqual([]);
+  });
+
+  it('refuses to write through a symlinked KB subdirectory and leaves it untouched', async () => {
+    if (process.platform === 'win32' || (process.getuid?.() ?? 1) === 0) {
+      // Symlink creation needs privileges on Windows; skip there.
+      return;
+    }
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'manual.md'), 'manual');
+    const outside = join(testDir, 'outside');
+    await mkdir(outside, { recursive: true });
+    await writeFile(join(outside, 'keep.md'), 'keep');
+    await symlink(outside, join(kbDir, 'user-docs'), 'dir');
+
+    const sourceDir = join(testDir, 'source');
+    await mkdir(join(sourceDir, 'user-docs'), { recursive: true });
+    await writeFile(join(sourceDir, 'user-docs', 'new.md'), 'new');
+    await writeFile(join(sourceDir, 'root.md'), 'root');
+
+    await expect(syncKnowledgeBase(campaignRoot, [sourceDir])).rejects.toThrow(/symlinked/);
+
+    // Nothing was written through the link, and the KB was rolled back.
+    expect(await readFile(join(kbDir, 'manual.md'), 'utf8')).toBe('manual');
+    expect(await pathExists(join(kbDir, 'root.md'))).toBe(false);
+    expect(await readFile(join(outside, 'keep.md'), 'utf8')).toBe('keep');
+    expect(await pathExists(join(outside, 'new.md'))).toBe(false);
+  });
+
+  it('removes a partial KB and surfaces the original error when a merge fails after the first write and the KB was absent', async () => {
+    // Remove the KB so syncKnowledgeBase sees existed=false (beforeEach creates it).
+    await rm(join(campaignRoot, 'knowledge-base'), { recursive: true, force: true });
+    expect(await pathExists(join(campaignRoot, 'knowledge-base'))).toBe(false);
+
+    const sourceDir = join(testDir, 'source');
+    await mkdir(sourceDir, { recursive: true });
+    await writeFile(join(sourceDir, 'first.md'), 'first');
+    await writeFile(join(sourceDir, 'second.md'), 'second');
+
+    // Fail the second copy into the KB (the second merge write) so the merge
+    // aborts after the first file landed in a KB that did not exist.
+    kbCopyFail.remaining = 2;
+    await expect(syncKnowledgeBase(campaignRoot, [sourceDir])).rejects.toThrow(
+      'injected merge copy failure',
+    );
+    expect(await pathExists(join(campaignRoot, 'knowledge-base'))).toBe(false);
+  });
+
+  it('records an INVALID_REQUEST failure for an empty source path', async () => {
+    const result = await ingestKnowledgeBaseBatch(campaignRoot, ['']);
+
+    expect(result.failures).toEqual([
+      expect.objectContaining({
+        code: 'INVALID_REQUEST',
+        message: expect.stringContaining('Source paths must not be empty'),
+      }),
+    ]);
+    expect(result.ingestedSources).toEqual([]);
+  });
+
+  it('aborts when a source exists but cannot be inspected (permission denied)', async () => {
+    if (process.platform === 'win32' || (process.getuid?.() ?? 1) === 0) {
+      // Permission checks need a real uid; skip on Windows/root.
+      return;
+    }
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'manual.md'), 'manual');
+    // Make the source's parent unreadable so stat(source) fails with EACCES:
+    // an existing source that cannot be inspected is a hard failure, not a
+    // missing path that a re-sync would silently skip.
+    const parent = join(testDir, 'locked-parent');
+    await mkdir(parent, { recursive: true });
+    const source = join(parent, 'src');
+    await mkdir(source);
+    await writeFile(join(source, 'notes.md'), 'notes');
+    await chmod(parent, 0o000);
+
+    try {
+      await expect(syncKnowledgeBase(campaignRoot, [source])).rejects.toThrow(/permission denied/);
+      // The KB is intact: the failed sync rolled back rather than skipping.
+      expect(await readFile(join(kbDir, 'manual.md'), 'utf8')).toBe('manual');
+    } finally {
+      await chmod(parent, 0o755);
+    }
+  });
+
+  it('throws a KbError when the staging directory cannot be created', async () => {
+    if (process.platform === 'win32' || (process.getuid?.() ?? 1) === 0) {
+      return;
+    }
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'manual.md'), 'manual');
+    const sourceDir = join(testDir, 'source');
+    await mkdir(sourceDir, { recursive: true });
+    await writeFile(join(sourceDir, 'notes.md'), 'notes');
+
+    // Point TMPDIR at a directory the test process cannot create entries in,
+    // so the staging mkdtemp fails; the sync must surface a KbError and leave
+    // the KB untouched.
+    const readonlyTmp = join(testDir, 'readonly-tmp');
+    await mkdir(readonlyTmp);
+    await chmod(readonlyTmp, 0o000);
+    const previousTmp = process.env.TMPDIR;
+    process.env.TMPDIR = readonlyTmp;
+    try {
+      await expect(syncKnowledgeBase(campaignRoot, [sourceDir])).rejects.toThrow(KbError);
+      expect(await readFile(join(kbDir, 'manual.md'), 'utf8')).toBe('manual');
+    } finally {
+      if (previousTmp === undefined) {
+        delete process.env.TMPDIR;
+      } else {
+        process.env.TMPDIR = previousTmp;
+      }
+      await chmod(readonlyTmp, 0o755);
+    }
+  });
+
+  it('aborts the sync and leaves the KB untouched when a source cannot be read', async () => {
+    if (process.platform === 'win32' || (process.getuid?.() ?? 1) === 0) {
+      expect(true).toBe(true); // permission-based test skipped on Windows/root
+      return;
+    }
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'manual.md'), 'manual');
+    const folder = join(testDir, 'source', 'partial-read');
+    await mkdir(join(folder, 'good'), { recursive: true });
+    await writeFile(join(folder, 'good', 'a.md'), 'a');
+    await mkdir(join(folder, 'locked'), { recursive: true });
+    await writeFile(join(folder, 'locked', 'b.md'), 'b');
+    await chmod(join(folder, 'locked'), 0o000);
+
+    try {
+      await expect(syncKnowledgeBase(campaignRoot, [folder])).rejects.toThrow(KbError);
+      // Nothing was merged: the KB is exactly as it was.
+      expect(await readFile(join(kbDir, 'manual.md'), 'utf8')).toBe('manual');
+    } finally {
+      await chmod(join(folder, 'locked'), 0o700);
+    }
+  });
+
+  it('skips a missing source, reports it, and keeps the previous knowledge base', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'manual.md'), 'manual');
+
+    const result = await syncKnowledgeBase(campaignRoot, ['/nonexistent/path']);
+
+    expect(result.copied).toEqual([]);
+    expect(result.ingestedSources).toEqual([]);
+    expect(result.paths).toEqual(['manual.md']);
+    expect(result.skippedSources).toHaveLength(1);
+    expect(result.skippedSources[0]).toMatchObject({
+      source: '/nonexistent/path',
+      code: 'SOURCE_NOT_FOUND',
+    });
+    expect(result.skippedSources[0]?.message).toContain('/nonexistent/path');
+    // The KB is restored, not cleared into an empty result.
+    expect(await readFile(join(kbDir, 'manual.md'), 'utf8')).toBe('manual');
+  });
+
+  it('syncs the good sources and reports the missing ones alongside them', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'stale.md'), 'stale');
     const sourceDir = join(testDir, 'source');
     await mkdir(sourceDir, { recursive: true });
     await writeFile(join(sourceDir, 'fresh.md'), 'fresh doc', 'utf8');
 
-    const result = await syncKnowledgeBase(campaignRoot, ['/nonexistent/path']);
+    const result = await syncKnowledgeBase(campaignRoot, ['/nonexistent/path', sourceDir]);
 
-    expect(result).toEqual([]);
+    expect(result.copied).toEqual(['fresh.md']);
+    expect(result.ingestedSources).toEqual([sourceDir]);
+    expect(result.paths).toEqual(['fresh.md']);
+    expect(result.skippedSources).toHaveLength(1);
+    expect(result.skippedSources[0]?.code).toBe('SOURCE_NOT_FOUND');
+    expect(await pathExists(join(kbDir, 'stale.md'))).toBe(false);
+  });
+
+  it('leaves the knowledge base untouched when every source is unsupported', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'manual.md'), 'manual');
+    const unsupported = join(testDir, 'unsupported');
+    await mkdir(unsupported, { recursive: true });
+    await writeFile(join(unsupported, 'notes.bin'), 'binary', 'utf8');
+
+    const result = await syncKnowledgeBase(campaignRoot, [unsupported]);
+
+    expect(result.copied).toEqual([]);
+    expect(result.ingestedSources).toEqual([]);
+    expect(result.paths).toEqual(['manual.md']);
+    expect(result.skippedSources).toHaveLength(1);
+    expect(result.skippedSources[0]).toMatchObject({
+      source: unsupported,
+      code: 'NO_SUPPORTED_DOCS',
+    });
+    expect(await readFile(join(kbDir, 'manual.md'), 'utf8')).toBe('manual');
+  });
+
+  it('skips a reserved my-voice.md source and reports why', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'manual.md'), 'manual');
+    const voice = join(testDir, 'my-voice.md');
+    await writeFile(voice, 'voice');
+
+    const result = await syncKnowledgeBase(campaignRoot, [voice]);
+
+    expect(result.copied).toEqual([]);
+    expect(result.paths).toEqual(['manual.md']);
+    expect(result.skippedSources[0]).toMatchObject({ source: voice, code: 'RESERVED_FILE' });
+    expect(await readFile(join(kbDir, 'manual.md'), 'utf8')).toBe('manual');
+  });
+
+  it('leaves no knowledge base behind when it did not exist and no source has a doc', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await rm(kbDir, { recursive: true, force: true });
+    const unsupported = join(testDir, 'unsupported-empty');
+    await mkdir(unsupported, { recursive: true });
+    await writeFile(join(unsupported, 'notes.bin'), 'binary', 'utf8');
+
+    const result = await syncKnowledgeBase(campaignRoot, [unsupported]);
+
+    expect(result.copied).toEqual([]);
+    expect(result.ingestedSources).toEqual([]);
+    expect(result.paths).toEqual([]);
+    expect(result.skippedSources[0]?.code).toBe('NO_SUPPORTED_DOCS');
+    await expect(listKnowledgeBase(campaignRoot)).resolves.toEqual([]);
+    // The KB did not exist before the sync, so no empty directory is left.
+    await expect(pathExists(kbDir)).resolves.toBe(false);
+  });
+
+  it('leaves the knowledge base untouched when the only source is missing', async () => {
+    const kbDir = join(campaignRoot, 'knowledge-base');
+    await writeFile(join(kbDir, 'manual.md'), 'manual');
+
+    const result = await syncKnowledgeBase(campaignRoot, [join(testDir, 'gone')]);
+
+    expect(result.copied).toEqual([]);
+    expect(result.paths).toEqual(['manual.md']);
+    expect(result.skippedSources[0]?.code).toBe('SOURCE_NOT_FOUND');
+    expect(await readFile(join(kbDir, 'manual.md'), 'utf8')).toBe('manual');
   });
 });
 
@@ -296,7 +661,9 @@ describe('kb-ingest list and ingest edge cases', () => {
     // No sources — should just re-scan and return existing docs
     const result = await syncKnowledgeBase(campaignRoot, []);
 
-    expect(result).toEqual(['existing.md']);
+    expect(result.paths).toEqual(['existing.md']);
+    expect(result.copied).toEqual([]);
+    expect(result.skippedSources).toEqual([]);
   });
 });
 
@@ -699,5 +1066,57 @@ describe('kb-ingest batch dedupe and per-file failures', () => {
 
     await expect(ingestKnowledgeBase(campaignRoot, missing)).rejects.toThrow(KbError);
     await expect(ingestKnowledgeBase(campaignRoot, missing)).rejects.toThrow('Source not found');
+  });
+});
+
+describe('kb-ingest re-sync skip records', () => {
+  it('builds a SOURCE_NOT_FOUND skip from the failure', () => {
+    expect(
+      toSyncSkip('/gone', {
+        name: '/gone',
+        code: 'SOURCE_NOT_FOUND',
+        message: 'Source not found: /gone',
+      }),
+    ).toEqual({
+      source: '/gone',
+      code: 'SOURCE_NOT_FOUND',
+      message: 'Source not found: /gone',
+    });
+  });
+
+  it('builds a RESERVED_FILE skip from the failure', () => {
+    expect(
+      toSyncSkip('/kb/my-voice.md', {
+        name: 'my-voice.md',
+        code: 'RESERVED_FILE',
+        message: '"my-voice.md" is tool-owned and cannot be added.',
+      }),
+    ).toEqual({
+      source: '/kb/my-voice.md',
+      code: 'RESERVED_FILE',
+      message: '"my-voice.md" is tool-owned and cannot be added.',
+    });
+  });
+
+  it('builds a NO_SUPPORTED_DOCS skip from the failure', () => {
+    expect(
+      toSyncSkip('/src', {
+        name: '/src',
+        code: 'NO_SUPPORTED_DOCS',
+        message: 'No supported docs (.pdf, .docx, .md, .txt) found at /src.',
+      }),
+    ).toEqual({
+      source: '/src',
+      code: 'NO_SUPPORTED_DOCS',
+      message: 'No supported docs (.pdf, .docx, .md, .txt) found at /src.',
+    });
+  });
+
+  it('builds a NO_SUPPORTED_DOCS skip with the default message when the batch reports no failure', () => {
+    expect(toSyncSkip('/src', undefined)).toEqual({
+      source: '/src',
+      code: 'NO_SUPPORTED_DOCS',
+      message: 'No supported documents (PDF, DOCX, MD, TXT) found at /src.',
+    });
   });
 });

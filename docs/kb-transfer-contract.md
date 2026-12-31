@@ -202,4 +202,58 @@ and #212 (MCP tool surface). The only code in this spike is the pure codec
 (`src/workflow/campaign/kb-transfer.ts`) and the extension wire types; neither
 performs ingestion.
 
+## Re-sync semantics (recorded by #211)
+
+`jho kb update` (MCP `kb_update`) re-pulls from `knowledgeBase.sources`, the
+absolute paths recorded by `jho init` or added by `jho kb add`. A re-sync:
+
+- replaces a supported file at the knowledge-base root when the source bytes
+  differ, and removes it when no recorded source produces it; files that are
+  already identical are left in place and are not listed in `copied`;
+- keeps the tool-owned `github/` subfolder, `*.json` caches, the personal
+  `my-voice.md` guide, and non-CV files at the root; files inside a
+  knowledge-base subdirectory are user-owned: a re-sync never modifies or
+  removes them, and a source file that would collide with an existing KB
+  subdirectory file is skipped (the KB file wins), while new files under
+  subdirectories are added; cleanup only manages root-level supported files;
+- skips a source that is missing or holds no supported document, reports it per
+  source (`SOURCE_NOT_FOUND`, `NO_SUPPORTED_DOCS`, or `RESERVED_FILE`), and
+  still applies the remaining sources;
+- leaves the knowledge base untouched when no source contributes a document:
+  the real tree is never written, and an absent KB stays absent (no empty
+  directory is created);
+- rolls back the whole sync and exits non-zero when a file cannot be copied
+  (for example a destination that is a directory), restoring the snapshot.
+
+The MCP result shape is:
+
+```json
+{
+  "ok": true,
+  "present": ["a.md"],
+  "copied": ["a.md"],
+  "removed": ["stale.md"],
+  "ingestedSources": ["/abs/source"],
+  "skippedSources": [
+    { "source": "/abs/gone", "code": "SOURCE_NOT_FOUND", "message": "Source not found: /abs/gone" }
+  ]
+}
+```
+
+`present` lists every managed doc after the sync; `copied` lists only the paths
+this run wrote or replaced; `removed` lists the managed root files this run
+deleted (none when nothing was removed); `skippedSources` is empty when every
+recorded source produced at least one document. `count` and `paths` are
+deprecated aliases of `present` for clients of the pre-#211
+`{ count, paths }` shape; new clients should use `present`. Path-based
+`kb_add` results are unchanged apart from the #210 ingest decisions.
+
+## Status
+
+Recorded for #169. Add/ingest (#210) and re-sync (#211) are implemented on top
+of this contract; the MCP file-based tool surface remains #212. The spike's own
+code is the pure codec (`src/workflow/campaign/kb-transfer.ts`) and the extension
+wire types; ingestion lives in `src/workflow/campaign/kb-ingest.ts` and performs
+no transport work.
+
 [#169]: https://github.com/koalyptus/job-hunting-organizer/issues/169

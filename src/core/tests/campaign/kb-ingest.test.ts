@@ -57,7 +57,9 @@ describe('kb-ingest', () => {
     await writeFile(join(kbDir, 'manual.md'), 'manual');
 
     const present = await syncKnowledgeBase(root, []);
-    expect(present).toEqual(['manual.md']);
+    expect(present.paths).toEqual(['manual.md']);
+    expect(present.copied).toEqual([]);
+    expect(present.skippedSources).toEqual([]);
     // Manual doc is preserved (not cleared).
     await expect(readFile(join(kbDir, 'manual.md'), 'utf8')).resolves.toBe('manual');
   });
@@ -88,7 +90,9 @@ describe('kb-ingest', () => {
     await writeFile(src, 'new');
 
     const copied = await syncKnowledgeBase(root, [src]);
-    expect(copied).toEqual(['new.md']);
+    expect(copied.copied).toEqual(['new.md']);
+    expect(copied.paths).toEqual(['new.md']);
+    expect(copied.skippedSources).toEqual([]);
 
     const entries = await readdir(kbDir, { withFileTypes: true });
     const names = entries.map((e) => e.name).sort();
@@ -102,6 +106,13 @@ describe('kb-ingest', () => {
     const src = join(root, 'present.md');
     await writeFile(src, 'p');
     const copied = await syncKnowledgeBase(root, [src, join(root, 'missing.md')]);
-    expect(copied).toEqual(['present.md']);
+    expect(copied.copied).toEqual(['present.md']);
+    expect(copied.paths).toEqual(['present.md']);
+    expect(copied.ingestedSources).toEqual([src]);
+    expect(copied.skippedSources).toHaveLength(1);
+    expect(copied.skippedSources[0]).toMatchObject({
+      source: join(root, 'missing.md'),
+      code: 'SOURCE_NOT_FOUND',
+    });
   });
 });

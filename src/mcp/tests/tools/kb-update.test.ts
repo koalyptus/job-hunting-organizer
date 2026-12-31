@@ -4,6 +4,7 @@ import { createTestServer, getTextContent } from './helpers.js';
 import { registerKbUpdate } from '../../tools/kb-update.js';
 import { createStore } from '../../../storage/index.js';
 import { syncKnowledgeBase } from '../../../workflow/campaign/kb-ingest.js';
+import type { KbSyncResult } from '../../../workflow/campaign/kb-ingest.js';
 import { loadCampaignConfig } from '../../../lib/config/config.js';
 
 vi.mock('../../../lib/logger/logger.js', () => ({
@@ -29,7 +30,7 @@ vi.mock('../../logger.js', () => ({
 }));
 
 vi.mock('../../../workflow/campaign/kb-ingest.js', () => ({
-  syncKnowledgeBase: vi.fn().mockResolvedValue(['doc1.md', 'doc2.md']),
+  syncKnowledgeBase: vi.fn(),
   KbError: class extends Error {
     constructor(msg: string) {
       super(msg);
@@ -42,17 +43,65 @@ vi.mock('../../../lib/config/config.js', () => ({
   loadCampaignConfig: vi.fn().mockReturnValue({ knowledgeBase: { sources: ['/path/to/docs'] } }),
 }));
 
+const syncResult: KbSyncResult = {
+  paths: ['doc1.md', 'doc2.md'],
+  copied: ['doc1.md'],
+  removed: [],
+  ingestedSources: ['/path/to/docs'],
+  skippedSources: [
+    {
+      source: '/path/to/gone',
+      code: 'SOURCE_NOT_FOUND',
+      message: 'Source not found: /path/to/gone',
+    },
+  ],
+};
+
 describe('kb_update tool', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(syncKnowledgeBase).mockResolvedValue(syncResult);
   });
 
-  it('syncs KB successfully', async () => {
+  it('syncs KB successfully and reports skipped sources', async () => {
     const { client } = await createTestServer((srv) => registerKbUpdate(srv, createStore()));
 
     const result = await client.callTool({ name: 'kb_update', arguments: { campaign: 'default' } });
     const parsed = JSON.parse(getTextContent(result));
-    expect(parsed.count).toBe(2);
+    expect(parsed.ok).toBe(true);
+    expect(parsed.present).toEqual(['doc1.md', 'doc2.md']);
+    expect(parsed.copied).toEqual(['doc1.md']);
+    expect(parsed.removed).toEqual([]);
+    expect(parsed.count).toEqual(2);
+    expect(parsed.paths).toEqual(['doc1.md', 'doc2.md']);
+    expect(parsed.ingestedSources).toEqual(['/path/to/docs']);
+    expect(parsed.skippedSources).toEqual([
+      {
+        source: '/path/to/gone',
+        code: 'SOURCE_NOT_FOUND',
+        message: 'Source not found: /path/to/gone',
+      },
+    ]);
+  });
+
+  it('reports removed root files', async () => {
+    vi.mocked(syncKnowledgeBase).mockResolvedValue({ ...syncResult, removed: ['old.md'] });
+
+    const { client } = await createTestServer((srv) => registerKbUpdate(srv, createStore()));
+
+    const result = await client.callTool({ name: 'kb_update', arguments: { campaign: 'default' } });
+    const parsed = JSON.parse(getTextContent(result));
+    expect(parsed.removed).toEqual(['old.md']);
+  });
+
+  it('passes the recorded sources to the sync', async () => {
+    const { client } = await createTestServer((srv) => registerKbUpdate(srv, createStore()));
+
+    await client.callTool({ name: 'kb_update', arguments: { campaign: 'default' } });
+
+    expect(vi.mocked(syncKnowledgeBase)).toHaveBeenCalledWith(expect.any(String), [
+      '/path/to/docs',
+    ]);
   });
 
   it('returns error when sync fails', async () => {
@@ -65,14 +114,14 @@ describe('kb_update tool', () => {
     expect(getTextContent(result)).toContain('sync failed');
   });
 
-  it('falls back to empty array when sources is undefined', async () => {
-    vi.mocked(syncKnowledgeBase).mockResolvedValue(['doc1.md', 'doc2.md']);
+  it('falls back to an empty source list when sources is undefined', async () => {
     vi.mocked(loadCampaignConfig).mockReturnValue({ knowledgeBase: {} } as never);
 
     const { client } = await createTestServer((srv) => registerKbUpdate(srv, createStore()));
-
     const result = await client.callTool({ name: 'kb_update', arguments: { campaign: 'default' } });
     const parsed = JSON.parse(getTextContent(result));
-    expect(parsed.count).toBe(2);
+
+    expect(parsed.present).toEqual(['doc1.md', 'doc2.md']);
+    expect(vi.mocked(syncKnowledgeBase)).toHaveBeenCalledWith(expect.any(String), []);
   });
 });

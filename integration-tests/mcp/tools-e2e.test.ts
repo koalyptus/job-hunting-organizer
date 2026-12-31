@@ -1334,7 +1334,44 @@ describe('MCP tool handlers: kb_add and kb_update (real core)', () => {
     });
 
     const parsed = JSON.parse(getTextContent(result));
-    expect(parsed.count).toBeGreaterThanOrEqual(0);
+    expect(parsed.ok).toBe(true);
+    expect(Array.isArray(parsed.present)).toBe(true);
+    expect(parsed.copied).toEqual([]);
+    expect(parsed.removed).toEqual([]);
+  });
+
+  it('kb_update reports a missing source and keeps the knowledge base', async () => {
+    const { client } = await createTestServer(registerKbUpdate);
+    const campaignDir = join(env.dataRoot, 'campaigns', 'default');
+    const kbDir = join(campaignDir, 'knowledge-base');
+    await mkdir(kbDir, { recursive: true });
+    await writeFile(join(kbDir, 'manual.md'), 'manual');
+    await writeFile(
+      join(campaignDir, 'config.json'),
+      JSON.stringify({
+        version: 1,
+        profile: { path: '' },
+        cv: { path: '' },
+        linkedin: { url: '' },
+        applied: { dir: '' },
+        knowledgeBase: { dir: kbDir, sources: [join(env.testHome, 'gone')] },
+      }),
+    );
+
+    const result = await client.callTool({
+      name: 'kb_update',
+      arguments: { campaign: 'default' },
+    });
+
+    expect(result.isError ?? false).toBe(false);
+    const parsed = JSON.parse(getTextContent(result));
+    expect(parsed.ok).toBe(true);
+    expect(parsed.present).toEqual(['manual.md']);
+    expect(parsed.copied).toEqual([]);
+    expect(parsed.skippedSources).toHaveLength(1);
+    expect(parsed.skippedSources[0].code).toBe('SOURCE_NOT_FOUND');
+    // The KB is restored, not cleared into an empty result.
+    await expect(readFile(join(kbDir, 'manual.md'), 'utf8')).resolves.toBe('manual');
   });
 });
 

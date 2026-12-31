@@ -797,8 +797,10 @@ describe('SettingsPage', () => {
       fireEvent.change(createCampaignNameInput(), { target: { value: 'freelance' } });
       fireEvent.click(createCampaignButton());
 
-      await waitFor(() => expect(createCampaign).toHaveBeenCalledWith('freelance'));
-      expect(createCampaignNameInput().value).toBe('');
+      await waitFor(() => {
+        expect(createCampaign).toHaveBeenCalledWith('freelance');
+        expect(createCampaignNameInput().value).toBe('');
+      });
     });
 
     it('shows the backend error and keeps the entered name', async () => {

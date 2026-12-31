@@ -1,6 +1,6 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runCommand } from '../helpers.js';
 import { kbCommand } from '../../commands/kb.js';
@@ -22,6 +22,9 @@ describe('kb command', () => {
   });
 
   afterEach(async () => {
+    // Spy-based tests above leave spies on the kb-ingest module; restore them
+    // so a later test cannot inherit a rejected sync.
+    vi.restoreAllMocks();
     await rm(home, { recursive: true, force: true });
     delete process.env['JHO_DATA'];
     delete process.env['JHO_CONFIG_HOME'];
@@ -174,6 +177,104 @@ describe('kb command', () => {
     vi.spyOn(kbIngest, 'ingestKnowledgeBaseBatch').mockRejectedValue(new Error('weird'));
 
     await expect(runCommand(kbCommand, ['kb', 'add', '/tmp/x.md'])).rejects.toThrow('weird');
+  });
+
+  it('update reports a missing source and leaves the knowledge base intact', async () => {
+    const campaignRoot = await setupCampaign();
+    await writeFile(join(campaignRoot, 'knowledge-base', 'manual.md'), 'manual');
+    updateCampaignConfig('default', {
+      knowledgeBase: { dir: join(campaignRoot, 'knowledge-base'), sources: [join(home, 'gone')] },
+    });
+
+    const { stdout, exitCode } = await runCommand(kbCommand, ['kb', 'update']);
+
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain('Skipped');
+    expect(stdout).toContain('knowledge base unchanged');
+    expect(await readFile(join(campaignRoot, 'knowledge-base', 'manual.md'), 'utf8')).toBe(
+      'manual',
+    );
+  });
+
+  it('update re-syncs from the good source and reports the missing one', async () => {
+    const campaignRoot = await setupCampaign();
+    const sourceDir = await mkdtemp(`${home}/jho-kb-src-`);
+    await writeFile(join(sourceDir, 'fresh.md'), 'fresh');
+    updateCampaignConfig('default', {
+      knowledgeBase: {
+        dir: join(campaignRoot, 'knowledge-base'),
+        sources: [join(home, 'gone'), sourceDir],
+      },
+    });
+
+    const { stdout, exitCode } = await runCommand(kbCommand, ['kb', 'update']);
+
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain('Skipped');
+    expect(stdout).toContain('re-synced from recorded sources');
+    await expect(readFile(join(campaignRoot, 'knowledge-base', 'fresh.md'), 'utf8')).resolves.toBe(
+      'fresh',
+    );
+  });
+
+  it('update leaves the knowledge base untouched when no source has a supported doc', async () => {
+    const campaignRoot = await setupCampaign();
+    await writeFile(join(campaignRoot, 'knowledge-base', 'manual.md'), 'manual');
+    const emptySource = await mkdtemp(`${home}/jho-kb-empty-`); // directory, no docs
+    updateCampaignConfig('default', {
+      knowledgeBase: { dir: join(campaignRoot, 'knowledge-base'), sources: [emptySource] },
+    });
+
+    const { stdout, exitCode } = await runCommand(kbCommand, ['kb', 'update']);
+
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain('No source could be re-pulled');
+    expect(stdout).toContain('knowledge base unchanged');
+    expect(await readFile(join(campaignRoot, 'knowledge-base', 'manual.md'), 'utf8')).toBe(
+      'manual',
+    );
+  });
+
+  it('update reports an up-to-date knowledge base when nothing changed', async () => {
+    const campaignRoot = await setupCampaign();
+    // An identical root-level doc is not re-copied, so nothing is replaced.
+    await writeFile(join(campaignRoot, 'knowledge-base', 'manual.md'), 'manual');
+    const sourceDir = await mkdtemp(`${home}/jho-kb-src-up-to-date-`); // identical bytes
+    await writeFile(join(sourceDir, 'manual.md'), 'manual');
+    updateCampaignConfig('default', {
+      knowledgeBase: { dir: join(campaignRoot, 'knowledge-base'), sources: [sourceDir] },
+    });
+
+    const { stdout, exitCode } = await runCommand(kbCommand, ['kb', 'update']);
+
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain('already up to date');
+    expect(stdout).toContain('1 doc(s)');
+  });
+
+  it('update reports a removal-only change instead of up to date', async () => {
+    const campaignRoot = await setupCampaign();
+    // A stale doc is removed and nothing is copied: the sync changed the KB
+    // but did not write anything, so it must not say "already up to date".
+    await writeFile(join(campaignRoot, 'knowledge-base', 'manual.md'), 'manual');
+    await writeFile(join(campaignRoot, 'knowledge-base', 'stale.md'), 'stale');
+    const sourceDir = await mkdtemp(`${home}/jho-kb-src-removal-`); // only manual.md
+    await writeFile(join(sourceDir, 'manual.md'), 'manual');
+    updateCampaignConfig('default', {
+      knowledgeBase: { dir: join(campaignRoot, 'knowledge-base'), sources: [sourceDir] },
+    });
+
+    const { stdout, exitCode } = await runCommand(kbCommand, ['kb', 'update']);
+
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain('removed');
+    expect(stdout).not.toContain('already up to date');
+    await expect(readFile(join(campaignRoot, 'knowledge-base', 'manual.md'), 'utf8')).resolves.toBe(
+      'manual',
+    );
+    await expect(
+      readFile(join(campaignRoot, 'knowledge-base', 'stale.md'), 'utf8'),
+    ).rejects.toThrow();
   });
 
   it('update re-throws unexpected non-KbError errors', async () => {
