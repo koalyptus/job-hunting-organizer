@@ -271,6 +271,75 @@ describe('kb_add_files review fixes', () => {
     await expect(readFile(join(kbDir, 'A.md'), 'utf8')).rejects.toThrow(/ENOENT/);
   });
 
+  it('replaces a case-variant existing file instead of orphaning it', async () => {
+    const campaignDir = join(env.dataRoot, 'campaigns', 'default');
+    const kbDir = join(campaignDir, 'knowledge-base');
+    await mkdir(kbDir, { recursive: true });
+    await writeFile(join(kbDir, 'Resume.md'), 'old resume');
+
+    const sourceDir = join(env.testHome, 'source');
+    await mkdir(sourceDir, { recursive: true });
+    await writeFile(join(sourceDir, 'source.md'), 'source');
+    const configPath = join(campaignDir, 'config.json');
+    const config = JSON.parse(await readFile(configPath, 'utf8')) as {
+      knowledgeBase: { sources?: string[] };
+    };
+    config.knowledgeBase.sources = [sourceDir];
+    await writeFile(configPath, JSON.stringify(config));
+
+    const { client } = await createTestServer((server) => {
+      registerKbAddFiles(server, createStore());
+      registerKbUpdate(server, createStore());
+    });
+
+    const added = await client.callTool({
+      name: 'kb_add_files',
+      arguments: { campaign: 'default', files: [encode('resume.md', 'new resume')] },
+    });
+    expect(added.isError ?? false).toBe(false);
+    const parsed = JSON.parse(getTextContent(added));
+    expect(parsed.copied).toEqual(['Resume.md']);
+    expect(parsed.failures).toEqual([]);
+
+    const updated = await client.callTool({
+      name: 'kb_update',
+      arguments: { campaign: 'default' },
+    });
+    expect(updated.isError ?? false).toBe(false);
+    const parsedUpdate = JSON.parse(getTextContent(updated));
+    expect(parsedUpdate.removed).not.toContain('Resume.md');
+    await expect(readFile(join(kbDir, 'Resume.md'), 'utf8')).resolves.toBe('new resume');
+    await expect(readFile(join(kbDir, 'resume.md'), 'utf8')).rejects.toThrow(/ENOENT/);
+
+    const after = JSON.parse(await readFile(configPath, 'utf8')) as {
+      knowledgeBase: { pinned?: string[] };
+    };
+    expect(after.knowledgeBase.pinned).toContain('Resume.md');
+  });
+
+  it('rejects when multiple case variants already exist in the KB', async () => {
+    const kbDir = join(env.dataRoot, 'campaigns', 'default', 'knowledge-base');
+    await mkdir(kbDir, { recursive: true });
+    await writeFile(join(kbDir, 'Resume.md'), 'old one');
+    await writeFile(join(kbDir, 'resume.md'), 'other one');
+
+    const { client } = await createTestServer((server) =>
+      registerKbAddFiles(server, createStore()),
+    );
+
+    const result = await client.callTool({
+      name: 'kb_add_files',
+      arguments: { campaign: 'default', files: [encode('Resume.md', 'new one')] },
+    });
+    expect(result.isError).toBe(true);
+    const parsed = JSON.parse(getTextContent(result));
+    expect(parsed.ok).toBe(false);
+    expect(parsed.error.code).toBe('INVALID_REQUEST');
+    expect(parsed.error.message).toMatch(/Multiple knowledge-base entries/);
+    await expect(readFile(join(kbDir, 'Resume.md'), 'utf8')).resolves.toBe('old one');
+    await expect(readFile(join(kbDir, 'resume.md'), 'utf8')).resolves.toBe('other one');
+  });
+
   it('preserves an uploaded root file when a later kb_update resyncs from sources', async () => {
     const campaignDir = join(env.dataRoot, 'campaigns', 'default');
     const configPath = join(campaignDir, 'config.json');

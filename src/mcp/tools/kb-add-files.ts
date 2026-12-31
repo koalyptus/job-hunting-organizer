@@ -1,10 +1,11 @@
+import { readdir } from 'node:fs/promises';
 import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
 import type { FileStore } from '../../storage/types.js';
 import { KbAddFilesInput } from '../schemas.js';
 import { handleToolError } from '../error-handler.js';
 import { decodeKbTransfers, KB_TRANSFER_LIMITS } from '../../workflow/campaign/kb-transfer.js';
 import { ingestKnowledgeBaseFiles } from '../../workflow/campaign/kb-ingest.js';
-import { resolveCampaignRoot } from '../../lib/paths.js';
+import { resolveCampaignRoot, resolveKnowledgeBaseDir } from '../../lib/paths.js';
 import { loadCampaignConfig, updateCampaignConfig } from '../../lib/config/config.js';
 import { mcpLogger } from '../logger.js';
 
@@ -98,7 +99,49 @@ export function registerKbAddFiles(server: McpServer, _store: FileStore): void {
         }
 
         const campaignRoot = resolveCampaignRoot(args.campaign);
-        const result = await ingestKnowledgeBaseFiles(campaignRoot, accepted);
+        const kbDir = resolveKnowledgeBaseDir(campaignRoot);
+
+        // KB paths are case-insensitive for uploads: a case variant of an
+        // existing root entry replaces that entry and keeps its existing name,
+        // so a later kb_update cannot delete the old file as an orphan.
+        let rootEntries: string[] = [];
+        try {
+          rootEntries = (await readdir(kbDir, { withFileTypes: true }))
+            .filter((entry) => entry.isFile() || entry.isDirectory())
+            .map((entry) => entry.name);
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+            throw err;
+          }
+        }
+        const byLower = new Map<string, string[]>();
+        for (const entry of rootEntries) {
+          const key = entry.toLowerCase();
+          byLower.set(key, [...(byLower.get(key) ?? []), entry]);
+        }
+        for (const file of accepted) {
+          if (file.name.includes('/')) {
+            continue;
+          }
+          const matches = byLower.get(file.name.toLowerCase()) ?? [];
+          if (matches.length > 1) {
+            return batchError(
+              'INVALID_REQUEST',
+              `Multiple knowledge-base entries match "${file.name}" case-insensitively (${matches.join(
+                ', ',
+              )}); resolve them before uploading.`,
+            );
+          }
+        }
+        const resolved = accepted.map((file) => {
+          if (file.name.includes('/')) {
+            return file;
+          }
+          const target = (byLower.get(file.name.toLowerCase()) ?? [])[0];
+          return target === undefined ? file : { ...file, name: target };
+        });
+
+        const result = await ingestKnowledgeBaseFiles(campaignRoot, resolved);
 
         mcpLogger.debug(
           {
