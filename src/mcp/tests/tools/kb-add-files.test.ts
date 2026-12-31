@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdir, readFile, readdir, symlink, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createTestServer, getTextContent } from './helpers.js';
 import { registerKbAddFiles } from '../../tools/kb-add-files.js';
@@ -15,6 +15,24 @@ import {
 
 function encode(name: string, content: string): { name: string; dataBase64: string } {
   return { name, dataBase64: Buffer.from(content, 'utf8').toString('base64') };
+}
+
+/**
+ * Probe whether a directory resolves names case-insensitively.
+ * @param dir - Directory to probe.
+ * @returns True when reading a lowercased variant of a probe file succeeds.
+ */
+async function isCaseInsensitive(dir: string): Promise<boolean> {
+  const probe = join(dir, 'JhoCaseProbe.md');
+  await writeFile(probe, 'probe');
+  try {
+    await access(join(dir, 'jhocaseprobe.md'));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await rm(probe, { force: true });
+  }
 }
 
 describe('kb_add_files tool (real core, in-process MCP)', () => {
@@ -309,7 +327,12 @@ describe('kb_add_files review fixes', () => {
     const parsedUpdate = JSON.parse(getTextContent(updated));
     expect(parsedUpdate.removed).not.toContain('Resume.md');
     await expect(readFile(join(kbDir, 'Resume.md'), 'utf8')).resolves.toBe('new resume');
-    await expect(readFile(join(kbDir, 'resume.md'), 'utf8')).rejects.toThrow(/ENOENT/);
+    if (await isCaseInsensitive(kbDir)) {
+      // The variant path resolves to the same file on case-insensitive filesystems.
+      await expect(readFile(join(kbDir, 'resume.md'), 'utf8')).resolves.toBe('new resume');
+    } else {
+      await expect(readFile(join(kbDir, 'resume.md'), 'utf8')).rejects.toThrow(/ENOENT/);
+    }
 
     const after = JSON.parse(await readFile(configPath, 'utf8')) as {
       knowledgeBase: { pinned?: string[] };
@@ -317,9 +340,14 @@ describe('kb_add_files review fixes', () => {
     expect(after.knowledgeBase.pinned).toContain('Resume.md');
   });
 
-  it('rejects when multiple case variants already exist in the KB', async () => {
+  it('rejects when multiple case variants already exist in the KB', async ({ skip }) => {
     const kbDir = join(env.dataRoot, 'campaigns', 'default', 'knowledge-base');
     await mkdir(kbDir, { recursive: true });
+    if (await isCaseInsensitive(kbDir)) {
+      // Two case variants cannot coexist on a case-insensitive filesystem.
+      skip();
+      return;
+    }
     await writeFile(join(kbDir, 'Resume.md'), 'old one');
     await writeFile(join(kbDir, 'resume.md'), 'other one');
 
