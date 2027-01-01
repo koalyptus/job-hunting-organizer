@@ -20,7 +20,10 @@ There is no new upload endpoint and no client-supplied destination path.
 `kb_add` (path sources) is registered on stdio/CLI only, so a bridge client
 over HTTP cannot name arbitrary local paths. `kb_sources`, which returns
 recorded local source paths, is stdio-only as well. A bridge client over HTTP
-sees `kb_add_files` and `kb_update` for knowledge-base writes.
+sees `kb_add_files` and `kb_update` for knowledge-base writes. Over HTTP,
+`kb_update` redacts absolute source paths: `ingestedSources` and
+`skippedSources` are empty and `ingestedSourceCount`/`skippedSourceCount`
+carry the counts.
 
 Rationale:
 
@@ -64,7 +67,8 @@ Background -> MCP: `kb_add_files` takes `{ campaign, files }` with the same
 per-file shape. The path-based tool keeps its current `paths` shape under the
 name `kb_add` and is stdio/CLI only, so the bridge never receives it;
 `kb_sources` (which returns local source paths) is stdio-only for the same
-reason. `kb_update` is available on both transports.
+reason. `kb_update` is available on both transports; over HTTP it redacts
+source paths and returns counts instead.
 
 - `name`: a relative path under the campaign KB, using `/` separators. Backslashes
   from Windows clients are normalized to `/`. Absolute paths, drive letters,

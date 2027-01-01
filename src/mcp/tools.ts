@@ -110,5 +110,5 @@ export function registerTools(
     registerKbSources(server, store);
   }
   registerKbAddFiles(server, store);
-  registerKbUpdate(server, store);
+  registerKbUpdate(server, store, transport);
 }

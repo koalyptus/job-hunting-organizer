@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { readFile } from 'node:fs/promises';
+import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import {
@@ -34,6 +34,59 @@ describe('KB MCP tools through the real HTTP server', () => {
   afterEach(async () => {
     restore();
     await cleanupTestDir(env.testHome);
+  });
+
+  it('redacts source paths from kb_update over HTTP', async () => {
+    const campaignDir = join(env.dataRoot, 'campaigns', 'default');
+    const sourceDir = join(env.testHome, 'source');
+    await mkdir(sourceDir, { recursive: true });
+    await writeFile(join(sourceDir, 'source.md'), '# Source\n\nCV content.');
+    const missingDir = join(env.testHome, 'missing-source');
+    const configPath = join(campaignDir, 'config.json');
+    const config = JSON.parse(await readFile(configPath, 'utf8')) as {
+      knowledgeBase: { dir: string; sources?: string[] };
+    };
+    config.knowledgeBase.sources = [sourceDir, missingDir];
+    await writeFile(configPath, JSON.stringify(config));
+
+    const buildServer = () => {
+      const server = createServer();
+      registerTools(server, createStore(), 'http');
+      return server;
+    };
+    const http = await startHttpServer(buildServer, 0, '127.0.0.1');
+    const address = http.address();
+    if (!address || typeof address === 'string') {
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+      throw new Error('Expected a TCP address');
+    }
+    const port = (address as AddressInfo).port;
+
+    const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+    const client = new Client({ name: 'kb-update-redact-test', version: '1.0.0' });
+    await client.connect(transport);
+
+    try {
+      const result = await client.callTool({
+        name: 'kb_update',
+        arguments: { campaign: 'default' },
+      });
+      expect(result.isError ?? false).toBe(false);
+      const payloadText = text(result);
+      const parsed = JSON.parse(payloadText);
+      expect(parsed.ok).toBe(true);
+      expect(parsed.present).toContain('source.md');
+      expect(parsed.ingestedSources).toEqual([]);
+      expect(parsed.skippedSources).toEqual([]);
+      expect(parsed.ingestedSourceCount).toBe(1);
+      expect(parsed.skippedSourceCount).toBe(1);
+      expect(payloadText).not.toContain(sourceDir);
+      expect(payloadText).not.toContain(missingDir);
+    } finally {
+      await client.close();
+      http.closeAllConnections?.();
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+    }
   });
 
   it('exposes the base64 tool but not the path-based tool or kb_sources over HTTP', async () => {

@@ -86,6 +86,24 @@ describe('kb_update tool', () => {
     ]);
   });
 
+  it('redacts source paths and returns counts on the HTTP transport', async () => {
+    const { client } = await createTestServer((srv) =>
+      registerKbUpdate(srv, createStore(), 'http'),
+    );
+
+    const result = await client.callTool({ name: 'kb_update', arguments: { campaign: 'default' } });
+    expect(result.isError ?? false).toBe(false);
+    const text = getTextContent(result);
+    const parsed = JSON.parse(text);
+    expect(parsed.ok).toBe(true);
+    expect(parsed.ingestedSources).toEqual([]);
+    expect(parsed.skippedSources).toEqual([]);
+    expect(parsed.ingestedSourceCount).toBe(1);
+    expect(parsed.skippedSourceCount).toBe(1);
+    expect(text).not.toContain('/path/to/docs');
+    expect(text).not.toContain('/path/to/gone');
+  });
+
   it('reports removed root files', async () => {
     vi.mocked(syncKnowledgeBase).mockResolvedValue({ ...syncResult, removed: ['old.md'] });
 
