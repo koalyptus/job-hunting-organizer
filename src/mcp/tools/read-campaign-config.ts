@@ -1,44 +1,11 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import type { McpTransport } from '../tools.js';
 import type { FileStore } from '../../storage/types.js';
+import { redactAbsolutePaths } from '../redact-paths.js';
 import { ReadCampaignConfigInput } from '../schemas.js';
 import { handleToolError } from '../error-handler.js';
 import { loadCampaignConfig } from '../../lib/config/config.js';
 import { mcpLogger } from '../logger.js';
-
-const REDACTED = '[REDACTED]';
-
-/**
- * Check whether a string is an absolute local path.
- * @param value - Candidate path.
- * @returns True for POSIX, Windows drive, and UNC paths.
- */
-function isAbsolutePath(value: string): boolean {
-  return value.startsWith('/') || /^[A-Za-z]:[\\/]/.test(value) || value.startsWith('\\\\');
-}
-
-/**
- * Replace absolute path strings with a placeholder, recursively.
- * @param value - JSON-compatible config value.
- * @returns A copy with absolute paths redacted.
- */
-function redactAbsolutePaths(value: unknown): unknown {
-  if (typeof value === 'string') {
-    return isAbsolutePath(value) ? REDACTED : value;
-  }
-  if (Array.isArray(value)) {
-    return value.map((entry) => redactAbsolutePaths(entry));
-  }
-  if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>).map(([key, entry]) => [
-        key,
-        redactAbsolutePaths(entry),
-      ]),
-    );
-  }
-  return value;
-}
 
 /**
  * Register the `read_campaign_config` tool on the MCP server.

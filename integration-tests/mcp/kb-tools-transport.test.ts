@@ -253,10 +253,80 @@ describe('KB MCP tools through the real HTTP server', () => {
       await new Promise<void>((resolve) => http.close(() => resolve()));
     }
   });
+
+  it('redacts absolute paths from read_config over HTTP', async () => {
+    const globalConfigPath = join(env.configHome, 'config.json');
+    const globalConfig = JSON.parse(await readFile(globalConfigPath, 'utf8')) as {
+      dataRoot: string;
+      logging?: Record<string, unknown>;
+    };
+    globalConfig.dataRoot = join(env.testHome, 'data');
+    globalConfig.logging = { ...globalConfig.logging, file: join(env.testHome, 'jho.log') };
+    await writeFile(globalConfigPath, JSON.stringify(globalConfig));
+
+    const buildServer = () => {
+      const server = createServer();
+      registerTools(server, createStore(), 'http');
+      return server;
+    };
+    const http = await startHttpServer(buildServer, 0, '127.0.0.1');
+    const address = http.address();
+    if (!address || typeof address === 'string') {
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+      throw new Error('Expected a TCP address');
+    }
+    const port = (address as AddressInfo).port;
+
+    const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+    const client = new Client({ name: 'read-config-test', version: '1.0.0' });
+    await client.connect(transport);
+
+    try {
+      const result = await client.callTool({ name: 'read_config', arguments: {} });
+      expect(result.isError ?? false).toBe(false);
+      const payloadText = text(result);
+      const parsed = JSON.parse(payloadText);
+      expect(parsed.dataRoot).toBe('[REDACTED]');
+      expect(parsed.logging.file).toBe('[REDACTED]');
+      expect(payloadText).not.toContain(env.testHome);
+    } finally {
+      await client.close();
+      http.closeAllConnections?.();
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+    }
+  });
+
+  it('does not register read_logs over HTTP', async () => {
+    const buildServer = () => {
+      const server = createServer();
+      registerTools(server, createStore(), 'http');
+      return server;
+    };
+    const http = await startHttpServer(buildServer, 0, '127.0.0.1');
+    const address = http.address();
+    if (!address || typeof address === 'string') {
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+      throw new Error('Expected a TCP address');
+    }
+    const port = (address as AddressInfo).port;
+
+    const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+    const client = new Client({ name: 'read-logs-gate-test', version: '1.0.0' });
+    await client.connect(transport);
+
+    try {
+      const { tools } = await client.listTools();
+      expect(tools.map((tool) => tool.name)).not.toContain('read_logs');
+    } finally {
+      await client.close();
+      http.closeAllConnections?.();
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+    }
+  });
 });
 
 describe('KB MCP tool registration on stdio', () => {
-  it('registers the path-based tool, the base64 tool, and kb_sources', async () => {
+  it('registers the path-based tool, the base64 tool, kb_sources, and read_logs', async () => {
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const server = new McpServer({ name: 'stdio-test', version: '1.0.0' });
     registerTools(server, createStore(), 'stdio');
@@ -271,6 +341,7 @@ describe('KB MCP tool registration on stdio', () => {
       expect(names).toContain('kb_add_files');
       expect(names).toContain('kb_sources');
       expect(names).toContain('kb_update');
+      expect(names).toContain('read_logs');
     } finally {
       await client.close();
     }

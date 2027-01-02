@@ -95,8 +95,7 @@ export function registerTools(
   registerExtractJd(server, store);
   registerPrepare(server, store);
   registerAggregateRetros(server, store);
-  registerReadConfig(server, store);
-  registerReadLogs(server, store);
+  registerReadConfig(server, store, transport);
   registerReadRetro(server, store);
   registerReadPrep(server, store);
   registerReadQa(server, store);
@@ -108,6 +107,7 @@ export function registerTools(
   if (transport !== 'http') {
     registerKbAdd(server, store);
     registerKbSources(server, store);
+    registerReadLogs(server, store);
   }
   registerKbAddFiles(server, store);
   registerKbUpdate(server, store, transport);

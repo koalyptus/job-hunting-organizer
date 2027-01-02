@@ -87,10 +87,10 @@ export function registerKbUpdate(
         };
       } catch (err) {
         if (transport === 'http') {
-          // Absolute paths in the error message must not cross the boundary;
-          // log the detail server-side and return a generic error.
+          // Absolute paths in the error message must not cross the boundary or be
+          // written to a log that read_logs exposes; log a code and return generic.
           mcpLogger.error(
-            { campaign: args.campaign, err: err instanceof Error ? err.message : String(err) },
+            { campaign: args.campaign, error: 'KB_UPDATE_FAILED' },
             'tool.kb_update.http_error',
           );
           return {
