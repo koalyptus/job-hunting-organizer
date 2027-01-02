@@ -72,6 +72,49 @@ describe('read_config tool', () => {
     expect(data.campaign.linkedinUrl).toBe('https://linkedin.com/in/testuser');
   });
 
+  it('redacts absolute paths over HTTP', async () => {
+    const testConfig = {
+      global: {
+        llm: { model: 'gpt-4', baseUrl: 'https://api.openai.com/v1' },
+        logging: { level: 'info', file: '/path/to/log' },
+      },
+      campaign: { targetRole: 'senior-engineer', cvPath: '/path/to/cv.pdf' },
+    };
+    vi.mocked(loadGlobalConfig).mockReturnValue(testConfig as never);
+    vi.mocked(redactSecrets).mockReturnValue(testConfig as never);
+
+    const { client } = await createTestServer((srv) =>
+      registerReadConfig(srv, createStore(), 'http'),
+    );
+
+    const result = await client.callTool({ name: 'read_config', arguments: {} });
+    expect(result.isError ?? false).toBe(false);
+    const text = getTextContent(result);
+    const data = JSON.parse(text);
+    expect(data.global.logging.file).toBe('[REDACTED]');
+    expect(data.campaign.cvPath).toBe('[REDACTED]');
+    expect(text).not.toContain('/path/to');
+  });
+
+  it('keeps absolute paths on stdio', async () => {
+    const testConfig = {
+      global: {
+        llm: { model: 'gpt-4', baseUrl: 'https://api.openai.com/v1' },
+        logging: { level: 'info', file: '/path/to/log' },
+      },
+      campaign: { targetRole: 'senior-engineer', cvPath: '/path/to/cv.pdf' },
+    };
+    vi.mocked(loadGlobalConfig).mockReturnValue(testConfig as never);
+    vi.mocked(redactSecrets).mockReturnValue(testConfig as never);
+
+    const { client } = await createTestServer((srv) => registerReadConfig(srv, createStore()));
+
+    const result = await client.callTool({ name: 'read_config', arguments: {} });
+    const data = JSON.parse(getTextContent(result));
+    expect(data.global.logging.file).toBe('/path/to/log');
+    expect(data.campaign.cvPath).toBe('/path/to/cv.pdf');
+  });
+
   it('handles config loading error gracefully', async () => {
     vi.mocked(loadGlobalConfig).mockImplementation(() => {
       throw new Error('Cannot read config file: "config.json" not found');

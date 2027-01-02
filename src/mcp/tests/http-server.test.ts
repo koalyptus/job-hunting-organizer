@@ -26,7 +26,7 @@ import { createStore } from '../../storage/index.js';
  */
 function buildServer(): McpServer {
   const server = createServer();
-  registerTools(server, createStore());
+  registerTools(server, createStore(), 'http');
   registerResources(server);
   registerPrompts(server);
   return server;

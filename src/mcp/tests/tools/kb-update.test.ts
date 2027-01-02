@@ -5,7 +5,7 @@ import { registerKbUpdate } from '../../tools/kb-update.js';
 import { createStore } from '../../../storage/index.js';
 import { syncKnowledgeBase } from '../../../workflow/campaign/kb-ingest.js';
 import type { KbSyncResult } from '../../../workflow/campaign/kb-ingest.js';
-import { loadCampaignConfig } from '../../../lib/config/config.js';
+import { loadCampaignConfig, campaignExists } from '../../../lib/config/config.js';
 
 vi.mock('../../../lib/logger/logger.js', () => ({
   moduleLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
@@ -40,7 +40,10 @@ vi.mock('../../../workflow/campaign/kb-ingest.js', () => ({
 }));
 
 vi.mock('../../../lib/config/config.js', () => ({
-  loadCampaignConfig: vi.fn().mockReturnValue({ knowledgeBase: { sources: ['/path/to/docs'] } }),
+  loadCampaignConfig: vi.fn().mockReturnValue({
+    knowledgeBase: { sources: ['/path/to/docs'], pinned: ['keep.md'] },
+  }),
+  campaignExists: vi.fn(() => true),
 }));
 
 const syncResult: KbSyncResult = {
@@ -61,6 +64,7 @@ describe('kb_update tool', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(syncKnowledgeBase).mockResolvedValue(syncResult);
+    vi.mocked(campaignExists).mockReturnValue(true);
   });
 
   it('syncs KB successfully and reports skipped sources', async () => {
@@ -84,6 +88,24 @@ describe('kb_update tool', () => {
     ]);
   });
 
+  it('redacts source paths and returns counts on the HTTP transport', async () => {
+    const { client } = await createTestServer((srv) =>
+      registerKbUpdate(srv, createStore(), 'http'),
+    );
+
+    const result = await client.callTool({ name: 'kb_update', arguments: { campaign: 'default' } });
+    expect(result.isError ?? false).toBe(false);
+    const text = getTextContent(result);
+    const parsed = JSON.parse(text);
+    expect(parsed.ok).toBe(true);
+    expect(parsed.ingestedSources).toEqual([]);
+    expect(parsed.skippedSources).toEqual([]);
+    expect(parsed.ingestedSourceCount).toBe(1);
+    expect(parsed.skippedSourceCount).toBe(1);
+    expect(text).not.toContain('/path/to/docs');
+    expect(text).not.toContain('/path/to/gone');
+  });
+
   it('reports removed root files', async () => {
     vi.mocked(syncKnowledgeBase).mockResolvedValue({ ...syncResult, removed: ['old.md'] });
 
@@ -99,9 +121,11 @@ describe('kb_update tool', () => {
 
     await client.callTool({ name: 'kb_update', arguments: { campaign: 'default' } });
 
-    expect(vi.mocked(syncKnowledgeBase)).toHaveBeenCalledWith(expect.any(String), [
-      '/path/to/docs',
-    ]);
+    expect(vi.mocked(syncKnowledgeBase)).toHaveBeenCalledWith(
+      expect.any(String),
+      ['/path/to/docs'],
+      ['keep.md'],
+    );
   });
 
   it('returns error when sync fails', async () => {
@@ -122,6 +146,33 @@ describe('kb_update tool', () => {
     const parsed = JSON.parse(getTextContent(result));
 
     expect(parsed.present).toEqual(['doc1.md', 'doc2.md']);
-    expect(vi.mocked(syncKnowledgeBase)).toHaveBeenCalledWith(expect.any(String), []);
+    expect(vi.mocked(syncKnowledgeBase)).toHaveBeenCalledWith(expect.any(String), [], []);
+  });
+
+  it('returns a generic error without paths on the HTTP transport', async () => {
+    vi.mocked(syncKnowledgeBase).mockRejectedValue(
+      new Error('Failed to copy "/abs/source/source.md" to "source.md": EACCES'),
+    );
+
+    const { client } = await createTestServer((srv) =>
+      registerKbUpdate(srv, createStore(), 'http'),
+    );
+
+    const result = await client.callTool({ name: 'kb_update', arguments: { campaign: 'default' } });
+    expect(result.isError).toBe(true);
+    const text = getTextContent(result);
+    expect(text).toContain('kb_update failed');
+    expect(text).not.toContain('/abs/source');
+  });
+
+  it('requires the campaign to exist', async () => {
+    vi.mocked(campaignExists).mockReturnValue(false);
+
+    const { client } = await createTestServer((srv) => registerKbUpdate(srv, createStore()));
+    const result = await client.callTool({ name: 'kb_update', arguments: { campaign: 'missing' } });
+
+    expect(result.isError).toBe(true);
+    expect(getTextContent(result)).toContain('Campaign not found: missing.');
+    expect(vi.mocked(syncKnowledgeBase)).not.toHaveBeenCalled();
   });
 });

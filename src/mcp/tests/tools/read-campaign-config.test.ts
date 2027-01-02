@@ -26,15 +26,17 @@ vi.mock('../../logger.js', () => ({
   mcpLogger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-import { loadCampaignConfig } from '../../../lib/config/config.js';
+import { loadCampaignConfig, campaignExists } from '../../../lib/config/config.js';
 
 vi.mock('../../../lib/config/config.js', () => ({
   loadCampaignConfig: vi.fn().mockReturnValue({ name: 'default', someKey: 'value' }),
+  campaignExists: vi.fn(() => true),
 }));
 
 describe('read_campaign_config tool', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(campaignExists).mockReturnValue(true);
   });
 
   it('returns campaign config', async () => {
@@ -86,5 +88,48 @@ describe('read_campaign_config tool', () => {
     expect(parsed.apiKey).toBe('[REDACTED]');
     expect(parsed.token).toBe('[REDACTED]');
     expect(parsed.clientSecret).toBe('[REDACTED]');
+  });
+
+  it('redacts absolute paths over HTTP', async () => {
+    vi.mocked(loadCampaignConfig).mockReturnValue({
+      cv: { path: '/home/me/cv.md' },
+      knowledgeBase: { dir: '/home/me/kb', sources: ['/home/me/sources'] },
+    } as unknown as ReturnType<typeof loadCampaignConfig>);
+
+    const { client } = await createTestServer((srv) =>
+      registerReadCampaignConfig(srv, createStore(), 'http'),
+    );
+
+    const result = await client.callTool({
+      name: 'read_campaign_config',
+      arguments: { campaign: 'default' },
+    });
+    expect(result.isError ?? false).toBe(false);
+    const text = getTextContent(result);
+    const parsed = JSON.parse(text);
+    expect(parsed.cv.path).toBe('[REDACTED]');
+    expect(parsed.knowledgeBase.dir).toBe('[REDACTED]');
+    expect(parsed.knowledgeBase.sources).toEqual(['[REDACTED]']);
+    expect(text).not.toContain('/home/me');
+  });
+
+  it('keeps absolute paths on stdio', async () => {
+    vi.mocked(loadCampaignConfig).mockReturnValue({
+      cv: { path: '/home/me/cv.md' },
+      knowledgeBase: { dir: '/home/me/kb', sources: ['/home/me/sources'] },
+    } as unknown as ReturnType<typeof loadCampaignConfig>);
+
+    const { client } = await createTestServer((srv) =>
+      registerReadCampaignConfig(srv, createStore()),
+    );
+
+    const result = await client.callTool({
+      name: 'read_campaign_config',
+      arguments: { campaign: 'default' },
+    });
+    const parsed = JSON.parse(getTextContent(result));
+    expect(parsed.cv.path).toBe('/home/me/cv.md');
+    expect(parsed.knowledgeBase.dir).toBe('/home/me/kb');
+    expect(parsed.knowledgeBase.sources).toEqual(['/home/me/sources']);
   });
 });

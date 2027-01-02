@@ -155,7 +155,7 @@ async function startFixture(): Promise<Fixture> {
 
   const buildServer = () => {
     const server = createServer();
-    registerTools(server, createStore());
+    registerTools(server, createStore(), 'http');
     return server;
   };
   const http = await startHttpServer(buildServer, 0, '127.0.0.1');
@@ -221,7 +221,9 @@ describe('rename_campaign through the extension bridge', () => {
     if (!isCampaignConfigResponse(cfg) || !cfg.ok) {
       throw new Error('campaign config read failed');
     }
-    expect(cfg.cvPath).toBe('/cv/me.pdf');
+    // Over HTTP absolute paths are redacted; the stored config still carries
+    // the real path, asserted above.
+    expect(cfg.cvPath).toBe('[REDACTED]');
   });
 
   it('refuses a rename whose source is not the active campaign', async () => {

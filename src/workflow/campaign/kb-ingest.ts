@@ -6,9 +6,10 @@ import { tmpdir } from 'node:os';
 import { pipeline } from 'node:stream/promises';
 import type { Stats } from 'node:fs';
 import { resolveKnowledgeBaseDir, DEFAULT_MY_VOICE_FILENAME } from '../../lib/paths.js';
-import { pathExists } from '../../lib/fs.js';
+import { pathExists, atomicWrite } from '../../lib/fs.js';
 import { CV_EXTENSIONS, KB_GITHUB } from '../../lib/constants.js';
 import { moduleLogger } from '../../lib/logger/logger.js';
+import type { KbTransferAccepted } from './kb-transfer.js';
 
 const log = moduleLogger(import.meta.url);
 
@@ -115,6 +116,107 @@ export async function ingestKnowledgeBaseBatch(
   sources: readonly string[],
 ): Promise<KbIngestResult> {
   return runIngest(campaignRoot, sources, { dedupe: true });
+}
+
+/**
+ * Ingest pre-validated file transfers (base64 contents from the MCP bridge or
+ * the browser extension) into the campaign's `knowledge-base/` folder.
+ *
+ * The caller must pass entries that {@link decodeKbTransfers} already accepted:
+ * relative names without traversal, allowed extensions, and non-empty bytes
+ * within the size limits. This function performs the writes and reports the
+ * same per-file outcomes as path-based ingestion: identical content at the
+ * destination is a no-op (`skipped`), different content at the same relative
+ * path is replaced (`copied`), and a directory destination, a symlinked
+ * destination or a symlinked parent inside the KB is a per-file failure. The
+ * KB directory is created when absent; no sources are recorded because the
+ * transfer carries no source paths.
+ *
+ * @param campaignRoot - Absolute path to the campaign root.
+ * @param files - Accepted transfers from {@link decodeKbTransfers}.
+ * @returns Copied, skipped, ignored (always empty), failed, and ingested-source
+ *   entries, in input order.
+ */
+export async function ingestKnowledgeBaseFiles(
+  campaignRoot: string,
+  files: readonly KbTransferAccepted[],
+): Promise<KbIngestResult> {
+  const result: KbIngestResult = {
+    copied: [],
+    skipped: [],
+    ignored: [],
+    failures: [],
+    ingestedSources: [],
+  };
+
+  if (files.length === 0) {
+    return result;
+  }
+
+  const kbDir = resolveKnowledgeBaseDir(campaignRoot);
+  await mkdir(kbDir, { recursive: true });
+
+  for (const file of files) {
+    try {
+      await assertNoSymlinkedParents(kbDir, file.name);
+
+      const dest = join(kbDir, file.name);
+      let destStat: Stats | undefined;
+      try {
+        destStat = await lstat(dest);
+      } catch (err) {
+        if (!isNotFoundError(err)) {
+          throw err;
+        }
+      }
+
+      if (destStat?.isDirectory()) {
+        result.failures.push(
+          makeIngestFailure(file.name, 'COPY_FAILED', `Destination "${file.name}" is a directory.`),
+        );
+        continue;
+      }
+      if (destStat?.isSymbolicLink()) {
+        result.failures.push(
+          makeIngestFailure(
+            file.name,
+            'SYMLINK_DESTINATION',
+            `Destination "${file.name}" is a symlink; refusing to write through it.`,
+          ),
+        );
+        continue;
+      }
+      if (destStat !== undefined && (await hashEquals(file.data, dest))) {
+        result.skipped.push(file.name);
+        continue;
+      }
+
+      // atomicWrite writes a sibling temp file and renames it over the
+      // destination, so the KB never sees a half-written file.
+      const wrote = await atomicWrite(dest, file.data);
+      if (!wrote) {
+        result.failures.push(
+          makeIngestFailure(file.name, 'COPY_FAILED', `Failed to write "${file.name}".`),
+        );
+        continue;
+      }
+      result.copied.push(file.name);
+    } catch (err) {
+      if (err instanceof KbError) {
+        result.failures.push(makeIngestFailure(file.name, 'SYMLINK_DESTINATION', err.message));
+      } else {
+        result.failures.push(
+          makeIngestFailure(
+            file.name,
+            'COPY_FAILED',
+            `Failed to write "${file.name}": ${errorMessage(err)}`,
+          ),
+        );
+      }
+    }
+  }
+
+  return result;
 }
 
 async function runIngest(
@@ -371,6 +473,14 @@ async function filesEqual(a: string, b: string): Promise<boolean> {
   return hashA === hashB;
 }
 
+async function hashBuffer(data: Buffer): Promise<string> {
+  return createHash('sha256').update(data).digest('hex');
+}
+
+async function hashEquals(data: Buffer, path: string): Promise<boolean> {
+  return (await hashBuffer(data)) === (await hashFile(path));
+}
+
 async function hashFile(path: string): Promise<string> {
   const hash = createHash('sha256');
   await pipeline(createReadStream(path), hash);
@@ -535,9 +645,14 @@ async function assertNoSymlinkedParents(kbDir: string, rel: string): Promise<voi
  * @param stagingDir - The fully ingested staging knowledge base.
  * @returns The paths written and the root files removed this run.
  */
-async function mergeStagedKnowledgeBase(kbDir: string, stagingDir: string): Promise<MergeOutcome> {
+async function mergeStagedKnowledgeBase(
+  kbDir: string,
+  stagingDir: string,
+  pinned: readonly string[] = [],
+): Promise<MergeOutcome> {
   const staged = await listKbDocRelPaths(stagingDir, stagingDir);
   const stagedRoot = new Set(staged.filter((rel) => !rel.includes('/')));
+  const pinnedRoot = new Set(pinned);
   const copied: string[] = [];
   const removed: string[] = [];
 
@@ -589,6 +704,11 @@ async function mergeStagedKnowledgeBase(kbDir: string, stagingDir: string): Prom
       continue;
     }
     if (stagedRoot.has(entry.name)) {
+      continue;
+    }
+    if (pinnedRoot.has(entry.name)) {
+      // Uploaded through kb_add_files and pinned: re-sync must not delete it
+      // even though no recorded source produces it.
       continue;
     }
     await rm(join(kbDir, entry.name), { recursive: true, force: true });
@@ -649,11 +769,12 @@ export function toSyncSkip(source: string, failure: KbIngestFailure | undefined)
  *
  * When `sources` is non-empty, docs are re-pulled from those external paths.
  * Supported files at the knowledge-base root are replaced when the source
- * differs and removed when no source produces them; the tool-owned `github/`
- * subfolder, `*.json` caches, the personal `my-voice.md` guide, non-CV files
- * at the root, and every file inside a subdirectory are kept. When `sources`
- * is empty, the knowledge base is re-scanned in place: docs placed manually or
- * via `jho kb add` are left untouched and reported back.
+ * differs and removed when no source produces them, except files pinned by
+ * `knowledgeBase.pinned` (uploaded through `kb_add_files`); the tool-owned
+ * `github/` subfolder, `*.json` caches, the personal `my-voice.md` guide,
+ * non-CV files at the root, and every file inside a subdirectory are kept.
+ * When `sources` is empty, the knowledge base is re-scanned in place: docs
+ * placed manually or via `jho kb add` are left untouched and reported back.
  *
  * Missing sources and sources with no supported document are reported in
  * `skippedSources` and do not fail the sync: the remaining sources still
@@ -672,6 +793,8 @@ export function toSyncSkip(source: string, failure: KbIngestFailure | undefined)
  * and throws a KbError.
  * @param campaignRoot - Absolute path to the campaign root.
  * @param sources - Source paths recorded at init (may be empty).
+ * @param pinned - Relative KB paths uploaded via `kb_add_files`; they are
+ *   preserved when no source produces them, even though they are not re-pulled.
  * @returns The sync result: all doc paths now present, what was copied, which
  *   sources produced documents, and which sources were skipped and why.
  * @throws {KbError} If a source exists but a file cannot be copied; the KB is restored.
@@ -679,6 +802,7 @@ export function toSyncSkip(source: string, failure: KbIngestFailure | undefined)
 export async function syncKnowledgeBase(
   campaignRoot: string,
   sources: string[],
+  pinned: string[] = [],
 ): Promise<KbSyncResult> {
   const kbDir = resolveKnowledgeBaseDir(campaignRoot);
 
@@ -745,7 +869,7 @@ export async function syncKnowledgeBase(
     }
 
     modifying = true;
-    const merged = await mergeStagedKnowledgeBase(kbDir, staging);
+    const merged = await mergeStagedKnowledgeBase(kbDir, staging, pinned);
     result.copied = merged.copied;
     result.removed = merged.removed;
     result.paths = await listKnowledgeBase(campaignRoot);

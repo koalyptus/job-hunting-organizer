@@ -12,6 +12,10 @@ import { resolve } from 'node:path';
  * Register the `read_logs` tool on the MCP server.
  * Read the log file with optional filtering (tail, level, JSON format).
  *
+ * Stdio only: log lines can contain absolute local paths, so the tool is not
+ * registered over HTTP. The HTTP `kb_update` error path logs a generic code
+ * rather than the raw message for the same reason.
+ *
  * @param server - The MCP server instance.
  */
 export function registerReadLogs(server: McpServer, _store: FileStore): void {

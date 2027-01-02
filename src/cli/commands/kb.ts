@@ -129,8 +129,10 @@ const updateCommand = new Command('update')
 
     try {
       const campaignRoot = resolveCampaignRoot(campaign);
-      const sources = loadCampaignConfig(campaign).knowledgeBase.sources;
-      const result = await syncKnowledgeBase(campaignRoot, sources);
+      const campaignConfig = loadCampaignConfig(campaign);
+      const sources = campaignConfig.knowledgeBase.sources;
+      const pinned = campaignConfig.knowledgeBase.pinned ?? [];
+      const result = await syncKnowledgeBase(campaignRoot, sources, pinned);
 
       for (const skip of result.skippedSources) {
         userOutput(`  Skipped ${skip.source}: ${skip.message}`);

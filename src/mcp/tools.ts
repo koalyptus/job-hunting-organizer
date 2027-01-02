@@ -38,7 +38,12 @@ import { registerReadCampaignConfig } from './tools/read-campaign-config.js';
 import { registerRemoveApplication } from './tools/remove-application.js';
 import { registerRenameApplication } from './tools/rename-application.js';
 import { registerKbAdd } from './tools/kb-add.js';
+import { registerKbAddFiles } from './tools/kb-add-files.js';
+import { registerKbSources } from './tools/kb-sources.js';
 import { registerKbUpdate } from './tools/kb-update.js';
+
+/** Transport the tool registration is being built for. */
+export type McpTransport = 'stdio' | 'http';
 
 /**
  * Register all Phase 8b read-only tools, Phase 8c write tools, and Phase 8d LLM-backed tools on the MCP server.
@@ -47,14 +52,26 @@ import { registerKbUpdate } from './tools/kb-update.js';
  * Each tool validates input with its pre-defined Zod schema,
  * calls a `core/` function directly, and returns JSON content.
  * Interactive tools (`track_application`, `init`) pass `yes: true` to skip prompts.
+ *
+ * Registration is transport-aware: the filesystem-based `kb_add` (path
+ * sources) is stdio/CLI only, because it would let a bridge client name
+ * arbitrary local paths. The base64 `kb_add_files` tool is available on every
+ * transport, and `kb_sources` (which returns local source paths) is stdio-only.
+ *
+ * @param server - The MCP server instance.
+ * @param store - The file store (accepted for tool wiring; unused by the KB tools).
+ * @param transport - Transport building the server; defaults to `stdio`.
  */
-export function registerTools(server: McpServer, store: FileStore): void {
+export function registerTools(
+  server: McpServer,
+  store: FileStore,
+  transport: McpTransport = 'stdio',
+): void {
   registerListApplications(server, store);
   registerShowApplication(server, store);
   registerListInterviews(server, store);
   registerReadProfile(server, store);
   registerGetStats(server, store);
-  registerGetRoot(server, store);
   registerGetCampaign(server, store);
   registerListCampaigns(server, store);
   registerOwnership(server, store);
@@ -77,8 +94,7 @@ export function registerTools(server: McpServer, store: FileStore): void {
   registerExtractJd(server, store);
   registerPrepare(server, store);
   registerAggregateRetros(server, store);
-  registerReadConfig(server, store);
-  registerReadLogs(server, store);
+  registerReadConfig(server, store, transport);
   registerReadRetro(server, store);
   registerReadPrep(server, store);
   registerReadQa(server, store);
@@ -86,7 +102,13 @@ export function registerTools(server: McpServer, store: FileStore): void {
   registerRenameApplication(server, store);
   registerRemoveCampaign(server, store);
   registerRenameCampaign(server, store);
-  registerReadCampaignConfig(server, store);
-  registerKbAdd(server, store);
-  registerKbUpdate(server, store);
+  registerReadCampaignConfig(server, store, transport);
+  if (transport !== 'http') {
+    registerKbAdd(server, store);
+    registerKbSources(server, store);
+    registerReadLogs(server, store);
+    registerGetRoot(server, store);
+  }
+  registerKbAddFiles(server, store);
+  registerKbUpdate(server, store, transport);
 }

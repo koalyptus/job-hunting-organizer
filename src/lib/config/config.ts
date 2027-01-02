@@ -352,7 +352,7 @@ const CAMPAIGN_CONFIG_PATCH_KEYS = ['version', 'cv', 'linkedin', 'knowledgeBase'
 const CAMPAIGN_CONFIG_SECTION_KEYS: Record<string, readonly string[]> = {
   cv: ['path'],
   linkedin: ['url'],
-  knowledgeBase: ['dir', 'maxChars', 'sources'],
+  knowledgeBase: ['dir', 'maxChars', 'sources', 'pinned'],
 };
 
 /**

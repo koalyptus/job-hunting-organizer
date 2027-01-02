@@ -296,6 +296,11 @@ export interface CampaignConfig {
      * from. Empty when the user skipped the optional wizard step.
      */
     sources: string[];
+    /**
+     * Relative KB paths uploaded through `kb_add_files` and pinned so a
+     * re-sync does not treat them as orphans of the recorded sources.
+     */
+    pinned?: string[] | undefined;
   };
 }
 

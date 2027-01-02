@@ -113,7 +113,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<voi
   if (transport === 'http') {
     await startHttpServer(() => {
       const httpServer = createServer();
-      registerTools(httpServer, store);
+      registerTools(httpServer, store, transport);
       registerResources(httpServer);
       registerPrompts(httpServer);
       return httpServer;
@@ -133,7 +133,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<voi
 
   const stdioTransport = new StdioServerTransport();
   const server = createServer();
-  registerTools(server, store);
+  registerTools(server, store, 'stdio');
   registerResources(server);
   registerPrompts(server);
   await server.connect(stdioTransport);
