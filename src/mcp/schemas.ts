@@ -1,9 +1,23 @@
 import { z } from 'zod';
+import { validateName } from '../core/validate.js';
 import { APPLICATION_STATUSES, EMPLOYMENT_TYPES } from '../workflow/applications/types.js';
 import { INTERVIEW_TYPES, INTERVIEW_STATUSES } from '../workflow/interviews/types.js';
 
-/** Zod schema for the `campaign` parameter (used by most tools). */
-export const CampaignParam = z.string().describe('Campaign name (e.g. "default")');
+/**
+ * Zod schema for the `campaign` parameter (used by most tools).
+ *
+ * Validated with `validateName` so an HTTP client cannot name an absolute path
+ * or traverse out of the campaigns root; every campaign-taking tool shares this
+ * schema. Init keeps its own plain-string field because the init workflow owns
+ * its naming validation.
+ */
+export const CampaignParam = z
+  .string()
+  .refine((name) => validateName(name) === null, {
+    message:
+      'Invalid campaign name: must be a single path segment without dots, slashes, whitespace, or a leading dash.',
+  })
+  .describe('Campaign name (e.g. "default")');
 
 /** Zod schema for the `slug` parameter. */
 export const SlugParam = z.string().describe('Application slug');
@@ -194,7 +208,9 @@ export const InitInput = z.object({
 
 /** Zod schema for `create_campaign` tool input. */
 export const CreateCampaignInput = z.object({
-  campaign: CampaignParam.describe('Campaign name to create (must not already exist)'),
+  // The create_campaign workflow validates the name with validateName and
+  // returns its own message; keep that path so the bridge error is unchanged.
+  campaign: z.string().describe('Campaign name to create (must not already exist)'),
 });
 
 /** Zod schema for `post_mortem` tool input. */

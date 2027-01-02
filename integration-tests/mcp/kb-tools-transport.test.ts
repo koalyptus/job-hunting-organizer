@@ -353,6 +353,13 @@ describe('KB MCP tools through the real HTTP server', () => {
       { name: 'kb_add_files', arguments: { campaign: '../escaped', files: [file] } },
       { name: 'kb_update', arguments: { campaign: '../escaped' } },
       { name: 'read_campaign_config', arguments: { campaign: '../escaped' } },
+      { name: 'update_profile', arguments: { campaign: escapeDir, content: 'x' } },
+      { name: 'remove_application', arguments: { campaign: escapeDir, slug: 'x', confirm: true } },
+      { name: 'update_profile', arguments: { campaign: '../escaped', content: 'x' } },
+      {
+        name: 'remove_application',
+        arguments: { campaign: '../escaped', slug: 'x', confirm: true },
+      },
       { name: 'kb_add_files', arguments: { campaign: 'does-not-exist', files: [file] } },
       { name: 'kb_update', arguments: { campaign: 'does-not-exist' } },
       { name: 'read_campaign_config', arguments: { campaign: 'does-not-exist' } },
@@ -366,7 +373,11 @@ describe('KB MCP tools through the real HTTP server', () => {
         );
       }
       await expect(stat(escapeDir)).rejects.toThrow();
+      await expect(stat(join(escapeDir, 'profile.md'))).rejects.toThrow();
+      await expect(stat(join(escapeDir, 'applied'))).rejects.toThrow();
       await expect(stat(join(env.dataRoot, 'escaped'))).rejects.toThrow();
+      await expect(stat(join(env.dataRoot, 'escaped', 'profile.md'))).rejects.toThrow();
+      await expect(stat(join(env.dataRoot, 'escaped', 'applied'))).rejects.toThrow();
       await expect(stat(join(env.dataRoot, 'campaigns', 'does-not-exist'))).rejects.toThrow();
     } finally {
       await client.close();
