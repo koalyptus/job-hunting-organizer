@@ -9,6 +9,9 @@ import { mcpLogger } from '../logger.js';
  * Register the `get_root` tool on the MCP server.
  * Resolve the campaign root directory path.
  *
+ * Stdio only: the response contains the absolute campaign root, so the tool is
+ * not registered over HTTP (the transport boundary must not expose local paths).
+ *
  * @param server - The MCP server instance.
  */
 export function registerGetRoot(server: McpServer, _store: FileStore): void {

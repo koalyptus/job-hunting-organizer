@@ -72,7 +72,6 @@ export function registerTools(
   registerListInterviews(server, store);
   registerReadProfile(server, store);
   registerGetStats(server, store);
-  registerGetRoot(server, store);
   registerGetCampaign(server, store);
   registerListCampaigns(server, store);
   registerOwnership(server, store);
@@ -108,6 +107,7 @@ export function registerTools(
     registerKbAdd(server, store);
     registerKbSources(server, store);
     registerReadLogs(server, store);
+    registerGetRoot(server, store);
   }
   registerKbAddFiles(server, store);
   registerKbUpdate(server, store, transport);

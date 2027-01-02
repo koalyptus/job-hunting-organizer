@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import type { McpTransport } from '../tools.js';
 import type { FileStore } from '../../storage/types.js';
+import { assertCampaignUsable } from '../campaign-guard.js';
 import { KbUpdateInput } from '../schemas.js';
 import { handleToolError } from '../error-handler.js';
 import { syncKnowledgeBase } from '../../workflow/campaign/kb-ingest.js';
@@ -43,6 +44,7 @@ export function registerKbUpdate(
     async (args) => {
       try {
         mcpLogger.debug({ campaign: args.campaign }, 'tool.kb_update.start');
+        assertCampaignUsable(args.campaign);
         const campaignRoot = resolveCampaignRoot(args.campaign);
         const config = loadCampaignConfig(args.campaign);
         const sources = config.knowledgeBase?.sources ?? [];

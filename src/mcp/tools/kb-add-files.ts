@@ -2,6 +2,7 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
 import type { FileStore } from '../../storage/types.js';
+import { assertCampaignUsable } from '../campaign-guard.js';
 import { KbAddFilesInput } from '../schemas.js';
 import { handleToolError } from '../error-handler.js';
 import { decodeKbTransfers, KB_TRANSFER_LIMITS } from '../../workflow/campaign/kb-transfer.js';
@@ -88,6 +89,7 @@ export function registerKbAddFiles(server: McpServer, _store: FileStore): void {
           { campaign: args.campaign, files: args.files.length },
           'tool.kb_add_files.start',
         );
+        assertCampaignUsable(args.campaign);
 
         if (args.files.length === 0) {
           return batchError('INVALID_REQUEST', 'At least one file is required.');

@@ -24,8 +24,11 @@ and `read_config` are available on both transports; over HTTP they replace
 absolute local paths (sources, CV/profile/applied/KB dirs, `dataRoot`,
 `logging.file`, and any other absolute path string) with `[REDACTED]`, so they
 cannot be used to enumerate local files. `read_logs`, which returns raw log
-lines that can contain absolute paths, is stdio-only. A bridge client over
-HTTP sees `kb_add_files` and `kb_update` for knowledge-base writes. Over HTTP,
+lines that can contain absolute paths, is stdio-only. The KB tools validate
+the campaign name with `validateName` (no separators, dots, or traversal) and
+require the campaign to exist; `get_root` is stdio-only because it returns the
+absolute campaign root. A bridge client over HTTP sees `kb_add_files` and
+`kb_update` for knowledge-base writes. Over HTTP,
 `kb_update` redacts absolute source paths on success: `ingestedSources` and
 `skippedSources` are empty and
 `ingestedSourceCount`/`skippedSourceCount` carry the counts; on failure it
@@ -79,7 +82,10 @@ reason, as is `read_logs` (raw log lines can contain absolute paths).
 and returns counts instead, and on failure returns a generic error while
 logging a generic code rather than the raw message. `read_campaign_config` and
 `read_config` are available on both transports; over HTTP absolute local paths
-are replaced with `[REDACTED]`, while stdio keeps them.
+are replaced with `[REDACTED]`, while stdio keeps them. `kb_add_files`,
+`kb_update`, and `read_campaign_config` validate the campaign name and require
+the campaign to exist; `get_root` is stdio-only because it returns the absolute
+root.
 
 - `name`: a relative path under the campaign KB, using `/` separators. Backslashes
   from Windows clients are normalized to `/`. Absolute paths, drive letters,

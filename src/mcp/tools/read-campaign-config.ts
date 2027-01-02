@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import type { McpTransport } from '../tools.js';
 import type { FileStore } from '../../storage/types.js';
+import { assertCampaignUsable } from '../campaign-guard.js';
 import { redactAbsolutePaths } from '../redact-paths.js';
 import { ReadCampaignConfigInput } from '../schemas.js';
 import { handleToolError } from '../error-handler.js';
@@ -32,6 +33,7 @@ export function registerReadCampaignConfig(
     async (args) => {
       try {
         mcpLogger.debug({ campaign: args.campaign }, 'tool.read_campaign_config.start');
+        assertCampaignUsable(args.campaign);
         const config = loadCampaignConfig(args.campaign);
         // Redact secrets
         const redacted = JSON.parse(JSON.stringify(config));

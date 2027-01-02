@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import {
@@ -296,7 +296,7 @@ describe('KB MCP tools through the real HTTP server', () => {
     }
   });
 
-  it('does not register read_logs over HTTP', async () => {
+  it('does not register read_logs or get_root over HTTP', async () => {
     const buildServer = () => {
       const server = createServer();
       registerTools(server, createStore(), 'http');
@@ -316,7 +316,58 @@ describe('KB MCP tools through the real HTTP server', () => {
 
     try {
       const { tools } = await client.listTools();
-      expect(tools.map((tool) => tool.name)).not.toContain('read_logs');
+      const names = tools.map((tool) => tool.name);
+      expect(names).not.toContain('read_logs');
+      expect(names).not.toContain('get_root');
+    } finally {
+      await client.close();
+      http.closeAllConnections?.();
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+    }
+  });
+
+  it('rejects escaping or missing campaign names over HTTP', async () => {
+    const escapeDir = join(env.testHome, 'escape-target');
+    const buildServer = () => {
+      const server = createServer();
+      registerTools(server, createStore(), 'http');
+      return server;
+    };
+    const http = await startHttpServer(buildServer, 0, '127.0.0.1');
+    const address = http.address();
+    if (!address || typeof address === 'string') {
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+      throw new Error('Expected a TCP address');
+    }
+    const port = (address as AddressInfo).port;
+
+    const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+    const client = new Client({ name: 'campaign-guard-test', version: '1.0.0' });
+    await client.connect(transport);
+
+    const file = { name: 'x.md', dataBase64: Buffer.from('x').toString('base64') };
+    const calls: Array<{ name: string; arguments: Record<string, unknown> }> = [
+      { name: 'kb_add_files', arguments: { campaign: escapeDir, files: [file] } },
+      { name: 'kb_update', arguments: { campaign: escapeDir } },
+      { name: 'read_campaign_config', arguments: { campaign: escapeDir } },
+      { name: 'kb_add_files', arguments: { campaign: '../escaped', files: [file] } },
+      { name: 'kb_update', arguments: { campaign: '../escaped' } },
+      { name: 'read_campaign_config', arguments: { campaign: '../escaped' } },
+      { name: 'kb_add_files', arguments: { campaign: 'does-not-exist', files: [file] } },
+      { name: 'kb_update', arguments: { campaign: 'does-not-exist' } },
+      { name: 'read_campaign_config', arguments: { campaign: 'does-not-exist' } },
+    ];
+
+    try {
+      for (const call of calls) {
+        const result = await client.callTool(call);
+        expect(result.isError, `${call.name} campaign=${String(call.arguments.campaign)}`).toBe(
+          true,
+        );
+      }
+      await expect(stat(escapeDir)).rejects.toThrow();
+      await expect(stat(join(env.dataRoot, 'escaped'))).rejects.toThrow();
+      await expect(stat(join(env.dataRoot, 'campaigns', 'does-not-exist'))).rejects.toThrow();
     } finally {
       await client.close();
       http.closeAllConnections?.();
@@ -342,6 +393,7 @@ describe('KB MCP tool registration on stdio', () => {
       expect(names).toContain('kb_sources');
       expect(names).toContain('kb_update');
       expect(names).toContain('read_logs');
+      expect(names).toContain('get_root');
     } finally {
       await client.close();
     }

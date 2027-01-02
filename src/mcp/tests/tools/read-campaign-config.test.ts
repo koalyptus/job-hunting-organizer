@@ -26,15 +26,17 @@ vi.mock('../../logger.js', () => ({
   mcpLogger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-import { loadCampaignConfig } from '../../../lib/config/config.js';
+import { loadCampaignConfig, campaignExists } from '../../../lib/config/config.js';
 
 vi.mock('../../../lib/config/config.js', () => ({
   loadCampaignConfig: vi.fn().mockReturnValue({ name: 'default', someKey: 'value' }),
+  campaignExists: vi.fn(() => true),
 }));
 
 describe('read_campaign_config tool', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(campaignExists).mockReturnValue(true);
   });
 
   it('returns campaign config', async () => {

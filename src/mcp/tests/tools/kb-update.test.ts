@@ -5,7 +5,7 @@ import { registerKbUpdate } from '../../tools/kb-update.js';
 import { createStore } from '../../../storage/index.js';
 import { syncKnowledgeBase } from '../../../workflow/campaign/kb-ingest.js';
 import type { KbSyncResult } from '../../../workflow/campaign/kb-ingest.js';
-import { loadCampaignConfig } from '../../../lib/config/config.js';
+import { loadCampaignConfig, campaignExists } from '../../../lib/config/config.js';
 
 vi.mock('../../../lib/logger/logger.js', () => ({
   moduleLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
@@ -43,6 +43,7 @@ vi.mock('../../../lib/config/config.js', () => ({
   loadCampaignConfig: vi.fn().mockReturnValue({
     knowledgeBase: { sources: ['/path/to/docs'], pinned: ['keep.md'] },
   }),
+  campaignExists: vi.fn(() => true),
 }));
 
 const syncResult: KbSyncResult = {
@@ -63,6 +64,7 @@ describe('kb_update tool', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(syncKnowledgeBase).mockResolvedValue(syncResult);
+    vi.mocked(campaignExists).mockReturnValue(true);
   });
 
   it('syncs KB successfully and reports skipped sources', async () => {
@@ -161,5 +163,16 @@ describe('kb_update tool', () => {
     const text = getTextContent(result);
     expect(text).toContain('kb_update failed');
     expect(text).not.toContain('/abs/source');
+  });
+
+  it('requires the campaign to exist', async () => {
+    vi.mocked(campaignExists).mockReturnValue(false);
+
+    const { client } = await createTestServer((srv) => registerKbUpdate(srv, createStore()));
+    const result = await client.callTool({ name: 'kb_update', arguments: { campaign: 'missing' } });
+
+    expect(result.isError).toBe(true);
+    expect(getTextContent(result)).toContain('Campaign not found: missing.');
+    expect(vi.mocked(syncKnowledgeBase)).not.toHaveBeenCalled();
   });
 });
