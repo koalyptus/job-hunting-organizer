@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import {
@@ -137,6 +137,116 @@ describe('KB MCP tools through the real HTTP server', () => {
           'utf8',
         ),
       ).resolves.toBe('http note');
+    } finally {
+      await client.close();
+      http.closeAllConnections?.();
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+    }
+  });
+
+  it('redacts absolute paths from read_campaign_config over HTTP', async () => {
+    const campaignDir = join(env.dataRoot, 'campaigns', 'default');
+    const configPath = join(campaignDir, 'config.json');
+    const config = JSON.parse(await readFile(configPath, 'utf8')) as {
+      cv: { path: string };
+      knowledgeBase: { dir: string; sources?: string[] };
+    };
+    config.cv.path = join(env.testHome, 'cv.md');
+    config.knowledgeBase.dir = join(env.testHome, 'kb-custom');
+    config.knowledgeBase.sources = [join(env.testHome, 'source')];
+    await writeFile(configPath, JSON.stringify(config));
+
+    const buildServer = () => {
+      const server = createServer();
+      registerTools(server, createStore(), 'http');
+      return server;
+    };
+    const http = await startHttpServer(buildServer, 0, '127.0.0.1');
+    const address = http.address();
+    if (!address || typeof address === 'string') {
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+      throw new Error('Expected a TCP address');
+    }
+    const port = (address as AddressInfo).port;
+
+    const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+    const client = new Client({ name: 'read-config-redact-test', version: '1.0.0' });
+    await client.connect(transport);
+
+    try {
+      const result = await client.callTool({
+        name: 'read_campaign_config',
+        arguments: { campaign: 'default' },
+      });
+      expect(result.isError ?? false).toBe(false);
+      const payloadText = text(result);
+      const parsed = JSON.parse(payloadText);
+      expect(parsed.cv.path).toBe('[REDACTED]');
+      expect(parsed.knowledgeBase.dir).toBe('[REDACTED]');
+      expect(parsed.knowledgeBase.sources).toEqual(['[REDACTED]']);
+      expect(payloadText).not.toContain(env.testHome);
+    } finally {
+      await client.close();
+      http.closeAllConnections?.();
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+    }
+  });
+
+  it('returns a generic error without source paths when a source is unreadable', async ({
+    skip,
+  }) => {
+    const campaignDir = join(env.dataRoot, 'campaigns', 'default');
+    const kbDir = join(campaignDir, 'knowledge-base');
+    await mkdir(kbDir, { recursive: true });
+    const sourceDir = join(env.testHome, 'source');
+    await mkdir(sourceDir, { recursive: true });
+    const sourceFile = join(sourceDir, 'source.md');
+    await writeFile(sourceFile, '# Source\n\nCV content.');
+    await chmod(sourceFile, 0o000);
+
+    // Root and some Windows setups ignore the mode; the hard-copy-failure path
+    // is not reproducible there, so skip rather than assert a false result.
+    try {
+      await readFile(sourceFile, 'utf8');
+      skip();
+      return;
+    } catch {
+      // Expected: the source is unreadable.
+    }
+
+    const configPath = join(campaignDir, 'config.json');
+    const config = JSON.parse(await readFile(configPath, 'utf8')) as {
+      knowledgeBase: { dir: string; sources?: string[] };
+    };
+    config.knowledgeBase.sources = [sourceDir];
+    await writeFile(configPath, JSON.stringify(config));
+
+    const buildServer = () => {
+      const server = createServer();
+      registerTools(server, createStore(), 'http');
+      return server;
+    };
+    const http = await startHttpServer(buildServer, 0, '127.0.0.1');
+    const address = http.address();
+    if (!address || typeof address === 'string') {
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+      throw new Error('Expected a TCP address');
+    }
+    const port = (address as AddressInfo).port;
+
+    const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+    const client = new Client({ name: 'kb-update-error-redact-test', version: '1.0.0' });
+    await client.connect(transport);
+
+    try {
+      const result = await client.callTool({
+        name: 'kb_update',
+        arguments: { campaign: 'default' },
+      });
+      expect(result.isError).toBe(true);
+      const payloadText = text(result);
+      expect(payloadText).toContain('kb_update failed');
+      expect(payloadText).not.toContain(sourceDir);
     } finally {
       await client.close();
       http.closeAllConnections?.();

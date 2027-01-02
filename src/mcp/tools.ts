@@ -104,7 +104,7 @@ export function registerTools(
   registerRenameApplication(server, store);
   registerRemoveCampaign(server, store);
   registerRenameCampaign(server, store);
-  registerReadCampaignConfig(server, store);
+  registerReadCampaignConfig(server, store, transport);
   if (transport !== 'http') {
     registerKbAdd(server, store);
     registerKbSources(server, store);

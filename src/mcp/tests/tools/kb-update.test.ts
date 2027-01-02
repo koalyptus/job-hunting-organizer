@@ -146,4 +146,20 @@ describe('kb_update tool', () => {
     expect(parsed.present).toEqual(['doc1.md', 'doc2.md']);
     expect(vi.mocked(syncKnowledgeBase)).toHaveBeenCalledWith(expect.any(String), [], []);
   });
+
+  it('returns a generic error without paths on the HTTP transport', async () => {
+    vi.mocked(syncKnowledgeBase).mockRejectedValue(
+      new Error('Failed to copy "/abs/source/source.md" to "source.md": EACCES'),
+    );
+
+    const { client } = await createTestServer((srv) =>
+      registerKbUpdate(srv, createStore(), 'http'),
+    );
+
+    const result = await client.callTool({ name: 'kb_update', arguments: { campaign: 'default' } });
+    expect(result.isError).toBe(true);
+    const text = getTextContent(result);
+    expect(text).toContain('kb_update failed');
+    expect(text).not.toContain('/abs/source');
+  });
 });

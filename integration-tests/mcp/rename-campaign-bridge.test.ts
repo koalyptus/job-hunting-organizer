@@ -221,7 +221,9 @@ describe('rename_campaign through the extension bridge', () => {
     if (!isCampaignConfigResponse(cfg) || !cfg.ok) {
       throw new Error('campaign config read failed');
     }
-    expect(cfg.cvPath).toBe('/cv/me.pdf');
+    // Over HTTP absolute paths are redacted; the stored config still carries
+    // the real path, asserted above.
+    expect(cfg.cvPath).toBe('[REDACTED]');
   });
 
   it('refuses a rename whose source is not the active campaign', async () => {

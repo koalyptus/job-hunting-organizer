@@ -86,6 +86,33 @@ export function registerKbUpdate(
           ],
         };
       } catch (err) {
+        if (transport === 'http') {
+          // Absolute paths in the error message must not cross the boundary;
+          // log the detail server-side and return a generic error.
+          mcpLogger.error(
+            { campaign: args.campaign, err: err instanceof Error ? err.message : String(err) },
+            'tool.kb_update.http_error',
+          );
+          return {
+            content: [
+              {
+                type: 'text',
+                text: JSON.stringify(
+                  {
+                    ok: false,
+                    error: {
+                      code: 'KB_UPDATE_FAILED',
+                      message: 'kb_update failed; see the MCP logs for details',
+                    },
+                  },
+                  null,
+                  2,
+                ),
+              },
+            ],
+            isError: true,
+          };
+        }
         return handleToolError(err);
       }
     },

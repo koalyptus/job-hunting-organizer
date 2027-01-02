@@ -19,11 +19,15 @@ There is no new upload endpoint and no client-supplied destination path.
 `kb_add_files` (base64 contents) is registered on both transports;
 `kb_add` (path sources) is registered on stdio/CLI only, so a bridge client
 over HTTP cannot name arbitrary local paths. `kb_sources`, which returns
-recorded local source paths, is stdio-only as well. A bridge client over HTTP
-sees `kb_add_files` and `kb_update` for knowledge-base writes. Over HTTP,
-`kb_update` redacts absolute source paths: `ingestedSources` and
-`skippedSources` are empty and `ingestedSourceCount`/`skippedSourceCount`
-carry the counts.
+recorded local source paths, is stdio-only as well. `read_campaign_config` is
+available on both transports; over HTTP it replaces absolute local paths
+(sources, CV/profile/applied/KB dirs, and any other absolute path string) with
+`[REDACTED]`, so it cannot be used to enumerate local files. A bridge client
+over HTTP sees `kb_add_files` and `kb_update` for knowledge-base writes. Over
+HTTP, `kb_update` redacts absolute source paths on success: `ingestedSources`
+and `skippedSources` are empty and
+`ingestedSourceCount`/`skippedSourceCount` carry the counts; on failure it
+returns a generic `kb_update failed` error with details logged server-side.
 
 Rationale:
 
@@ -68,7 +72,10 @@ per-file shape. The path-based tool keeps its current `paths` shape under the
 name `kb_add` and is stdio/CLI only, so the bridge never receives it;
 `kb_sources` (which returns local source paths) is stdio-only for the same
 reason. `kb_update` is available on both transports; over HTTP it redacts
-source paths and returns counts instead.
+source paths and returns counts instead, and on failure returns a generic
+error with details logged server-side. `read_campaign_config` is available on
+both transports; over HTTP absolute local paths are replaced with
+`[REDACTED]`, while stdio keeps them.
 
 - `name`: a relative path under the campaign KB, using `/` separators. Backslashes
   from Windows clients are normalized to `/`. Absolute paths, drive letters,
